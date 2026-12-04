@@ -1,0 +1,36 @@
+# 06 — Feature Gap Analysis
+
+Comprehensive inventory of missing, broken, incomplete, contradictory, and retainable features across the Electropathy AI platform.
+
+---
+
+## 1. Critical Architectural & Functional Gaps
+
+| Gap ID | Category | Current Codebase State | Client Requirement | Severity | Code Evidence |
+|---|---|---|---|---|---|
+| **GAP-01** | Doctor Workspace | Practitioners see Patient UI (`ChatHistoryView` + `CaseHistoryList`) and are blocked from `/admin` clinical routes. | Dedicated live-OPD Doctor Dashboard with new registrations, unified patient summary, and 4-bottle prescription saving (`DOCTOR-01`–`05`, `UI-07`). | **P0 Critical** | `client/src/App.tsx:138-152`, `adminMiddleware.ts:17` |
+| **GAP-02** | Admin vs Doctor Privacy | Non-doctor `admin` can view all private chats/medical records and verify/edit clinical observations. | Mask clinical details from non-doctor Admins; only Doctors edit/verify clinical facts (`ADMIN-03`, `ADMIN-05`). | **P0 Critical** | `adminRoutes.ts:12-27`, `patientProfileController.ts` |
+| **GAP-03** | Patient Safety Leak | Unvalidated 60 SPG formulations (25 unmatched) are merged into patient RAG retrieval pool; internal match counts returned. | Never expose unverified datasets or internal AI confidence scores to patients (`VISION-03`). | **P0 Critical** | `knowledgeService.ts:324-333`, `spgFormulationsData.ts` |
+| **GAP-04** | Knowledge Base Coverage | Only **8** clinical disease protocols in `DOCTOR_APPROVED_DATASET`; missing pregnancy/pediatric/electricity rules. | **100+ verified protocols** (`DATA-01`) + pregnancy, pediatric, & electricity contraindications (`DATA-03`). | **P0 Critical** | `knowledgeData.ts` (8 items), `coreRemediesData.ts` |
+| **GAP-05** | Family Multi-Profiles | `PatientProfile.userId` is `@unique` (1:1). Family members cannot share one login safely. | Multiple family member profiles (`Self`, `Child`, `Parent`) under one `+91` login (`FLOW-07`). | **P0 Critical** | `schema.prisma:319`, `patientProfilingService.ts:690` |
+| **GAP-06** | Unification of Patient Data | `PatientCase` (manual form) and `PatientProfile` (chat AI extraction) are disconnected models and tabs. | Single Unified Patient Profile combining intake forms, uploaded reports, & chat history (`DOCTOR-03`). | **P0 Critical** | `schema.prisma:68,318`, `AdminPortal.tsx` |
+| **GAP-07** | Triage Conversation Flow | Chatbot retrieves dataset and suggests remedies immediately on Turn 1. | Ask **2–3 targeted follow-up questions FIRST** (duration, triggers, severity) before suggesting remedies (`FLOW-04`). | **P0 Critical** | `patientChatService.ts:118-176` |
+| **GAP-08** | Patient Record Exposure | `Records` tab (`CaseHistoryList`) displays unapproved self-submitted `PatientCase` drafts. | Show **Doctor-approved Prescriptions/Advice ONLY** (`UC-02`). | **P0 Critical** | `CaseHistoryList.tsx`, `patientController.ts:106` |
+| **GAP-09** | Infrastructure & Quota | Remote Supabase DB unreachable (`ENOTFOUND`), falling back to ephemeral memory; Gemini free tier hits `429`. | Production scale **100–1,000 patients/day** (`VISION-05`) on **On-Premise / Clinic Local Server** (`VISION-06`). | **P0 Critical** | `db/circuitBreaker.ts`, `server/.env`, `geminiService.ts` |
+| **GAP-10** | Dataset Upload Pipeline | Datasets hardcoded in TS modules; no upload parsers (`xlsx`, `csv-parse`, `pdf-parse`, `multer`). | Admin multi-format Dataset Upload (`.xlsx`, `.csv`, `.pdf`, `.json`, batch) without developer (`ADMIN-06`, `DATA-06`). | **P1 High** | `server/package.json`, `AdminAIChatbot.tsx` |
+| **GAP-11** | File / Report Upload | `PatientDocument` table unused; no intake/chat upload or OCR/AI value extraction. | Patients & Assistants upload Lab Reports/X-rays + AI reads values for Doctor (`FLOW-05`, `UC-06`). | **P1 High** | `schema.prisma:93-105`, `PatientIntakeWizard.tsx` |
+| **GAP-12** | Assistant Role & Booking | No `assistant` role and no appointment/slot booking module. | Add `Assistant` role for walk-ins/uploads (`UC-06`, `UC-07`) + V1 In-Clinic/Online Appointment Booking (`UC-03`). | **P1 High** | `schema.prisma:24`, `routes/` |
+| **GAP-13** | Chat Deletion Sync | Deleting a chat soft-deletes `Conversation` only; extracted medical facts remain in `PatientProfile`. | Deleting a chat must delete linked extracted medical facts (`FLOW-08`). | **P1 High** | `conversationService.ts`, `patientProfilingStore.ts` |
+| **GAP-14** | Role Cleanup | `student` and `researcher` appear in active public signup UI & backend validation. | Remove `student` completely (`UC-04`, `UC-05`); keep `researcher` only for V2 (`UC-08`). | **P1 High** | `LoginModal.tsx`, `authController.ts:394` |
+| **GAP-15** | Theme & Layout Mismatch | Mixed light/dark UI; top pill tabs; 8-tab modal; abbreviated lang pills; no voice input. | Light/Dark toggle (`UI-01`), Persistent Left Sidebar (`UI-03`), 2-col summary (`UI-07`), native dropdown (`UI-06`), Voice (`UI-08`). | **P1/P2** | `AdminPortal.tsx`, `PatientManagementView.tsx`, `Navbar.tsx` |
+
+---
+
+## 2. Features Matrix: Retain, Modify, Add, Remove
+
+| Action | Features & Components | Justification |
+|---|---|---|
+| **Retain** | Phone `+91` OTP & Password Auth (`FLOW-01`, `FLOW-03`), Direct post-login Chat (`FLOW-02`), Free-to-patients model (`VISION-08`), SMS-only V1 integration (`VISION-07`), Structured table search without pgvector (`DATA-05`), Core 6-stage Convergence Engine (`stage1`–`stage6`), Multilingual NLP Engine (`multilingualNlpService.ts`). | Directly verified as aligned with client responses. |
+| **Modify** | `Navbar.tsx` (native language dropdown + Light/Dark toggle), `ThinkingTimeline.tsx` (simplified patient steps), `PatientManagementView.tsx` (theme tokens + 2-column scrollable summary sheet), `patientChatService.ts` (2–3 follow-up questions first + exclude unvalidated SPG + return 4-bottle card data), `CaseHistoryList.tsx` (Doctor-approved prescriptions only), `adminRoutes.ts` (strict Admin vs. Doctor RBAC masking), `conversationService.ts` (cascade purge of extracted facts on delete), `authController.ts` / `userService.ts` (remove hardcoded fallback passwords & self-escalation). | Existing code contradicts client expectations or introduces security/privacy defects. |
+| **Add** | Dedicated **Doctor Dashboard** (`DoctorPortal.tsx`), **Assistant Desk** (`AssistantPortal.tsx`), **Unified Patient Profile** (`PatientCase` + `PatientProfile` + family members), **Official Prescription** builder (`Accept/Edit/Reject` + optional reason), **Lab Report Upload & AI Reader**, **Appointment Booking** (`In-Clinic` & `Online`), **Dataset Upload & Approval Pipeline** (`.xlsx`, `.csv`, `.pdf`, `.json`), **Prompt Config UI**, **Cure % & Failure Analytics**, **Doctor In-App Notifications**, **Side-by-Side Visit Comparison**, **Hindi/Marathi Voice-to-Text**. | Explicitly requested in client responses and absent from codebase. |
+| **Remove** | `student` role from UI (`LoginModal.tsx`), API (`authController.ts`, `userService.ts`), and schema (`UC-04`, `UC-05`); `researcher` from active V1 public signup (`UC-08`); hardcoded fallback passwords & hardcoded SMS keys (`authController.ts`, `smsService.ts`). | Explicitly requested to be removed (`UC-04`), deferred to V2 (`UC-08`), or security vulnerability. |

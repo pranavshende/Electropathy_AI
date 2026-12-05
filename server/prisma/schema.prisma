@@ -18,26 +18,439 @@ model User {
   mobileNumber   String          @unique
   fullName       String?
   email          String?
-  passwordHash   String?         // Used for Admin credentials
-  userType       String?         // 'patient', 'practitioner', 'student', 'researcher'
+  passwordHash   String?         // Required for Doctor & Admin credentials
+  userType       String?         // Legacy: 'practitioner' | 'admin' (patient/student decommissioned)
   preferredLang  String          @default("en") // 'en', 'hi', 'mr'
-  role           String          @default("patient") // 'patient', 'practitioner', 'admin'
+  role           String          @default("doctor") // Active: 'doctor', 'admin' (legacy: 'patient', 'student', 'practitioner')
+  accountStatus  String          @default("active") // 'active', 'pending_verification', 'suspended', 'decommissioned_patient_account'
   isActive       Boolean         @default(true)
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
+  doctorProfile  Doctor?
   refreshTokens  RefreshToken[]
   patientCases   PatientCase[]
   conversations  Conversation[]
   auditLogs      AuditLog[]
   patientProfile PatientProfile?
 
+  @@index([role, isActive])
+  @@index([email])
   @@map("users")
+}
+
+model Doctor {
+  id                  String                @id @default(uuid())
+  userId              String                @unique
+  user                User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  registrationNo      String?
+  specialization      String?
+  qualification       String?
+  verificationStatus  String                @default("pending") // 'pending', 'verified', 'suspended'
+  clinicName          String?
+  signatureUrl        String?
+  verifiedAt          DateTime?
+  verifiedByAdminId   String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  patientAccess       DoctorPatientAccess[]
+  registeredPatients  Patient[]
+  consentRecords      ConsentRecord[]
+  consultations        Consultation[]
+  confirmedDiagnoses   ConfirmedDiagnosis[]
+  treatmentPlans       TreatmentPlan[]
+  investigations       Investigation[]
+  followUps            FollowUp[]
+  aiConversations      AIConversation[]
+  differentialDiagnoses DifferentialDiagnosis[]
+
+  @@index([verificationStatus])
+  @@map("doctors")
+}
+
+model Patient {
+  id                   String                @id @default(uuid())
+  patientCode          String                @unique // Auto-generated: PAT-YYYY-XXXX
+  fullName             String
+  dateOfBirth          DateTime?
+  age                  Int?
+  gender               String?               // 'male', 'female', 'other'
+  phone                String?
+  email                String?
+  address              String?
+  city                 String?
+  occupation           String?
+  consentStatus        String                @default("pending") // 'consented', 'revoked', 'pending'
+  registeredByDoctorId String?
+  registeredByDoctor   Doctor?               @relation(fields: [registeredByDoctorId], references: [id], onDelete: SetNull)
+  legacyProfileId      String?               @unique
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  doctorAccess         DoctorPatientAccess[]
+  consentRecords       ConsentRecord[]
+  clinicalObservations ClinicalObservation[]
+  medicalDocuments     MedicalDocument[]
+  symptoms             PatientSymptom[]
+  medicalHistory       PatientMedicalHistory[]
+  medications          PatientMedication[]
+  allergies            PatientAllergy[]
+  lifestyles           PatientLifestyle[]
+  timelineEvents       PatientProfileHistory[]
+  consultations        Consultation[]
+  confirmedDiagnoses   ConfirmedDiagnosis[]
+  treatmentPlans       TreatmentPlan[]
+  investigations       Investigation[]
+  followUps            FollowUp[]
+  aiConversations      AIConversation[]
+  differentialDiagnoses DifferentialDiagnosis[]
+  pendingExtractions   PendingExtraction[]
+  legacyCases          PatientCase[]
+  legacyConversations  Conversation[]
+
+  @@index([fullName])
+  @@index([phone])
+  @@map("patients")
+}
+
+model Consultation {
+  id                   String                @id @default(uuid())
+  patientId            String
+  patient              Patient               @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId             String
+  doctor               Doctor                @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  status               String                @default("in_progress") // 'draft', 'in_progress', 'completed'
+  chiefComplaint       String?
+  clinicalNotes        String?
+  aiSummary            String?
+  provisionalDiagnosis String?
+  outcomeStatus        String                @default("ongoing") // 'ongoing', 'improved', 'resolved', 'unchanged', 'worsened'
+  visitDate            DateTime              @default(now())
+  completedAt          DateTime?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  clinicalObservations  ClinicalObservation[]
+  confirmedDiagnoses    ConfirmedDiagnosis[]
+  treatmentPlans        TreatmentPlan[]
+  investigations        Investigation[]
+  followUps             FollowUp[]
+  aiConversations       AIConversation[]
+  differentialDiagnoses DifferentialDiagnosis[]
+  pendingExtractions    PendingExtraction[]
+
+  @@index([doctorId, visitDate(sort: Desc)])
+  @@index([patientId, visitDate(sort: Desc)])
+  @@index([status])
+  @@map("consultations")
+}
+
+model AIConversation {
+  id             String                  @id @default(uuid())
+  doctorId       String
+  doctor         Doctor                  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  patientId      String?
+  patient        Patient?                @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  consultationId String?
+  consultation   Consultation?           @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  mode           String                  @default("patient_consultation") // 'patient_consultation', 'general_knowledge'
+  title          String?
+  language       String                  @default("en")
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  messages           AIConversationMessage[]
+  recommendations    AIRecommendation[]
+  pendingExtractions PendingExtraction[]
+
+  @@index([doctorId, mode, updatedAt(sort: Desc)])
+  @@index([consultationId])
+  @@index([patientId])
+  @@map("ai_conversations")
+}
+
+model AIConversationMessage {
+  id                String         @id @default(uuid())
+  aiConversationId  String
+  aiConversation    AIConversation @relation(fields: [aiConversationId], references: [id], onDelete: Cascade)
+  role              String         // 'user', 'assistant', 'system'
+  content           String
+  structuredPayload Json?          // { emergencyAlerts, followUpQuestions, differentials, treatmentDraft, citations }
+  model             String?
+  latencyMs         Int?
+  createdAt         DateTime       @default(now())
+
+  @@index([aiConversationId, createdAt(sort: Asc)])
+  @@map("ai_messages")
+}
+
+model AIRecommendation {
+  id                 String         @id @default(uuid())
+  aiConversationId   String
+  aiConversation     AIConversation @relation(fields: [aiConversationId], references: [id], onDelete: Cascade)
+  consultationId     String?
+  patientId          String?
+  doctorId           String
+  recommendationType String         // 'differential_diagnosis', 'treatment_draft'
+  payload            Json
+  doctorFeedback     String?        // 'accurate', 'partially_accurate', 'inaccurate', 'helpful', 'not_helpful'
+  feedbackReason     String?
+  createdAt          DateTime       @default(now())
+
+  @@index([consultationId])
+  @@index([doctorId, createdAt(sort: Desc)])
+  @@map("ai_recommendations")
+}
+
+model DifferentialDiagnosis {
+  id                     String       @id @default(uuid())
+  consultationId         String
+  consultation           Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patientId              String
+  patient                Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId               String
+  doctor                 Doctor       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  conditionName          String
+  supportingFindings     Json
+  opposingFindings       Json
+  missingInfo            Json
+  followUpQuestions      Json
+  suggestedInvestigations Json
+  clinicalUrgency        String       @default("routine") // 'routine', 'priority', 'urgent', 'emergency'
+  citations              Json
+  limitations            String?
+  doctorStatus           String       @default("ai_draft") // 'ai_draft', 'under_review', 'rejected', 'promoted_to_confirmed'
+  createdAt              DateTime     @default(now())
+
+  @@index([consultationId, createdAt(sort: Desc)])
+  @@map("differential_diagnoses")
+}
+
+model PendingExtraction {
+  id                 String          @id @default(uuid())
+  aiConversationId   String?
+  aiConversation     AIConversation? @relation(fields: [aiConversationId], references: [id], onDelete: SetNull)
+  consultationId     String?
+  consultation       Consultation?   @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patientId          String
+  patient            Patient         @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId           String
+  entityType         String          // 'symptom', 'medical_history', 'medication', 'allergy', 'vital_observation'
+  extractedData      Json
+  originalStatement  String?
+  confirmationStatus String          @default("pending") // 'pending', 'confirmed', 'rejected'
+  reviewedAt         DateTime?
+  createdAt          DateTime        @default(now())
+
+  @@index([consultationId, confirmationStatus])
+  @@index([patientId, confirmationStatus])
+  @@map("pending_extractions")
+}
+
+model ConfirmedDiagnosis {
+  id                    String       @id @default(uuid())
+  consultationId        String
+  consultation          Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patientId             String
+  patient               Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId              String
+  doctor                Doctor       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  diagnosisName         String
+  icdOrCategoryCode     String?
+  clinicalJustification String?
+  supersedesId          String?
+  confirmedAt           DateTime     @default(now())
+
+  @@index([consultationId])
+  @@index([patientId, confirmedAt(sort: Desc)])
+  @@map("confirmed_diagnoses")
+}
+
+model TreatmentPlan {
+  id                       String          @id @default(uuid())
+  consultationId           String
+  consultation             Consultation    @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patientId                String
+  patient                  Patient         @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId                 String
+  doctor                   Doctor          @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  approvalStatus           String          @default("doctor_approved") // 'ai_draft', 'doctor_modified', 'doctor_approved', 'rejected'
+  doctorModificationReason String?
+  monitoringNotes          String?
+  approvedAt               DateTime?
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
+
+  items                    TreatmentItem[]
+
+  @@index([consultationId])
+  @@index([patientId, createdAt(sort: Desc)])
+  @@map("treatment_plans")
+}
+
+model TreatmentItem {
+  id                String        @id @default(uuid())
+  treatmentPlanId   String
+  treatmentPlan     TreatmentPlan @relation(fields: [treatmentPlanId], references: [id], onDelete: Cascade)
+  category          String        // 'evidence_based_medical', 'electropathy_remedy', 'lifestyle', 'supportive'
+  itemName          String
+  remedyCode        String?
+  dilution          String?
+  dosage            String?
+  frequency         String?
+  duration          String?
+  evidenceLevel     String?
+  contraindications String?
+  sourceCitation    String?
+  doctorAction      String        @default("accepted") // 'accepted', 'modified', 'rejected'
+  createdAt         DateTime      @default(now())
+
+  @@index([treatmentPlanId])
+  @@map("treatment_items")
+}
+
+model Investigation {
+  id             String       @id @default(uuid())
+  consultationId String
+  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patientId      String
+  patient        Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId       String
+  doctor         Doctor       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  testName       String
+  rationale      String?
+  urgency        String       @default("routine") // 'routine', 'urgent'
+  status         String       @default("ordered") // 'ordered', 'completed', 'cancelled'
+  resultSummary  String?
+  orderedAt      DateTime     @default(now())
+  completedAt    DateTime?
+
+  @@index([consultationId])
+  @@index([patientId])
+  @@map("investigations")
+}
+
+model FollowUp {
+  id             String       @id @default(uuid())
+  consultationId String
+  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patientId      String
+  patient        Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId       String
+  doctor         Doctor       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  scheduledDate  DateTime
+  purpose        String
+  instructions   String?
+  status         String       @default("scheduled") // 'scheduled', 'completed', 'missed', 'cancelled'
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([doctorId, scheduledDate])
+  @@index([patientId, scheduledDate])
+  @@map("follow_ups")
+}
+
+model Notification {
+  id         String    @id @default(uuid())
+  userId     String
+  doctorId   String?
+  patientId  String?
+  followUpId String?
+  type       String    @default("follow_up_due") // 'follow_up_due', 'consultation_draft', 'system'
+  title      String
+  message    String
+  isRead     Boolean   @default(false)
+  dueAt      DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, isRead, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model ClinicalObservation {
+  id                 String        @id @default(uuid())
+  patientId          String
+  patient            Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  consultationId     String?
+  consultation       Consultation? @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  recordedByDoctorId String?
+  bloodPressureSys   Int?
+  bloodPressureDia   Int?
+  heartRate          Int?
+  temperatureC       Float?
+  spo2               Int?
+  heightCm           Float?
+  weightKg           Float?
+  bmi                Float?
+  labFindings        Json?
+  additionalFindings String?
+  recordedAt         DateTime @default(now())
+
+  @@index([patientId, recordedAt(sort: Desc)])
+  @@index([consultationId])
+  @@map("clinical_observations")
+}
+
+model MedicalDocument {
+  id                 String   @id @default(uuid())
+  patientId          String
+  patient            Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  consultationId     String?
+  uploadedByDoctorId String?
+  fileName           String
+  originalName       String
+  mimeType           String
+  fileSize           Int
+  fileKey            String   @unique
+  checksum           String
+  encryptionIv       String
+  documentType       String   @default("lab_report") // 'lab_report', 'xray', 'prescription', 'discharge_summary', 'other'
+  notes              String?
+  doctorVerified     Boolean  @default(true)
+  uploadedAt         DateTime @default(now())
+
+  @@index([patientId, uploadedAt(sort: Desc)])
+  @@index([consultationId])
+  @@map("medical_documents")
+}
+
+model DoctorPatientAccess {
+  id          String    @id @default(uuid())
+  doctorId    String
+  doctor      Doctor    @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  patientId   String
+  patient     Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  accessLevel String    @default("owner") // 'owner', 'consulting', 'read_only'
+  grantedAt   DateTime  @default(now())
+  revokedAt   DateTime?
+
+  @@unique([doctorId, patientId])
+  @@index([doctorId, revokedAt])
+  @@index([patientId, revokedAt])
+  @@map("doctor_patient_access")
+}
+
+model ConsentRecord {
+  id                 String   @id @default(uuid())
+  patientId          String
+  patient            Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  consentType        String   // 'clinical_treatment', 'data_storage', 'ai_assisted_analysis'
+  granted            Boolean  @default(true)
+  recordedByDoctorId String?
+  recordedByDoctor   Doctor?  @relation(fields: [recordedByDoctorId], references: [id], onDelete: SetNull)
+  notes              String?
+  recordedAt         DateTime @default(now())
+
+  @@index([patientId, recordedAt(sort: Desc)])
+  @@map("consent_records")
 }
 
 model OtpVerification {
   id           String    @id @default(uuid())
+  userId       String?
   mobileNumber String
+  purpose      String    @default("doctor_2fa") // 'doctor_2fa', 'password_reset'
   otpHash      String
   attempts     Int       @default(0)
   expiresAt    DateTime
@@ -46,6 +459,7 @@ model OtpVerification {
   createdAt    DateTime  @default(now())
 
   @@index([mobileNumber])
+  @@index([userId])
   @@map("otp_verifications")
 }
 
@@ -70,6 +484,8 @@ model PatientCase {
   id                  String             @id @default(uuid())
   practitionerId      String
   practitioner        User               @relation(fields: [practitionerId], references: [id], onDelete: Cascade)
+  patientId           String?
+  patient             Patient?           @relation(fields: [patientId], references: [id], onDelete: SetNull)
   patientName         String
   age                 Int
   gender              String             // 'male', 'female', 'other'
@@ -87,6 +503,7 @@ model PatientCase {
   documents           PatientDocument[]
 
   @@index([practitionerId, createdAt(sort: Desc)])
+  @@index([patientId])
   @@index([status])
   @@map("patient_cases")
 }
@@ -113,6 +530,9 @@ model Conversation {
   id         String     @id @default(uuid())
   userId     String
   user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  patientId  String?
+  patient    Patient?   @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  origin     String     @default("doctor_copilot") // 'doctor_copilot', 'legacy_patient_archive'
   title      String?
   language   String     @default("en")
   isDeleted  Boolean    @default(false)
@@ -121,6 +541,7 @@ model Conversation {
   messages   Message[]
 
   @@index([userId, isDeleted, updatedAt(sort: Desc)])
+  @@index([patientId])
   @@index([isDeleted, updatedAt(sort: Desc)])
   @@map("conversations")
 }
@@ -144,35 +565,71 @@ model Message {
 // ---------------------------------------------
 
 model KnowledgeDocument {
-  id           String            @id @default(uuid())
-  fileName     String
-  fileType     String?
-  fileUrl      String?
-  status       String            @default("uploaded") // 'uploaded', 'processing', 'parsed', 'approved', 'rejected'
-  totalChunks  Int               @default(0)
-  createdAt    DateTime          @default(now())
-  chunks       KnowledgeChunk[]
+  id                 String            @id @default(uuid())
+  fileName           String
+  title              String?
+  fileType           String?
+  fileUrl            String?
+  collectionType     String            @default("electropathy_literature") // 8 collections
+  evidenceClass      String            @default("Class_II_A_Doctor_Curated") // Class_I_Clinical_Reference | Class_I_Evidence_Based | Class_I_Mandatory_Safety | Class_II_A_Doctor_Curated | Class_II_B_Traditional_Unvalidated
+  sourceName         String?
+  publicationDate    String?
+  licenseInfo        String?
+  contentHash        String?
+  version            Int               @default(1)
+  previousVersionId  String?
+  reviewStatus       String            @default("pending_review") // 'pending_review', 'verified', 'deprecated'
+  verifiedByDoctorId String?
+  verifiedAt         DateTime?
+  uploadedByAdminId  String?
+  status             String            @default("uploaded") // 'uploaded', 'processing', 'parsed', 'approved', 'rejected'
+  totalChunks        Int               @default(0)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @default(now()) @updatedAt
+  chunks             KnowledgeChunk[]
 
+  @@index([collectionType, reviewStatus])
+  @@index([contentHash])
   @@map("knowledge_documents")
 }
 
 model KnowledgeChunk {
-  id          String             @id @default(uuid())
-  documentId  String
-  document    KnowledgeDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  content     String
-  category    String?            // 'Diseases', 'Symptoms', 'Medicines', 'Dosage', etc.
-  language    String             @default("en")
-  pageNumber  Int?
-  chunkIndex  Int?
-  metadata    Json?
-  isApproved  Boolean            @default(false)
-  isEnabled   Boolean            @default(true)
-  createdAt   DateTime           @default(now())
+  id             String                         @id @default(uuid())
+  documentId     String
+  document       KnowledgeDocument              @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  content        String
+  category       String?
+  collectionType String                         @default("electropathy_literature")
+  evidenceClass  String                         @default("Class_II_A_Doctor_Curated")
+  reviewStatus   String                         @default("pending_review") // 'pending_review', 'verified', 'deprecated'
+  language       String                         @default("en")
+  pageNumber     Int?
+  chunkIndex     Int?
+  metadata       Json?
+  embedding      Unsupported("vector(768)")?
+  isApproved     Boolean                        @default(false)
+  isEnabled      Boolean                        @default(true)
+  createdAt      DateTime                       @default(now())
 
   @@index([documentId])
   @@index([category, isApproved, isEnabled])
+  @@index([collectionType, reviewStatus, isEnabled])
   @@map("knowledge_chunks")
+}
+
+model SystemPromptConfig {
+  id                 String   @id @default(uuid())
+  promptKey          String   // 'consultation_copilot', 'general_knowledge'
+  version            Int      @default(1)
+  safetyPreamble     String   // Locked immutable safety preamble
+  customInstructions String
+  isActive           Boolean  @default(true)
+  updatedByAdminId   String?
+  createdAt          DateTime @default(now())
+
+  @@unique([promptKey, version])
+  @@index([promptKey, isActive])
+  @@map("system_prompt_configs")
 }
 
 // ---------------------------------------------
@@ -180,17 +637,21 @@ model KnowledgeChunk {
 // ---------------------------------------------
 
 model AuditLog {
-  id         String   @id @default(uuid())
-  adminId    String
-  admin      User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
-  action     String   // 'ADMIN_LOGIN', 'VIEW_USER', 'UPDATE_USER_STATUS', 'VIEW_CONVERSATION', 'VIEW_PATIENT_CASE'
-  targetId   String?  // Target resource ID
-  details    Json?    // Contextual information
-  ipAddress  String?
-  createdAt  DateTime @default(now())
+  id            String   @id @default(uuid())
+  adminId       String
+  admin         User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  actorRole     String?  // 'doctor', 'admin'
+  action        String   // 'DOCTOR_LOGIN_2FA', 'ADMIN_LOGIN_2FA', 'VERIFY_DOCTOR', 'UPDATE_USER_STATUS'
+  targetId      String?  // Target resource ID
+  patientId     String?  // Optional clinical patient reference (masked for operational admin views)
+  maskedSummary String?  // Non-PHI operational summary
+  details       Json?    // Contextual information
+  ipAddress     String?
+  createdAt     DateTime @default(now())
 
   @@index([adminId, createdAt(sort: Desc)])
   @@index([action, createdAt(sort: Desc)])
+  @@index([patientId])
   @@map("audit_logs")
 }
 
@@ -347,104 +808,139 @@ model PatientProfile {
 }
 
 model PatientSymptom {
-  id                   String         @id @default(uuid())
-  patientId            String
-  patient              PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  id                   String          @id @default(uuid())
+  patientId            String?
+  patient              PatientProfile? @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  clinicalPatientId    String?
+  clinicalPatient      Patient?        @relation(fields: [clinicalPatientId], references: [id], onDelete: Cascade)
+  consultationId       String?
   symptom              String
   description          String?
-  severity             String?        // 'mild', 'moderate', 'severe'
-  duration             String?        // '2 weeks', '3 days', etc.
+  severity             String?         // 'mild', 'moderate', 'severe'
+  duration             String?         // '2 weeks', '3 days', etc.
   onsetDate            String?
-  currentStatus        String         @default("active") // 'active', 'improving', 'resolved', 'worsened', 'recurred'
-  originalLanguage     String?        @default("en")     // 'en', 'hi', 'mr'
-  originalStatement    String?        // Exact patient statement
+  currentStatus        String          @default("active") // 'active', 'improving', 'resolved', 'worsened', 'recurred'
+  originalLanguage     String?         @default("en")     // 'en', 'hi', 'mr'
+  originalStatement    String?         // Exact patient statement
   sourceConversationId String?
   sourceMessageId      String?
-  verificationStatus   String         @default("ai_extracted") // 'ai_extracted', 'patient_confirmed', 'practitioner_verified', 'needs_review', 'corrected'
-  extractionConfidence Float          @default(0.85)
-  recordedAt           DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  sourceType           String          @default("doctor_entered") // 'doctor_entered', 'patient_reported_to_doctor', 'ai_extracted_confirmed'
+  confirmationStatus   String          @default("confirmed") // 'pending', 'confirmed', 'rejected'
+  confirmedByDoctorId  String?
+  supersededById       String?
+  verificationStatus   String          @default("ai_extracted")
+  extractionConfidence Float           @default(0.85)
+  recordedAt           DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 
   @@index([patientId, currentStatus])
+  @@index([clinicalPatientId, currentStatus])
   @@map("patient_symptoms")
 }
 
 model PatientMedicalHistory {
-  id                   String         @id @default(uuid())
-  patientId            String
-  patient              PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  id                   String          @id @default(uuid())
+  patientId            String?
+  patient              PatientProfile? @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  clinicalPatientId    String?
+  clinicalPatient      Patient?        @relation(fields: [clinicalPatientId], references: [id], onDelete: Cascade)
+  consultationId       String?
   condition            String
   description          String?
-  status               String         @default("historical") // 'current', 'historical', 'family_history', 'resolved'
+  status               String          @default("historical") // 'current', 'historical', 'family_history', 'resolved'
   onsetDate            String?
   sourceConversationId String?
   sourceMessageId      String?
   originalStatement    String?
-  verificationStatus   String         @default("ai_extracted") // 'ai_extracted', 'patient_confirmed', 'practitioner_verified', 'needs_review', 'corrected'
-  extractionConfidence Float          @default(0.85)
-  recordedAt           DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  sourceType           String          @default("doctor_entered")
+  confirmationStatus   String          @default("confirmed")
+  confirmedByDoctorId  String?
+  supersededById       String?
+  verificationStatus   String          @default("ai_extracted")
+  extractionConfidence Float           @default(0.85)
+  recordedAt           DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 
   @@index([patientId, status])
+  @@index([clinicalPatientId, status])
   @@map("patient_medical_history")
 }
 
 model PatientMedication {
-  id                   String         @id @default(uuid())
-  patientId            String
-  patient              PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  id                   String          @id @default(uuid())
+  patientId            String?
+  patient              PatientProfile? @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  clinicalPatientId    String?
+  clinicalPatient      Patient?        @relation(fields: [clinicalPatientId], references: [id], onDelete: Cascade)
+  consultationId       String?
   medicationName       String
   condition            String?
   dosage               String?
   frequency            String?
   duration             String?
-  medicationStatus     String         @default("current") // 'current', 'previous', 'stopped', 'adverse_reaction'
+  medicationStatus     String          @default("current") // 'current', 'previous', 'stopped', 'adverse_reaction'
   sideEffects          String?
   treatmentOutcome     String?
   sourceConversationId String?
   sourceMessageId      String?
   originalStatement    String?
-  verificationStatus   String         @default("ai_extracted") // 'ai_extracted', 'patient_confirmed', 'practitioner_verified', 'needs_review', 'corrected'
-  recordedAt           DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  sourceType           String          @default("doctor_entered")
+  confirmationStatus   String          @default("confirmed")
+  confirmedByDoctorId  String?
+  supersededById       String?
+  verificationStatus   String          @default("ai_extracted")
+  recordedAt           DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 
   @@index([patientId, medicationStatus])
+  @@index([clinicalPatientId, medicationStatus])
   @@map("patient_medications")
 }
 
 model PatientAllergy {
-  id                   String         @id @default(uuid())
-  patientId            String
-  patient              PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  id                   String          @id @default(uuid())
+  patientId            String?
+  patient              PatientProfile? @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  clinicalPatientId    String?
+  clinicalPatient      Patient?        @relation(fields: [clinicalPatientId], references: [id], onDelete: Cascade)
+  consultationId       String?
   allergen             String
   reaction             String?
-  severity             String?        // 'mild', 'moderate', 'severe', 'anaphylactic'
+  severity             String?         // 'mild', 'moderate', 'severe', 'anaphylactic'
   sourceConversationId String?
   sourceMessageId      String?
   originalStatement    String?
-  verificationStatus   String         @default("ai_extracted") // 'ai_extracted', 'patient_confirmed', 'practitioner_verified', 'needs_review', 'corrected'
-  recordedAt           DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  sourceType           String          @default("doctor_entered")
+  confirmationStatus   String          @default("confirmed")
+  confirmedByDoctorId  String?
+  supersededById       String?
+  verificationStatus   String          @default("ai_extracted")
+  recordedAt           DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 
   @@index([patientId])
+  @@index([clinicalPatientId])
   @@map("patient_allergies")
 }
 
 model PatientLifestyle {
-  id                   String         @id @default(uuid())
-  patientId            String
-  patient              PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  diet                 String?        // 'vegetarian', 'non-vegetarian', 'vegan', etc.
-  sleep                String?        // 'insomnia', '6 hours', etc.
-  physicalActivity     String?        // 'sedentary', 'active', etc.
-  substanceUse         String?        // 'tobacco', 'alcohol', 'none'
+  id                   String          @id @default(uuid())
+  patientId            String?
+  patient              PatientProfile? @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  clinicalPatientId    String?
+  clinicalPatient      Patient?        @relation(fields: [clinicalPatientId], references: [id], onDelete: Cascade)
+  diet                 String?
+  sleep                String?
+  physicalActivity     String?
+  substanceUse         String?
   stressFactors        String?
   sourceConversationId String?
   sourceMessageId      String?
-  recordedAt           DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  recordedAt           DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 
   @@index([patientId])
+  @@index([clinicalPatientId])
   @@map("patient_lifestyles")
 }
 
@@ -472,10 +968,12 @@ model PatientProfileObservation {
 }
 
 model PatientProfileHistory {
-  id                   String         @id @default(uuid())
-  patientId            String
-  patient              PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  eventType            String         // 'PROFILE_CREATED', 'SYMPTOM_REPORTED', 'SYMPTOM_UPDATED', 'MEDICATION_STARTED', 'MEDICATION_STOPPED', 'HISTORY_DISCLOSED', 'ALLERGY_ADDED', 'MANUAL_CORRECTION', 'PRACTITIONER_VERIFIED'
+  id                   String          @id @default(uuid())
+  patientId            String?
+  patient              PatientProfile? @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  clinicalPatientId    String?
+  clinicalPatient      Patient?        @relation(fields: [clinicalPatientId], references: [id], onDelete: Cascade)
+  eventType            String          // 'PROFILE_CREATED', 'VITALS_RECORDED', 'DOCUMENT_UPLOADED', 'HISTORY_ADDED', 'ALLERGY_ADDED', 'MEDICATION_ADDED', 'MANUAL_CORRECTION'
   title                String
   description          String
   fieldName            String?
@@ -483,8 +981,9 @@ model PatientProfileHistory {
   updatedValue         Json?
   sourceConversationId String?
   sourceMessageId      String?
-  createdAt            DateTime       @default(now())
+  createdAt            DateTime        @default(now())
 
   @@index([patientId, createdAt(sort: Desc)])
+  @@index([clinicalPatientId, createdAt(sort: Desc)])
   @@map("patient_profile_history")
 }

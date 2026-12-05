@@ -1,0 +1,162 @@
+import React, { useState, useEffect } from 'react';
+import { api } from '../services/api';
+import { CheckCircle2, XCircle, Database, RefreshCw, Loader2 } from 'lucide-react';
+
+export const DoctorKnowledgeVerifyView: React.FC = () => {
+  const [documents, setDocuments] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [processingId, setProcessingId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const loadPending = async () => {
+    setLoading(true);
+    try {
+      const res = await api.doctorListPendingDatasets();
+      if (res.success) setDocuments(res.documents || []);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadPending();
+  }, []);
+
+  const handleAction = async (docId: string, action: 'verify' | 'reject') => {
+    setProcessingId(docId);
+    setFeedback(null);
+    try {
+      const res = await api.doctorVerifyDataset(docId, action);
+      if (res.success) {
+        setFeedback(
+          action === 'verify'
+            ? `Dataset verified and indexed (${res.indexedChunks} pgvector chunks published).`
+            : 'Dataset rejected and deprecated.'
+        );
+        await loadPending();
+      }
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  return (
+    <div style={{ maxWidth: '1100px', margin: '0 auto', width: '100%' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Database size={20} color="#0284C7" />
+            <span>Pending Knowledge Dataset Verification ({documents.length})</span>
+          </h2>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            Admin-uploaded datasets and historical SPG entries remain staged until a verified Doctor approves them.
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={loadPending}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '8px 14px',
+            borderRadius: '10px',
+            border: '1px solid var(--border-medium)',
+            background: 'var(--bg-surface)',
+            cursor: 'pointer',
+            fontSize: '0.8rem',
+            fontWeight: 600,
+          }}
+        >
+          <RefreshCw size={14} /> Refresh
+        </button>
+      </div>
+
+      {feedback && (
+        <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#DEF7EC', color: '#03543F', marginBottom: '14px', fontSize: '0.82rem' }}>
+          {feedback}
+        </div>
+      )}
+
+      {loading ? (
+        <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading staged datasets...</div>
+      ) : documents.length === 0 ? (
+        <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0', padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+          All staged knowledge datasets have been reviewed.
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {documents.map((doc) => (
+            <div
+              key={doc.id}
+              className="theme-card"
+              style={{
+                background: '#FFFFFF',
+                borderRadius: '14px',
+                border: '1px solid #E2E8F0',
+                padding: '16px',
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '12px',
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>{doc.title || doc.fileName}</div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  Collection: <strong>{doc.collectionType}</strong> • Class: <strong>{doc.evidenceClass}</strong> •{' '}
+                  {doc.totalChunks} chunks • Source: {doc.sourceName || 'N/A'}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  disabled={processingId === doc.id}
+                  onClick={() => handleAction(doc.id, 'verify')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '7px 14px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#059669',
+                    color: '#FFF',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    fontSize: '0.78rem',
+                  }}
+                >
+                  {processingId === doc.id ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                  <span>Verify &amp; Publish</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={processingId === doc.id}
+                  onClick={() => handleAction(doc.id, 'reject')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '7px 14px',
+                    borderRadius: '8px',
+                    border: '1px solid #FCA5A5',
+                    background: '#FEE2E2',
+                    color: '#991B1B',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    fontSize: '0.78rem',
+                  }}
+                >
+                  <XCircle size={14} />
+                  <span>Reject</span>
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

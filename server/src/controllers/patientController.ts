@@ -36,14 +36,7 @@ export class PatientController {
         return;
       }
 
-      // Enforce verified contact number for patient role
-      let finalContact = contactNumber;
-      if (user.role === 'patient') {
-        finalContact = user.mobileNumber;
-      } else if (!finalContact) {
-        finalContact = user.mobileNumber;
-      }
-
+      const finalContact = contactNumber || user.mobileNumber;
       const norm = normalizePhoneNumber(finalContact);
       const normalizedContact = norm.isValid ? norm.e164 : finalContact;
 
@@ -94,18 +87,8 @@ export class PatientController {
         return;
       }
 
-      let cases: PatientCase[] = [];
-
-      if (user.role === 'practitioner') {
-        // Practitioners see cases they created
-        cases = await patientService.getCasesByPractitioner(user.id);
-      } else if (user.role === 'admin') {
-        // Admins can see all cases
-        cases = await patientService.getAllCases();
-      } else {
-        // Patients ONLY see cases that match their verified mobile number
-        cases = await patientService.getCasesByPatientContact(user.mobileNumber);
-      }
+      // Strict Doctor Ownership Check: only the treating Doctor who owns the case may access
+      const cases = await patientService.getCasesByPractitioner(user.id);
 
       res.status(200).json({
         success: true,
@@ -136,19 +119,10 @@ export class PatientController {
         return;
       }
 
-      // Strict Ownership Check:
-      // Must be the practitioner who created it, the patient it belongs to, or an admin
-      const isOwnerPractitioner = patientCase.practitionerId === user.id;
-      
-      const normUser = normalizePhoneNumber(user.mobileNumber);
-      const normCase = normalizePhoneNumber(patientCase.contactNumber);
-      const isOwnerPatient = 
-        patientCase.contactNumber === user.mobileNumber ||
-        (normUser.isValid && normCase.isValid && normUser.national10Digit === normCase.national10Digit);
+      // Strict Ownership Check: only the treating Doctor who created the case
+      const isOwnerDoctor = patientCase.practitionerId === user.id;
 
-      const isAdmin = user.role === 'admin';
-
-      if (!isOwnerPractitioner && !isOwnerPatient && !isAdmin) {
+      if (!isOwnerDoctor) {
         res.status(403).json({
           success: false,
           message: 'Access denied. You do not have permission to view this medical case record.'
@@ -180,16 +154,10 @@ export class PatientController {
         return;
       }
 
-      // Check ownership or admin
-      const isOwnerPractitioner = existing.practitionerId === user.id;
-      const normUser = normalizePhoneNumber(user.mobileNumber);
-      const normCase = normalizePhoneNumber(existing.contactNumber);
-      const isOwnerPatient =
-        existing.contactNumber === user.mobileNumber ||
-        (normUser.isValid && normCase.isValid && normUser.national10Digit === normCase.national10Digit);
-      const isAdmin = user.role === 'admin';
+      // Strict Ownership Check: only the treating Doctor who created the case
+      const isOwnerDoctor = existing.practitionerId === user.id;
 
-      if (!isOwnerPractitioner && !isOwnerPatient && !isAdmin) {
+      if (!isOwnerDoctor) {
         res.status(403).json({ success: false, message: 'Access denied.' });
         return;
       }

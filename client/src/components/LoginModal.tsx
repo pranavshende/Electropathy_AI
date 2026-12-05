@@ -2,77 +2,53 @@ import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { User } from '../types';
 import { useTranslation } from '../i18n/LanguageContext';
-import { 
-  Phone, 
-  Lock, 
-  KeyRound, 
-  ArrowRight, 
-  CheckCircle2, 
-  User as UserIcon, 
-  ShieldCheck, 
-  Loader2, 
-  Eye, 
-  EyeOff, 
-  Sparkles,
-  ClipboardList,
-  Brain,
-  FolderLock,
-  Activity,
-  BookOpen,
-  Users as UsersIcon,
-  Check,
+import {
+  Lock,
+  KeyRound,
+  ArrowRight,
+  CheckCircle2,
+  Stethoscope,
+  ShieldCheck,
+  Loader2,
+  Eye,
+  EyeOff,
   Mail,
-  BarChart3,
-  ShieldAlert
+  ShieldAlert,
+  RefreshCw,
 } from 'lucide-react';
 
 interface LoginModalProps {
   onSuccess: (user: User) => void;
-  onAdminSuccess?: (admin: any) => void;
-  initialPortal?: 'patient' | 'admin';
+  onAdminSuccess?: (admin: User) => void;
+  initialPortal?: 'doctor' | 'admin';
 }
 
-export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess, onAdminSuccess, initialPortal = 'patient' }) => {
+export const LoginModal: React.FC<LoginModalProps> = ({
+  onSuccess,
+  onAdminSuccess,
+  initialPortal = 'doctor',
+}) => {
   const { t, language } = useTranslation();
 
-  // Persona switcher: 'patient' vs 'admin'
-  const [portal, setPortal] = useState<'patient' | 'admin'>(initialPortal);
-  
-  // Patient Modes
-  const [mode, setMode] = useState<'password_login' | 'otp_register' | 'forgot_password'>('password_login');
-  const [registerStep, setRegisterStep] = useState<'phone' | 'otp' | 'profile'>('phone');
-  const [forgotStep, setForgotStep] = useState<'phone' | 'reset'>('phone');
+  const [portal, setPortal] = useState<'doctor' | 'admin'>(initialPortal);
+  const [step, setStep] = useState<'credentials' | 'otp_2fa'>('credentials');
 
-  // Form Fields - Patient
-  const [mobileNumber, setMobileNumber] = useState('');
+  // Step 1: Credentials
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  // Step 2: BlackSMS 2FA OTP
+  const [challengeToken, setChallengeToken] = useState('');
+  const [maskedMobile, setMaskedMobile] = useState('');
   const [otp, setOtp] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [userType, setUserType] = useState('patient');
-  const [preferredLang, setPreferredLang] = useState(language || 'en');
+  const [devOtp, setDevOtp] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
 
-  useEffect(() => {
-    if (language) {
-      setPreferredLang(language);
-    }
-  }, [language]);
-
-  // Form Fields - Admin
-  const [adminEmail, setAdminEmail] = useState('admin@electropathy.ai');
-  const [adminPassword, setAdminPassword] = useState('');
-  const [adminShowPassword, setAdminShowPassword] = useState(false);
-  const [adminLoading, setAdminLoading] = useState(false);
-  const [adminCopied, setAdminCopied] = useState(false);
-  
-  // States
+  // UI feedback
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
-  const [cooldown, setCooldown] = useState(0);
-  const [devOtp, setDevOtp] = useState<string | null>(null);
-  const [copiedPass, setCopiedPass] = useState(false);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -82,233 +58,102 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess, onAdminSucces
     return () => clearTimeout(timer);
   }, [cooldown]);
 
-  const switchMode = (newMode: 'password_login' | 'otp_register' | 'forgot_password') => {
-    setMode(newMode);
+  const resetToCredentials = (nextPortal?: 'doctor' | 'admin') => {
+    if (nextPortal) setPortal(nextPortal);
+    setStep('credentials');
+    setChallengeToken('');
+    setMaskedMobile('');
+    setOtp('');
+    setDevOtp(null);
     setError(null);
     setInfoMessage(null);
-    setRegisterStep('phone');
-    setForgotStep('phone');
-    setOtp('');
   };
 
-  const handleFillPatientDemo = () => {
-    setMobileNumber('8421358609');
-    setPassword('Password@1234');
-    setCopiedPass(true);
-    setTimeout(() => setCopiedPass(false), 2000);
-  };
-
-  const handleFillDefaultPassword = () => {
-    setPassword('Password@1234');
-    setCopiedPass(true);
-    setTimeout(() => setCopiedPass(false), 2000);
-  };
-
-  const handleFillAdminDemo = () => {
-    setAdminEmail('admin@electropathy.ai');
-    setAdminPassword('Admin@Electropathy2026!');
-    setAdminCopied(true);
-    setTimeout(() => setAdminCopied(false), 2000);
-  };
-
-  const handleAdminLogin = async (e: React.FormEvent) => {
+  const handleStep1Login = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setInfoMessage(null);
 
-    if (!adminEmail.trim()) {
-      setError('Please enter your administrator email.');
-      return;
-    }
-    if (!adminPassword) {
-      setError('Please enter your administrator password.');
+    if (!identifier.trim() || !password) {
+      setError('Please enter your email or mobile number and password.');
       return;
     }
 
-    setAdminLoading(true);
+    setLoading(true);
     try {
-      const res = await api.adminLogin(adminEmail.trim(), adminPassword);
-      if (res.success && res.tokens?.accessToken) {
-        if (onAdminSuccess) {
-          onAdminSuccess(res.admin || { role: 'admin', email: adminEmail.trim() });
+      const res =
+        portal === 'admin'
+          ? await api.adminLogin(identifier.trim(), password)
+          : await api.loginWithPassword(identifier.trim(), password, 'doctor');
+
+      if (res.success && res.requires2FA && res.challengeToken) {
+        setChallengeToken(res.challengeToken);
+        setMaskedMobile(res.maskedMobile || 'registered mobile');
+        setDevOtp(res.devOtp || null);
+        setCooldown(15);
+        setStep('otp_2fa');
+        setInfoMessage('Password verified. Enter the 6-digit 2FA OTP sent via BlackSMS.');
+      } else if (res.success && res.user) {
+        if (res.user.role === 'admin' && onAdminSuccess) {
+          onAdminSuccess(res.user);
+        } else {
+          onSuccess(res.user);
         }
       } else {
-        setError(res.message || 'Invalid administrator credentials. Access denied.');
+        setError(res.message || 'Authentication failed. Please check your credentials.');
       }
-    } catch (err: any) {
-      setError('Unable to reach administrator authentication service.');
-    } finally {
-      setAdminLoading(false);
-    }
-  };
-
-  const handlePasswordLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    const clean = mobileNumber.replace(/\D/g, '').slice(-10);
-    if (clean.length !== 10 || !/^[6-9]\d{9}$/.test(clean)) {
-      setError('Please enter a valid 10-digit Indian mobile number.');
-      return;
-    }
-
-    if (!password) {
-      setError('Please enter your account password.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await api.loginWithPassword(clean, password);
-      if (res.success && res.user) {
-        onSuccess(res.user);
-      } else {
-        setError(res.message || 'Login failed. Please verify your mobile number and password.');
-      }
-    } catch (err: any) {
-      setError('Unable to reach server. Please check your connection.');
+    } catch {
+      setError('Unable to reach clinical authentication server.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSendOtpRegister = async (e: React.FormEvent) => {
+  const handleVerify2fa = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfoMessage(null);
 
-    const clean = mobileNumber.replace(/\D/g, '').slice(-10);
-    if (clean.length !== 10 || !/^[6-9]\d{9}$/.test(clean)) {
-      setError('Please enter a valid 10-digit mobile number.');
+    const cleanOtp = otp.trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setError('Please enter the 6-digit OTP code sent to your mobile.');
       return;
     }
 
     setLoading(true);
     try {
-      const res = await api.sendOtp(clean);
+      const res = await api.verify2fa(challengeToken, cleanOtp);
+      if (res.success && res.user) {
+        if (res.user.role === 'admin' && onAdminSuccess) {
+          onAdminSuccess(res.user);
+        } else {
+          onSuccess(res.user);
+        }
+      } else {
+        setError(res.message || 'Invalid or expired 2FA OTP.');
+      }
+    } catch {
+      setError('2FA verification failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResend2fa = async () => {
+    if (cooldown > 0 || !challengeToken) return;
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await api.resend2fa(challengeToken);
       if (res.success) {
-        setRegisterStep('otp');
-        setCooldown(res.cooldownSeconds || 10);
+        setCooldown(15);
         if (res.devOtp) setDevOtp(res.devOtp);
+        setInfoMessage(`New 2FA OTP dispatched to ${res.maskedMobile || maskedMobile}.`);
       } else {
-        setError(res.message);
-        if (res.cooldownSeconds) setCooldown(res.cooldownSeconds);
+        setError(res.message || 'Could not resend 2FA OTP.');
       }
-    } catch (err: any) {
-      setError('Error dispatching OTP. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyOtpRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    if (otp.trim().length !== 6) {
-      setError('Please enter the 6-digit OTP received via SMS.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await api.verifyOtp(mobileNumber, otp);
-      if (res.success && res.user) {
-        setRegisterStep('profile');
-      } else {
-        setError(res.message || 'Invalid or expired OTP code.');
-      }
-    } catch (err: any) {
-      setError('Verification failed. Please retry.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCompleteRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!fullName.trim()) {
-      setError('Full Name is required.');
-      return;
-    }
-
-    if (!password || password.length < 6) {
-      setError('Please create a password of at least 6 characters.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await api.updateProfile({
-        fullName: fullName.trim(),
-        userType,
-        preferredLang,
-        password: password.trim()
-      });
-      if (res.success && res.user) {
-        onSuccess(res.user);
-      } else {
-        setError(res.message || 'Could not complete registration.');
-      }
-    } catch (err: any) {
-      setError('Failed to save profile. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSendOtpForgot = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    const clean = mobileNumber.replace(/\D/g, '').slice(-10);
-    if (clean.length !== 10) {
-      setError('Please enter a valid 10-digit mobile number.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await api.sendOtp(clean);
-      if (res.success) {
-        setForgotStep('reset');
-        setCooldown(res.cooldownSeconds || 10);
-        if (res.devOtp) setDevOtp(res.devOtp);
-      } else {
-        setError(res.message);
-      }
-    } catch (err: any) {
-      setError('Failed to send OTP.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    if (otp.trim().length !== 6) {
-      setError('Please enter the 6-digit OTP code.');
-      return;
-    }
-
-    if (!newPassword || newPassword.length < 6) {
-      setError('New password must be at least 6 characters.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await api.resetPassword(mobileNumber, otp, newPassword);
-      if (res.success) {
-        setInfoMessage('Password successfully updated! You can now log in.');
-        setPassword(newPassword);
-        setMode('password_login');
-      } else {
-        setError(res.message || 'Failed to reset password.');
-      }
-    } catch (err: any) {
-      setError('Failed to update password.');
+    } catch {
+      setError('Failed to resend 2FA OTP.');
     } finally {
       setLoading(false);
     }
@@ -317,82 +162,66 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess, onAdminSucces
   return (
     <div className="hero-container-responsive">
       <div className="hero-grid-responsive">
-        {/* ======================================================== */}
-        {/* LEFT COLUMN: NEXT ERA ADVANCEMENTS & DARK FEATURE CARD   */}
-        {/* ======================================================== */}
+        {/* LEFT COLUMN: CLINICAL CDSS BRIEFING */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          {/* Eyebrow Pill */}
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            borderRadius: '999px',
-            border: '1px solid rgba(14, 165, 233, 0.3)',
-            backgroundColor: 'rgba(240, 249, 255, 0.85)',
-            padding: '6px 14px',
-            fontSize: '0.75rem',
-            fontWeight: 800,
-            color: '#0369A1',
-            backdropFilter: 'blur(8px)',
-            width: 'fit-content'
-          }}>
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              borderRadius: '999px',
+              border: '1px solid rgba(14, 165, 233, 0.3)',
+              backgroundColor: 'rgba(240, 249, 255, 0.85)',
+              padding: '6px 14px',
+              fontSize: '0.75rem',
+              fontWeight: 800,
+              color: '#0369A1',
+              backdropFilter: 'blur(8px)',
+              width: 'fit-content',
+            }}
+          >
             <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#0284C7' }} />
-            <span>{t.hero.eyebrow}</span>
+            <span>DOCTOR-EXCLUSIVE CLINICAL DECISION SUPPORT SYSTEM</span>
           </div>
 
-          {/* Editorial Display Headline */}
           <div>
-            <h1 style={{
-              fontSize: 'clamp(2rem, 4vw, 3.2rem)',
-              fontWeight: 900,
-              letterSpacing: '-0.03em',
-              color: '#090D16',
-              lineHeight: 1.1,
-              margin: '0 0 12px'
-            }}>
+            <h1
+              style={{
+                fontSize: 'clamp(2rem, 4vw, 3.1rem)',
+                fontWeight: 900,
+                letterSpacing: '-0.03em',
+                color: '#090D16',
+                lineHeight: 1.1,
+                margin: '0 0 12px',
+              }}
+            >
               {t.hero.title1} <br />
-              <span style={{
-                background: 'linear-gradient(135deg, #0284C7 0%, #00F2FE 50%, #00A896 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent'
-              }}>
-                {t.hero.title2}
+              <span
+                style={{
+                  background: 'linear-gradient(135deg, #0284C7 0%, #00F2FE 50%, #00A896 100%)',
+                  WebkitBackgroundClip: 'text',
+                  WebkitTextFillColor: 'transparent',
+                }}
+              >
+                Clinical CDSS Portal
               </span>
             </h1>
-            <p style={{
-              fontSize: '0.92rem',
-              color: '#475569',
-              lineHeight: 1.6,
-              maxWidth: '560px',
-              margin: 0
-            }}>
-              {t.hero.subtitle}
+            <p
+              style={{
+                fontSize: '0.92rem',
+                color: '#475569',
+                lineHeight: 1.6,
+                maxWidth: '560px',
+                margin: 0,
+              }}
+            >
+              Evidence-grounded Electropathy &amp; Clinical Decision Support built exclusively for verified doctors
+              and authorized clinic administrators. Differential diagnosis assistance, longitudinal patient records,
+              and Doctor-approved protocol synthesis.
             </p>
           </div>
 
-          {/* Social Proof & Live Telemetry Pill */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center' }}>
-              <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'linear-gradient(135deg, #0284C7 0%, #38BDF8 100%)', color: '#FFF', fontWeight: 800, fontSize: '0.7rem', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #FFF', zIndex: 3 }}>AW</div>
-              <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'linear-gradient(135deg, #00A896 0%, #00F2FE 100%)', color: '#FFF', fontWeight: 800, fontSize: '0.7rem', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #FFF', marginLeft: '-8px', zIndex: 2 }}>CM</div>
-              <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'linear-gradient(135deg, #059669 0%, #34D399 100%)', color: '#FFF', fontWeight: 800, fontSize: '0.7rem', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #FFF', marginLeft: '-8px', zIndex: 1 }}>EP</div>
-            </div>
-            <div style={{
-              borderRadius: '999px',
-              border: '1px solid rgba(203, 213, 225, 0.8)',
-              backgroundColor: 'rgba(255, 255, 255, 0.85)',
-              padding: '6px 14px',
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              color: '#334155',
-              backdropFilter: 'blur(8px)'
-            }}>
-              <span style={{ color: '#0284C7', fontWeight: 800 }}>{language === 'hi' ? '१,५००+' : language === 'mr' ? '१,५००+' : '1.5K+'}</span> {t.hero.consultationsCount}
-            </div>
-          </div>
-
-          {/* The High-Contrast Precision Dark Feature Card */}
-          <div 
+          <div
             className="medical-dark-feature-card"
             style={{
               borderRadius: '24px',
@@ -401,1237 +230,385 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onSuccess, onAdminSucces
               color: '#FFFFFF',
               boxShadow: '0 20px 40px -10px rgba(9, 13, 22, 0.4)',
               border: '1px solid rgba(255, 255, 255, 0.12)',
-              position: 'relative',
-              overflow: 'hidden'
             }}
           >
-            <div style={{ position: 'relative', zIndex: 2 }}>
-              <div style={{
+            <div
+              style={{
                 fontSize: '0.7rem',
                 fontWeight: 800,
                 letterSpacing: '0.08em',
                 textTransform: 'uppercase',
                 color: '#38BDF8',
-                marginBottom: '8px'
-              }}>
-                {t.hero.precisionSub}
-              </div>
-              <h3 style={{
-                fontSize: '1.35rem',
+                marginBottom: '8px',
+              }}
+            >
+              CLINICAL GOVERNANCE &amp; SECURITY
+            </div>
+            <h3
+              style={{
+                fontSize: '1.3rem',
                 fontWeight: 900,
                 letterSpacing: '-0.02em',
                 color: '#FFFFFF',
                 marginBottom: '10px',
-                lineHeight: 1.25
-              }}>
-                {t.hero.darkCardTitle}
-              </h3>
-              <p style={{
+                lineHeight: 1.25,
+              }}
+            >
+              Strict Doctor-Only Access with 2FA Protection
+            </h3>
+            <p
+              style={{
                 fontSize: '0.82rem',
                 color: '#94A3B8',
                 lineHeight: 1.5,
                 maxWidth: '520px',
-                marginBottom: '20px'
-              }}>
-                {t.hero.darkCardDesc}
-              </p>
-
-              {/* Interactive Pill Badges with ↗ */}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                <button
-                  type="button"
-                  onClick={() => setPortal('admin')}
-                  className="medical-pill-btn"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    borderRadius: '999px',
-                    border: '1px solid rgba(255, 255, 255, 0.18)',
-                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                    padding: '8px 16px',
-                    fontSize: '0.74rem',
-                    fontWeight: 700,
-                    color: '#F8FAFC',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <span>{t.hero.dualTablePill}</span>
-                  <span style={{ color: '#00F2FE' }}>↗</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPortal('admin')}
-                  className="medical-pill-btn"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    borderRadius: '999px',
-                    border: '1px solid rgba(255, 255, 255, 0.18)',
-                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                    padding: '8px 16px',
-                    fontSize: '0.74rem',
-                    fontWeight: 700,
-                    color: '#F8FAFC',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <span>{t.hero.optimizerPill}</span>
-                  <span style={{ color: '#00F2FE' }}>↗</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => switchMode('password_login')}
-                  className="medical-pill-btn"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    borderRadius: '999px',
-                    border: '1px solid rgba(255, 255, 255, 0.18)',
-                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                    padding: '8px 16px',
-                    fontSize: '0.74rem',
-                    fontWeight: 700,
-                    color: '#F8FAFC',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <span>{t.hero.safetyGate}</span>
-                  <span style={{ color: '#00F2FE' }}>↗</span>
-                </button>
-              </div>
+                marginBottom: '16px',
+              }}
+            >
+              Public patient registration is disabled. All accounts are provisioned and verified by clinic
+              administrators and protected with Password + BlackSMS 2FA authentication.
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', fontSize: '0.72rem', color: '#BAE6FD' }}>
+              <span style={{ padding: '5px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)' }}>
+                {language === 'hi' ? 'डॉक्टर-केवल CDSS' : language === 'mr' ? 'केवळ डॉक्टरांसाठी CDSS' : 'Doctor-Only CDSS'}
+              </span>
+              <span style={{ padding: '5px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)' }}>
+                BlackSMS 2FA Secured
+              </span>
+              <span style={{ padding: '5px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)' }}>
+                Zero Self-Registration
+              </span>
             </div>
           </div>
         </div>
 
-        {/* ======================================================== */}
-        {/* RIGHT COLUMN: ELEVATED FROSTED GLASS AUTH CARD            */}
-        {/* ======================================================== */}
-        <div 
+        {/* RIGHT COLUMN: CLINICAL AUTH CARD */}
+        <div
           className="medical-glass-card"
           style={{
             borderRadius: '24px',
             border: '1px solid rgba(186, 230, 253, 0.8)',
-            backgroundColor: 'rgba(255, 255, 255, 0.92)',
+            backgroundColor: 'rgba(255, 255, 255, 0.94)',
             padding: '28px 24px',
             boxShadow: '0 20px 45px -15px rgba(15, 23, 42, 0.08), 0 0 25px rgba(56, 189, 248, 0.08)',
-            backdropFilter: 'blur(24px)'
+            backdropFilter: 'blur(24px)',
           }}
         >
-        
-        {/* ======================================================== */}
-        {/* PERSONA SWITCHER: PATIENT LOGIN vs ADMIN PORTAL          */}
-        {/* ======================================================== */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          backgroundColor: '#F1F5F9',
-          padding: '4px',
-          borderRadius: '12px',
-          marginBottom: '16px',
-          border: '1px solid #E2E8F0',
-          boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.03)'
-        }}>
-          <button
-            type="button"
-            id="login-switcher-patient"
-            onClick={() => {
-              setPortal('patient');
-              setError(null);
-              setInfoMessage(null);
-            }}
+          {/* Role Switcher: Doctor Portal vs Admin Portal */}
+          <div
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              padding: '9px 12px',
-              borderRadius: '9px',
-              fontSize: '0.84rem',
-              fontWeight: portal === 'patient' ? 700 : 600,
-              color: portal === 'patient' ? '#007A6B' : '#64748B',
-              backgroundColor: portal === 'patient' ? '#FFFFFF' : 'transparent',
-              boxShadow: portal === 'patient' ? '0 2px 8px rgba(0, 168, 150, 0.16)' : 'none',
-              border: portal === 'patient' ? '1px solid #CCFBF1' : '1px solid transparent',
-              cursor: 'pointer',
-              transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
-            }}
-          >
-            <UserIcon size={16} color={portal === 'patient' ? '#00A896' : '#94A3B8'} />
-            <span>Patient Login</span>
-            {portal === 'patient' && (
-              <span style={{
-                fontSize: '0.62rem',
-                fontWeight: 800,
-                backgroundColor: '#E0F5F2',
-                color: '#00A896',
-                padding: '1px 6px',
-                borderRadius: '999px',
-                textTransform: 'uppercase'
-              }}>
-                User
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            id="login-switcher-admin"
-            onClick={() => {
-              setPortal('admin');
-              setError(null);
-              setInfoMessage(null);
-            }}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              padding: '9px 12px',
-              borderRadius: '9px',
-              fontSize: '0.84rem',
-              fontWeight: portal === 'admin' ? 700 : 600,
-              color: portal === 'admin' ? '#0F4C81' : '#64748B',
-              backgroundColor: portal === 'admin' ? '#FFFFFF' : 'transparent',
-              boxShadow: portal === 'admin' ? '0 2px 8px rgba(15, 76, 129, 0.16)' : 'none',
-              border: portal === 'admin' ? '1px solid #BAE6FD' : '1px solid transparent',
-              cursor: 'pointer',
-              transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
-            }}
-          >
-            <ShieldCheck size={16} color={portal === 'admin' ? '#0F4C81' : '#94A3B8'} />
-            <span>Admin Login</span>
-            {portal === 'admin' && (
-              <span style={{
-                fontSize: '0.62rem',
-                fontWeight: 800,
-                backgroundColor: '#EBF3FA',
-                color: '#0F4C81',
-                padding: '1px 6px',
-                borderRadius: '999px',
-                textTransform: 'uppercase'
-              }}>
-                Portal
-              </span>
-            )}
-          </button>
-        </div>
-
-        {/* Feedback Alerts */}
-        {error && (
-          <div style={{
-            backgroundColor: '#FEE2E2',
-            border: '1px solid #FCA5A5',
-            color: '#991B1B',
-            padding: '8px 12px',
-            borderRadius: '8px',
-            fontSize: '0.78rem',
-            marginBottom: '12px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px'
-          }}>
-            <ShieldAlert size={15} />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {infoMessage && (
-          <div style={{
-            backgroundColor: '#DEF7EC',
-            border: '1px solid #84E1BC',
-            color: '#03543F',
-            padding: '8px 12px',
-            borderRadius: '8px',
-            fontSize: '0.78rem',
-            marginBottom: '12px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px'
-          }}>
-            <CheckCircle2 size={14} />
-            <span>{infoMessage}</span>
-          </div>
-        )}
-
-        {/* ======================================================== */}
-        {/* VIEW 1: PATIENT AUTH FLOW                                */}
-        {/* ======================================================== */}
-        {portal === 'patient' && (
-          <div>
-            {/* Card Header with Brand Icon */}
-            <div style={{ textAlign: 'center', marginBottom: '14px' }}>
-              <div style={{
-                width: '44px',
-                height: '44px',
-                margin: '0 auto 6px',
-                borderRadius: '12px',
-                overflow: 'hidden',
-                boxShadow: '0 6px 14px rgba(0, 168, 150, 0.25)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: '#FFFFFF'
-              }}>
-                <img src="/favicon.svg" alt="Electropathy AI" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              </div>
-              
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0F172A', marginBottom: '2px' }}>
-                {mode === 'password_login' && 'Patient Sign In'}
-                {mode === 'otp_register' && (
-                  registerStep === 'phone' ? 'Verify Mobile Number' :
-                  registerStep === 'otp' ? 'Enter SMS OTP' :
-                  'Patient Profile & Password'
-                )}
-                {mode === 'forgot_password' && 'Reset Account Password'}
-              </h2>
-              
-              <p style={{ color: '#64748B', fontSize: '0.78rem' }}>
-                {mode === 'password_login' && 'Sign in with your mobile number to view your private consultations.'}
-                {mode === 'otp_register' && registerStep === 'phone' && 'OTP verification is required only once to register your account.'}
-                {mode === 'otp_register' && registerStep === 'otp' && `Enter the 6-digit code sent to +91 ${mobileNumber}`}
-                {mode === 'otp_register' && registerStep === 'profile' && 'Choose a secure password and enter your patient details.'}
-                {mode === 'forgot_password' && 'Verify your mobile number to set a new password.'}
-              </p>
-            </div>
-
-            {/* Mode Switcher Tabs */}
-            <div style={{
-              display: 'flex',
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
               backgroundColor: '#F1F5F9',
-              borderRadius: '8px',
-              padding: '3px',
-              marginBottom: '14px'
-            }}>
-              <button
-                type="button"
-                onClick={() => switchMode('password_login')}
-                style={{
-                  flex: 1,
-                  padding: '6px 10px',
-                  fontSize: '0.8rem',
-                  fontWeight: mode === 'password_login' ? 700 : 500,
-                  color: mode === 'password_login' ? '#0F4C81' : '#64748B',
-                  backgroundColor: mode === 'password_login' ? '#FFFFFF' : 'transparent',
-                  borderRadius: '6px',
-                  border: 'none',
-                  boxShadow: mode === 'password_login' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                  cursor: 'pointer'
-                }}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode('otp_register')}
-                style={{
-                  flex: 1,
-                  padding: '6px 10px',
-                  fontSize: '0.8rem',
-                  fontWeight: mode === 'otp_register' ? 700 : 500,
-                  color: mode === 'otp_register' ? '#0F4C81' : '#64748B',
-                  backgroundColor: mode === 'otp_register' ? '#FFFFFF' : 'transparent',
-                  borderRadius: '6px',
-                  border: 'none',
-                  boxShadow: mode === 'otp_register' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                  cursor: 'pointer'
-                }}
-              >
-                New Patient / OTP
-              </button>
-            </div>
-
-            {/* TAB 1: PASSWORD LOGIN */}
-            {mode === 'password_login' && (
-              <form onSubmit={handlePasswordLogin} style={{ display: 'flex', flexDirection: 'column', gap: '11px' }}>
-                <div>
-                  <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginBottom: '3px' }}>
-                    Mobile Number
-                  </label>
-                  <div style={{ display: 'flex', gap: '6px' }}>
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      padding: '0 10px',
-                      backgroundColor: '#F8FAFC',
-                      border: '1.5px solid #CBD5E1',
-                      borderRadius: '8px',
-                      fontSize: '0.82rem',
-                      fontWeight: 600,
-                      color: '#334155',
-                      height: '36px'
-                    }}>
-                      <span>🇮🇳</span>
-                      <span>+91</span>
-                    </div>
-                    <input
-                      type="tel"
-                      className="input-field"
-                      placeholder="10-digit mobile number"
-                      value={mobileNumber}
-                      onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                      autoFocus
-                      required
-                      style={{ borderRadius: '8px', padding: '6px 10px', height: '36px', fontSize: '0.85rem' }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3px' }}>
-                    <label className="input-label" style={{ marginBottom: 0, fontSize: '0.78rem', fontWeight: 600, color: '#334155' }}>
-                      Password
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => switchMode('forgot_password')}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: '#0F4C81',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        padding: 0
-                      }}
-                    >
-                      Forgot Password?
-                    </button>
-                  </div>
-                  <div style={{ position: 'relative' }}>
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      className="input-field"
-                      placeholder="••••••••••••"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      style={{ paddingRight: '36px', borderRadius: '8px', padding: '6px 10px', height: '36px', fontSize: '0.85rem' }}
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      style={{
-                        position: 'absolute',
-                        right: '10px',
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        background: 'none',
-                        border: 'none',
-                        color: '#94A3B8',
-                        cursor: 'pointer',
-                        padding: 0
-                      }}
-                    >
-                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-                  
-                  {/* Demo Patient Quick-Fill Pill */}
-                  <div style={{
-                    marginTop: '6px',
-                    padding: '5px 8px',
-                    backgroundColor: '#F0FDF4',
-                    border: '1px solid #BBF7D0',
-                    borderRadius: '6px',
-                    fontSize: '0.74rem',
-                    color: '#166534',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '6px'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <Sparkles size={13} color="#16A34A" />
-                      <span>Demo: <strong>8421358609</strong> / <strong>Password@1234</strong></span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleFillPatientDemo}
-                      style={{
-                        backgroundColor: copiedPass ? '#15803D' : '#16A34A',
-                        color: '#FFFFFF',
-                        border: 'none',
-                        borderRadius: '4px',
-                        padding: '2px 6px',
-                        fontSize: '0.68rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '3px'
-                      }}
-                    >
-                      {copiedPass ? <Check size={11} /> : null}
-                      {copiedPass ? 'Applied!' : 'Fill Demo'}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Primary Submit Button */}
-                <button
-                  type="submit"
-                  className="btn"
-                  style={{
-                    width: '100%',
-                    padding: '9px 12px',
-                    marginTop: '2px',
-                    background: 'linear-gradient(135deg, #00A896 0%, #0F4C81 100%)',
-                    color: '#FFFFFF',
-                    borderRadius: '8px',
-                    fontWeight: 700,
-                    fontSize: '0.85rem',
-                    boxShadow: '0 3px 8px rgba(0, 168, 150, 0.25)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px'
-                  }}
-                  disabled={loading || mobileNumber.length !== 10 || !password}
-                >
-                  {loading ? <Loader2 className="animate-spin" size={16} /> : (
-                    <>
-                      <span>Sign In to Patient Portal</span>
-                      <ArrowRight size={15} />
-                    </>
-                  )}
-                </button>
-
-                {/* Divider */}
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  margin: '2px 0',
-                  gap: '8px',
-                  color: '#94A3B8',
-                  fontSize: '0.68rem',
-                  fontWeight: 600
-                }}>
-                  <div style={{ flex: 1, height: '1px', backgroundColor: '#E2E8F0' }} />
-                  <span>OR</span>
-                  <div style={{ flex: 1, height: '1px', backgroundColor: '#E2E8F0' }} />
-                </div>
-
-                {/* Outline Button */}
-                <button
-                  type="button"
-                  onClick={() => switchMode('otp_register')}
-                  style={{
-                    width: '100%',
-                    padding: '7px 10px',
-                    backgroundColor: '#FFFFFF',
-                    border: '1.5px solid #CBD5E1',
-                    borderRadius: '8px',
-                    color: '#0F4C81',
-                    fontSize: '0.78rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px'
-                  }}
-                >
-                  <Phone size={14} />
-                  <span>New Patient? <strong>Verify number & register with OTP</strong></span>
-                </button>
-              </form>
-            )}
-
-            {/* TAB 2: OTP REGISTRATION */}
-            {mode === 'otp_register' && (
-              <div>
-                {registerStep === 'phone' && (
-                  <form onSubmit={handleSendOtpRegister} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                    <div>
-                      <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginBottom: '3px' }}>
-                        Mobile Number for Verification
-                      </label>
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        <div style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          padding: '0 10px',
-                          backgroundColor: '#F8FAFC',
-                          border: '1.5px solid #CBD5E1',
-                          borderRadius: '8px',
-                          fontSize: '0.82rem',
-                          fontWeight: 600,
-                          color: '#334155',
-                          height: '36px'
-                        }}>
-                          <span>🇮🇳</span>
-                          <span>+91</span>
-                        </div>
-                        <input
-                          type="tel"
-                          className="input-field"
-                          placeholder="10-digit mobile number"
-                          value={mobileNumber}
-                          onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                          autoFocus
-                          required
-                          style={{ borderRadius: '8px', padding: '6px 10px', height: '36px', fontSize: '0.85rem' }}
-                        />
-                      </div>
-                      <span style={{ fontSize: '0.7rem', color: '#64748B', marginTop: '4px', display: 'block' }}>
-                        A 6-digit code will be sent to verify your number.
-                      </span>
-                    </div>
-
-                    <button
-                      type="submit"
-                      className="btn"
-                      style={{
-                        width: '100%',
-                        padding: '9px 12px',
-                        background: 'linear-gradient(135deg, #00A896 0%, #0F4C81 100%)',
-                        color: '#FFFFFF',
-                        borderRadius: '8px',
-                        fontWeight: 700,
-                        fontSize: '0.85rem'
-                      }}
-                      disabled={loading || mobileNumber.length !== 10}
-                    >
-                      {loading ? <Loader2 className="animate-spin" size={16} /> : (
-                        <>
-                          <span>Send Verification OTP</span>
-                          <ArrowRight size={15} />
-                        </>
-                      )}
-                    </button>
-                  </form>
-                )}
-
-                {registerStep === 'otp' && (
-                  <form onSubmit={handleVerifyOtpRegister} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                    <div>
-                      <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginBottom: '3px' }}>
-                        6-Digit Verification Code
-                      </label>
-                      <input
-                        type="text"
-                        className="input-field"
-                        placeholder="••••••"
-                        value={otp}
-                        onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        maxLength={6}
-                        style={{ textAlign: 'center', letterSpacing: '0.3em', fontSize: '1.2rem', fontWeight: 700, borderRadius: '8px', height: '38px' }}
-                        autoFocus
-                        required
-                      />
-
-                      {devOtp && (
-                        <div style={{
-                          marginTop: '6px',
-                          padding: '5px 8px',
-                          backgroundColor: '#ECFDF5',
-                          border: '1px solid #A7F3D0',
-                          borderRadius: '6px',
-                          fontSize: '0.72rem',
-                          color: '#065F46',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between'
-                        }}>
-                          <span>OTP: <strong>{devOtp}</strong></span>
-                          <button
-                            type="button"
-                            onClick={() => setOtp(devOtp)}
-                            style={{
-                              backgroundColor: '#059669',
-                              color: '#FFFFFF',
-                              border: 'none',
-                              borderRadius: '4px',
-                              padding: '2px 6px',
-                              fontSize: '0.68rem',
-                              fontWeight: 600,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            Auto-fill
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    <button
-                      type="submit"
-                      className="btn"
-                      style={{
-                        width: '100%',
-                        padding: '9px 12px',
-                        background: 'linear-gradient(135deg, #00A896 0%, #0F4C81 100%)',
-                        color: '#FFFFFF',
-                        borderRadius: '8px',
-                        fontWeight: 700,
-                        fontSize: '0.85rem'
-                      }}
-                      disabled={loading || otp.length !== 6}
-                    >
-                      {loading ? <Loader2 className="animate-spin" size={16} /> : (
-                        <>
-                          <span>Verify Number</span>
-                          <CheckCircle2 size={15} />
-                        </>
-                      )}
-                    </button>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem' }}>
-                      <button
-                        type="button"
-                        onClick={() => setRegisterStep('phone')}
-                        style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: 0 }}
-                      >
-                        Change Number
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleSendOtpRegister}
-                        disabled={cooldown > 0 || loading}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: cooldown > 0 ? '#94A3B8' : '#0F4C81',
-                          cursor: cooldown > 0 ? 'not-allowed' : 'pointer',
-                          fontWeight: 600,
-                          padding: 0
-                        }}
-                      >
-                        {cooldown > 0 ? `Resend (${cooldown}s)` : 'Resend OTP'}
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                {registerStep === 'profile' && (
-                  <form onSubmit={handleCompleteRegister} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div>
-                      <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginBottom: '2px' }}>
-                        Patient Full Name
-                      </label>
-                      <input
-                        type="text"
-                        className="input-field"
-                        placeholder="e.g. Ramesh Sharma"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        autoFocus
-                        required
-                        style={{ borderRadius: '8px', padding: '6px 10px', height: '34px', fontSize: '0.82rem' }}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginBottom: '2px' }}>
-                        Create Password
-                      </label>
-                      <div style={{ position: 'relative' }}>
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          className="input-field"
-                          placeholder="Min 6 characters"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          style={{ paddingRight: '36px', borderRadius: '8px', padding: '6px 10px', height: '34px', fontSize: '0.82rem' }}
-                          required
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          style={{
-                            position: 'absolute',
-                            right: '10px',
-                            top: '50%',
-                            transform: 'translateY(-50%)',
-                            background: 'none',
-                            border: 'none',
-                            color: '#64748B',
-                            cursor: 'pointer',
-                            padding: 0
-                          }}
-                        >
-                          {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginBottom: '2px' }}>
-                        Preferred Language
-                      </label>
-                      <select
-                        className="input-field"
-                        value={preferredLang}
-                        onChange={(e) => setPreferredLang(e.target.value as 'en' | 'hi' | 'mr')}
-                        style={{ borderRadius: '8px', padding: '4px 8px', height: '32px', fontSize: '0.82rem' }}
-                      >
-                        <option value="en">English</option>
-                        <option value="hi">हिंदी (Hindi)</option>
-                        <option value="mr">मराठी (Marathi)</option>
-                      </select>
-                    </div>
-
-                    <button
-                      type="submit"
-                      className="btn"
-                      style={{
-                        width: '100%',
-                        padding: '9px 12px',
-                        marginTop: '4px',
-                        background: 'linear-gradient(135deg, #00A896 0%, #0F4C81 100%)',
-                        color: '#FFFFFF',
-                        borderRadius: '8px',
-                        fontWeight: 700,
-                        fontSize: '0.85rem'
-                      }}
-                      disabled={loading || !fullName.trim() || password.length < 6}
-                    >
-                      {loading ? <Loader2 className="animate-spin" size={16} /> : (
-                        <>
-                          <span>Complete Patient Registration</span>
-                          <CheckCircle2 size={15} />
-                        </>
-                      )}
-                    </button>
-                  </form>
-                )}
-              </div>
-            )}
-
-            {/* TAB 3: FORGOT PASSWORD */}
-            {mode === 'forgot_password' && (
-              <div>
-                {forgotStep === 'phone' && (
-                  <form onSubmit={handleSendOtpForgot} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                    <div>
-                      <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginBottom: '3px' }}>
-                        Registered Mobile Number
-                      </label>
-                      <input
-                        type="tel"
-                        className="input-field"
-                        placeholder="10-digit mobile number"
-                        value={mobileNumber}
-                        onChange={(e) => setMobileNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                        autoFocus
-                        required
-                        style={{ borderRadius: '8px', padding: '6px 10px', height: '36px', fontSize: '0.85rem' }}
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      className="btn"
-                      style={{
-                        width: '100%',
-                        padding: '9px 12px',
-                        background: 'linear-gradient(135deg, #00A896 0%, #0F4C81 100%)',
-                        color: '#FFFFFF',
-                        borderRadius: '8px',
-                        fontWeight: 700,
-                        fontSize: '0.85rem'
-                      }}
-                      disabled={loading || mobileNumber.length !== 10}
-                    >
-                      {loading ? <Loader2 className="animate-spin" size={16} /> : (
-                        <>
-                          <span>Send Reset OTP</span>
-                          <ArrowRight size={15} />
-                        </>
-                      )}
-                    </button>
-
-                    <div style={{ textAlign: 'center' }}>
-                      <button
-                        type="button"
-                        onClick={() => switchMode('password_login')}
-                        style={{ background: 'none', border: 'none', color: '#64748B', fontSize: '0.75rem', cursor: 'pointer' }}
-                      >
-                        ← Back to Sign In
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                {forgotStep === 'reset' && (
-                  <form onSubmit={handleResetPassword} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <div>
-                      <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginBottom: '3px' }}>
-                        OTP Code
-                      </label>
-                      <input
-                        type="text"
-                        className="input-field"
-                        placeholder="••••••"
-                        value={otp}
-                        onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        maxLength={6}
-                        style={{ textAlign: 'center', letterSpacing: '0.2em', fontSize: '1.1rem', fontWeight: 700, borderRadius: '8px', height: '36px' }}
-                        autoFocus
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginBottom: '3px' }}>
-                        New Password
-                      </label>
-                      <input
-                        type="password"
-                        className="input-field"
-                        placeholder="Min 6 characters"
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        required
-                        style={{ borderRadius: '8px', padding: '6px 10px', height: '36px', fontSize: '0.85rem' }}
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      className="btn"
-                      style={{
-                        width: '100%',
-                        padding: '9px 12px',
-                        background: 'linear-gradient(135deg, #00A896 0%, #0F4C81 100%)',
-                        color: '#FFFFFF',
-                        borderRadius: '8px',
-                        fontWeight: 700,
-                        fontSize: '0.85rem'
-                      }}
-                      disabled={loading || otp.length !== 6 || newPassword.length < 6}
-                    >
-                      {loading ? <Loader2 className="animate-spin" size={16} /> : (
-                        <>
-                          <span>Save Password</span>
-                          <CheckCircle2 size={15} />
-                        </>
-                      )}
-                    </button>
-                  </form>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ======================================================== */}
-        {/* VIEW 2: ADMIN CONSOLE AUTH FLOW                          */}
-        {/* ======================================================== */}
-        {portal === 'admin' && (
-          <div>
-            {/* Card Header with Shield Icon */}
-            <div style={{ textAlign: 'center', marginBottom: '14px' }}>
-              <div style={{
-                width: '44px',
-                height: '44px',
-                margin: '0 auto 6px',
-                borderRadius: '12px',
-                overflow: 'hidden',
-                boxShadow: '0 6px 14px rgba(15, 76, 129, 0.25)',
+              padding: '4px',
+              borderRadius: '12px',
+              marginBottom: '18px',
+              border: '1px solid #E2E8F0',
+            }}
+          >
+            <button
+              type="button"
+              id="login-switcher-doctor"
+              onClick={() => resetToCredentials('doctor')}
+              style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: '#FFFFFF'
-              }}>
-                <img src="/favicon.svg" alt="Electropathy AI Admin" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              </div>
-              
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0F172A', marginBottom: '2px' }}>
-                Admin Console Sign In
-              </h2>
-              
-              <p style={{ color: '#64748B', fontSize: '0.78rem' }}>
-                Authorized administrator credentials required for system access.
-              </p>
-            </div>
+                gap: '8px',
+                padding: '9px 12px',
+                borderRadius: '9px',
+                fontSize: '0.84rem',
+                fontWeight: portal === 'doctor' ? 700 : 600,
+                color: portal === 'doctor' ? '#007A6B' : '#64748B',
+                backgroundColor: portal === 'doctor' ? '#FFFFFF' : 'transparent',
+                boxShadow: portal === 'doctor' ? '0 2px 8px rgba(0, 168, 150, 0.16)' : 'none',
+                border: portal === 'doctor' ? '1px solid #CCFBF1' : '1px solid transparent',
+                cursor: 'pointer',
+              }}
+            >
+              <Stethoscope size={16} color={portal === 'doctor' ? '#00A896' : '#94A3B8'} />
+              <span>Doctor Sign In</span>
+            </button>
 
-            {/* Admin Form */}
-            <form onSubmit={handleAdminLogin} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <button
+              type="button"
+              id="login-switcher-admin"
+              onClick={() => resetToCredentials('admin')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                padding: '9px 12px',
+                borderRadius: '9px',
+                fontSize: '0.84rem',
+                fontWeight: portal === 'admin' ? 700 : 600,
+                color: portal === 'admin' ? '#0F4C81' : '#64748B',
+                backgroundColor: portal === 'admin' ? '#FFFFFF' : 'transparent',
+                boxShadow: portal === 'admin' ? '0 2px 8px rgba(15, 76, 129, 0.16)' : 'none',
+                border: portal === 'admin' ? '1px solid #BAE6FD' : '1px solid transparent',
+                cursor: 'pointer',
+              }}
+            >
+              <ShieldCheck size={16} color={portal === 'admin' ? '#0F4C81' : '#94A3B8'} />
+              <span>Admin Portal</span>
+            </button>
+          </div>
+
+          <div style={{ textAlign: 'center', marginBottom: '16px' }}>
+            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0F172A', marginBottom: '4px' }}>
+              {step === 'credentials'
+                ? portal === 'doctor'
+                  ? 'Authorized Doctor Sign In'
+                  : 'System Administrator Sign In'
+                : '2FA Mobile Verification'}
+            </h2>
+            <p style={{ color: '#64748B', fontSize: '0.78rem', margin: 0 }}>
+              {step === 'credentials'
+                ? portal === 'doctor'
+                  ? 'Sign in with your verified clinical credentials to access patient records & CDSS.'
+                  : 'Non-clinical governance portal for Doctor verification & Knowledge Base management.'
+                : `Enter the 6-digit BlackSMS OTP sent to ${maskedMobile}.`}
+            </p>
+          </div>
+
+          {error && (
+            <div
+              style={{
+                backgroundColor: '#FEE2E2',
+                border: '1px solid #FCA5A5',
+                color: '#991B1B',
+                padding: '9px 12px',
+                borderRadius: '8px',
+                fontSize: '0.78rem',
+                marginBottom: '12px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              <ShieldAlert size={15} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {infoMessage && (
+            <div
+              style={{
+                backgroundColor: '#DEF7EC',
+                border: '1px solid #84E1BC',
+                color: '#03543F',
+                padding: '9px 12px',
+                borderRadius: '8px',
+                fontSize: '0.78rem',
+                marginBottom: '12px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              <CheckCircle2 size={14} />
+              <span>{infoMessage}</span>
+            </div>
+          )}
+
+          {step === 'credentials' ? (
+            <form onSubmit={handleStep1Login} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
-                <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginBottom: '3px' }}>
-                  Administrator Email
+                <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155' }}>
+                  {portal === 'admin' ? 'Administrator Email' : 'Email or Mobile Number'}
                 </label>
                 <div style={{ position: 'relative' }}>
-                  <div style={{
-                    position: 'absolute',
-                    left: '10px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    color: '#94A3B8',
-                    display: 'flex',
-                    alignItems: 'center'
-                  }}>
-                    <Mail size={16} />
-                  </div>
+                  <Mail
+                    size={15}
+                    style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', color: '#94A3B8' }}
+                  />
                   <input
-                    type="email"
+                    type={portal === 'admin' ? 'email' : 'text'}
                     className="input-field"
-                    placeholder="admin@electropathy.ai"
-                    value={adminEmail}
-                    onChange={(e) => setAdminEmail(e.target.value)}
-                    style={{ paddingLeft: '34px', borderRadius: '8px', height: '36px', fontSize: '0.85rem' }}
+                    placeholder={portal === 'admin' ? 'admin@electropathy.ai' : 'doctor@clinic.com or 10-digit mobile'}
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
                     autoFocus
                     required
+                    style={{ paddingLeft: '34px', borderRadius: '8px', height: '38px', fontSize: '0.85rem' }}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginBottom: '3px' }}>
+                <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155' }}>
                   Password
                 </label>
                 <div style={{ position: 'relative' }}>
-                  <div style={{
-                    position: 'absolute',
-                    left: '10px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    color: '#94A3B8',
-                    display: 'flex',
-                    alignItems: 'center'
-                  }}>
-                    <Lock size={16} />
-                  </div>
+                  <Lock
+                    size={15}
+                    style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', color: '#94A3B8' }}
+                  />
                   <input
-                    type={adminShowPassword ? 'text' : 'password'}
+                    type={showPassword ? 'text' : 'password'}
                     className="input-field"
-                    placeholder="••••••••••••"
-                    value={adminPassword}
-                    onChange={(e) => setAdminPassword(e.target.value)}
-                    style={{ paddingLeft: '34px', paddingRight: '36px', borderRadius: '8px', height: '36px', fontSize: '0.85rem' }}
+                    placeholder="Enter your password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                     required
+                    style={{ paddingLeft: '34px', paddingRight: '36px', borderRadius: '8px', height: '38px', fontSize: '0.85rem' }}
                   />
                   <button
                     type="button"
-                    onClick={() => setAdminShowPassword(!adminShowPassword)}
+                    onClick={() => setShowPassword(!showPassword)}
                     style={{
                       position: 'absolute',
-                      right: '10px',
+                      right: '8px',
                       top: '50%',
                       transform: 'translateY(-50%)',
                       background: 'none',
                       border: 'none',
-                      color: '#94A3B8',
+                      color: '#64748B',
                       cursor: 'pointer',
-                      padding: 0
                     }}
                   >
-                    {adminShowPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-
-                {/* Demo Admin Auto-fill Pill */}
-                <div style={{
-                  marginTop: '6px',
-                  padding: '6px 8px',
-                  backgroundColor: '#F0F9FF',
-                  border: '1px solid #BAE6FD',
-                  borderRadius: '6px',
-                  fontSize: '0.74rem',
-                  color: '#0369A1',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '6px'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                    <Sparkles size={13} color="#0284C7" />
-                    <span>Admin Demo: <strong>admin@electropathy.ai</strong></span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleFillAdminDemo}
-                    style={{
-                      backgroundColor: adminCopied ? '#059669' : '#0284C7',
-                      color: '#FFFFFF',
-                      border: 'none',
-                      borderRadius: '4px',
-                      padding: '2px 7px',
-                      fontSize: '0.68rem',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '3px'
-                    }}
-                  >
-                    {adminCopied ? <Check size={11} /> : null}
-                    {adminCopied ? 'Filled!' : 'Fill Admin'}
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
 
               <button
                 type="submit"
-                className="btn"
+                disabled={loading}
+                className="btn-primary"
                 style={{
                   width: '100%',
-                  padding: '9px 12px',
-                  marginTop: '4px',
-                  background: 'linear-gradient(135deg, #0F4C81 0%, #0284C7 100%)',
-                  color: '#FFFFFF',
-                  borderRadius: '8px',
+                  height: '40px',
+                  borderRadius: '10px',
+                  fontSize: '0.88rem',
                   fontWeight: 700,
-                  fontSize: '0.85rem',
-                  boxShadow: '0 3px 8px rgba(15, 76, 129, 0.25)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: '6px'
+                  gap: '8px',
+                  marginTop: '4px',
                 }}
-                disabled={adminLoading || !adminEmail || !adminPassword}
               >
-                {adminLoading ? <Loader2 className="animate-spin" size={16} /> : (
-                  <>
-                    <ShieldCheck size={16} />
-                    <span>Sign In to Admin Console</span>
-                    <ArrowRight size={15} />
-                  </>
-                )}
+                {loading ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
+                <span>{loading ? 'Verifying...' : 'Continue to 2FA Verification'}</span>
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerify2fa} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {devOtp && (
+                <div
+                  style={{
+                    backgroundColor: '#EFF6FF',
+                    border: '1px dashed #93C5FD',
+                    color: '#1E40AF',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    fontSize: '0.76rem',
+                    textAlign: 'center',
+                  }}
+                >
+                  Development 2FA OTP: <strong>{devOtp}</strong>
+                </div>
+              )}
+
+              <div>
+                <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155' }}>
+                  6-Digit 2FA OTP
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <KeyRound
+                    size={15}
+                    style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', color: '#94A3B8' }}
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    className="input-field"
+                    placeholder="Enter 6-digit OTP"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    autoFocus
+                    required
+                    style={{
+                      paddingLeft: '34px',
+                      borderRadius: '8px',
+                      height: '40px',
+                      fontSize: '1rem',
+                      letterSpacing: '0.2em',
+                      fontWeight: 700,
+                    }}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="btn-primary"
+                style={{
+                  width: '100%',
+                  height: '40px',
+                  borderRadius: '10px',
+                  fontSize: '0.88rem',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                }}
+              >
+                {loading ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
+                <span>{loading ? 'Verifying OTP...' : 'Verify & Open Clinical Portal'}</span>
               </button>
 
-              <div style={{
-                marginTop: '6px',
-                padding: '8px 10px',
-                backgroundColor: '#F8FAFC',
-                border: '1px solid #E2E8F0',
-                borderRadius: '6px',
-                fontSize: '0.72rem',
-                color: '#64748B',
-                lineHeight: 1.4,
-                textAlign: 'center'
-              }}>
-                🛡️ Admin console provides full directory oversight, conducts new clinical intakes, and inspects event audit trails.
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.76rem' }}>
+                <button
+                  type="button"
+                  onClick={() => resetToCredentials()}
+                  style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: 0 }}
+                >
+                  ← Back to Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResend2fa}
+                  disabled={cooldown > 0 || loading}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: cooldown > 0 ? '#94A3B8' : '#0F4C81',
+                    fontWeight: 600,
+                    cursor: cooldown > 0 ? 'default' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: 0,
+                  }}
+                >
+                  <RefreshCw size={12} />
+                  <span>{cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend OTP'}</span>
+                </button>
               </div>
             </form>
-          </div>
-        )}
+          )}
 
-        {/* Security Footer Notice */}
-        <div style={{
-          marginTop: '12px',
-          paddingTop: '8px',
-          borderTop: '1px solid #F1F5F9',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px',
-          color: '#94A3B8',
-          fontSize: '0.68rem'
-        }}>
-          <ShieldCheck size={14} color="#00A896" />
-          <span>End-to-End Encrypted Session • ElectropathyAI Strict Persona Isolation</span>
-        </div>
-      </div>
-      </div>
-
-      {/* ======================================================== */}
-      {/* LOWER SECTION: 3 FOUNDATION PATHWAY CARDS                */}
-      {/* ======================================================== */}
-      <div className="mt-16 pt-12 border-t border-slate-200/80">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-widest text-sky-600 mb-1 flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>{t.pathways.eyebrow}</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-              {t.pathways.heading}
-            </h2>
-          </div>
-          <p className="text-sm text-slate-600 max-w-md">
-            {t.pathways.desc}
-          </p>
-        </div>
-
-        <div 
-          className="grid grid-cols-1 md:grid-cols-3 gap-6"
-          style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}
-        >
-          {/* Card 1 */}
-          <div 
-            className="medical-glass-card rounded-3xl"
+          <div
             style={{
-              borderRadius: '24px',
-              backgroundColor: 'rgba(255, 255, 255, 0.85)',
-              padding: '24px',
-              border: '1px solid rgba(186, 230, 253, 0.6)',
-              backdropFilter: 'blur(16px)',
-              boxShadow: '0 4px 16px rgba(15, 23, 42, 0.03)'
+              marginTop: '16px',
+              paddingTop: '12px',
+              borderTop: '1px solid #E2E8F0',
+              fontSize: '0.72rem',
+              color: '#64748B',
+              textAlign: 'center',
             }}
           >
-            <div style={{ display: 'flex', width: '44px', height: '44px', alignItems: 'center', justifyContent: 'center', borderRadius: '14px', backgroundColor: '#E0F2FE', color: '#0284C7', marginBottom: '14px' }}>
-              <Brain size={22} />
-            </div>
-            <h3 style={{ fontSize: '1rem', fontWeight: 800, color: '#090D16', marginBottom: '8px' }}>{t.pathways.card1Title}</h3>
-            <p style={{ fontSize: '0.78rem', color: '#64748B', lineHeight: 1.5, marginBottom: '16px' }}>
-              {t.pathways.card1Desc}
-            </p>
-            <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0284C7', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <span>{t.pathways.card1Meta}</span>
-              <span>→</span>
-            </div>
-          </div>
-
-          {/* Card 2 */}
-          <div 
-            className="medical-glass-card rounded-3xl"
-            style={{
-              borderRadius: '24px',
-              backgroundColor: 'rgba(255, 255, 255, 0.85)',
-              padding: '24px',
-              border: '1px solid rgba(186, 230, 253, 0.6)',
-              backdropFilter: 'blur(16px)',
-              boxShadow: '0 4px 16px rgba(15, 23, 42, 0.03)'
-            }}
-          >
-            <div style={{ display: 'flex', width: '44px', height: '44px', alignItems: 'center', justifyContent: 'center', borderRadius: '14px', backgroundColor: '#CFFAFE', color: '#0891B2', marginBottom: '14px' }}>
-              <Activity size={22} />
-            </div>
-            <h3 style={{ fontSize: '1rem', fontWeight: 800, color: '#090D16', marginBottom: '8px' }}>{t.pathways.card2Title}</h3>
-            <p style={{ fontSize: '0.78rem', color: '#64748B', lineHeight: 1.5, marginBottom: '16px' }}>
-              {t.pathways.card2Desc}
-            </p>
-            <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0891B2', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <span>{t.pathways.card2Meta}</span>
-              <span>→</span>
-            </div>
-          </div>
-
-          {/* Card 3 */}
-          <div 
-            className="medical-glass-card rounded-3xl"
-            style={{
-              borderRadius: '24px',
-              backgroundColor: 'rgba(255, 255, 255, 0.85)',
-              padding: '24px',
-              border: '1px solid rgba(186, 230, 253, 0.6)',
-              backdropFilter: 'blur(16px)',
-              boxShadow: '0 4px 16px rgba(15, 23, 42, 0.03)'
-            }}
-          >
-            <div style={{ display: 'flex', width: '44px', height: '44px', alignItems: 'center', justifyContent: 'center', borderRadius: '14px', backgroundColor: '#CCFBF1', color: '#0D9488', marginBottom: '14px' }}>
-              <Sparkles size={22} />
-            </div>
-            <h3 style={{ fontSize: '1rem', fontWeight: 800, color: '#090D16', marginBottom: '8px' }}>{t.pathways.card3Title}</h3>
-            <p style={{ fontSize: '0.78rem', color: '#64748B', lineHeight: 1.5, marginBottom: '16px' }}>
-              {t.pathways.card3Desc}
-            </p>
-            <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0D9488', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <span>{t.pathways.card3Meta}</span>
-              <span>→</span>
-            </div>
+            Authorized Clinical Staff Only — Public patient registration is disabled. Accounts must be provisioned
+            and verified by an Administrator.
           </div>
         </div>
       </div>
-</div>
+    </div>
   );
 };

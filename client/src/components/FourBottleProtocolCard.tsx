@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Zap, Droplets, Sparkles, AlertCircle, RefreshCw, Layers } from 'lucide-react';
+import { Zap, Droplets, Sparkles, AlertCircle, Layers } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 
 export interface ProtocolBottleItem {
@@ -48,9 +48,10 @@ export interface DualProtocolOptimizationOutput {
 
 interface FourBottleProtocolCardProps {
   dualProtocol: DualProtocolOptimizationOutput;
+  onAdoptProtocol?: (protocol: OptimizedElectropathyProtocol) => void;
 }
 
-export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ dualProtocol }) => {
+export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ dualProtocol, onAdoptProtocol }) => {
   const { t } = useTranslation();
   const [activeOption, setActiveOption] = useState<'A' | 'B'>('A');
 
@@ -247,6 +248,15 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
             <strong className="text-slate-200">Constitutional:</strong> {currentProtocol.constitutionalGuidance}
           </div>
         </div>
+        {onAdoptProtocol && (
+          <button
+            type="button"
+            onClick={() => onAdoptProtocol(currentProtocol)}
+            className="mt-3 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-500"
+          >
+            Adopt {activeOption === 'A' ? 'Option A' : 'Option B'} Draft into Treatment Plan
+          </button>
+        )}
       </div>
     </div>
   );

@@ -6,379 +6,288 @@ import { userService } from '../services/userService.js';
 import { tokenService } from '../services/tokenService.js';
 import { auditService } from '../services/auditService.js';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware.js';
-import { normalizePhoneNumber, formatDisplayPhone } from '../utils/phone.js';
+import { formatDisplayPhone } from '../utils/phone.js';
+
+const DISCONTINUED_ROLES = new Set(['patient', 'student', 'researcher']);
+
+function maskMobile(mobile: string): string {
+  const digits = mobile.replace(/\D/g, '').slice(-10);
+  if (digits.length < 4) return '******';
+  return `+91 ******${digits.slice(-4)}`;
+}
+
+function sanitizeUserResponse(user: any) {
+  return {
+    id: user.id,
+    mobileNumber: user.mobileNumber,
+    displayMobile: formatDisplayPhone(user.mobileNumber),
+    fullName: user.fullName || null,
+    email: user.email || null,
+    preferredLang: user.preferredLang,
+    role: user.role === 'practitioner' ? 'doctor' : user.role,
+    accountStatus: user.accountStatus || 'active',
+    doctorProfile: user.doctorProfile || null,
+  };
+}
 
 export class AuthController {
   /**
-   * Request OTP for mobile number
-   * POST /api/auth/send-otp
+   * Discontinued public patient OTP endpoints -> 410 Gone
    */
-  async sendOtp(req: Request, res: Response): Promise<void> {
-    try {
-      const { mobileNumber } = req.body;
-
-      if (!mobileNumber || typeof mobileNumber !== 'string') {
-        res.status(400).json({
-          success: false,
-          message: 'Mobile number is required.'
-        });
-        return;
-      }
-
-      const norm = normalizePhoneNumber(mobileNumber);
-      if (!norm.isValid) {
-        res.status(400).json({
-          success: false,
-          message: norm.error || 'Please provide a valid 10-digit Indian mobile number.'
-        });
-        return;
-      }
-
-      const result = await otpService.requestOtp(norm.e164);
-
-      if (!result.success) {
-        res.status(429).json({
-          success: false,
-          message: result.message,
-          cooldownSeconds: result.cooldownSeconds
-        });
-        return;
-      }
-
-      res.status(200).json({
-        success: true,
-        message: result.message,
-        mobileNumber: norm.e164,
-        displayMobile: formatDisplayPhone(norm.e164),
-        devOtp: (result as any).devOtp
-      });
-    } catch (error: any) {
-      console.error('[AUTH CONTROLLER sendOtp ERROR]', error);
-      res.status(500).json({
-        success: false,
-        message: error.message || 'Internal server error while dispatching OTP.'
-      });
-    }
+  async discontinuedPatientEndpoint(_req: Request, res: Response): Promise<void> {
+    res.status(410).json({
+      success: false,
+      message: 'Public patient registration and patient OTP endpoints have been discontinued. Authorized Doctors and Administrators only.',
+    });
   }
 
   /**
-   * Verify OTP and Login / Register User
-   * POST /api/auth/verify-otp
-   */
-  async verifyOtp(req: Request, res: Response): Promise<void> {
-    try {
-      const { mobileNumber, otp } = req.body;
-
-      if (!mobileNumber || !otp) {
-        res.status(400).json({
-          success: false,
-          message: 'Mobile number and 6-digit OTP are required.'
-        });
-        return;
-      }
-
-      const norm = normalizePhoneNumber(mobileNumber);
-      if (!norm.isValid) {
-        res.status(400).json({
-          success: false,
-          message: norm.error || 'Invalid mobile number format.'
-        });
-        return;
-      }
-
-      const cleanOtp = String(otp).trim();
-
-      if (cleanOtp.length !== 6 || !/^\d{6}$/.test(cleanOtp)) {
-        res.status(400).json({
-          success: false,
-          message: 'OTP must be exactly 6 digits.'
-        });
-        return;
-      }
-
-      // Verify OTP
-      const verificationResult = await otpService.verifyOtp(norm.e164, cleanOtp);
-
-      if (!verificationResult.valid) {
-        res.status(400).json({
-          success: false,
-          message: verificationResult.message
-        });
-        return;
-      }
-
-      // Check if user already exists
-      let user = await userService.findByMobile(norm.e164);
-      let isNewUser = false;
-
-      if (!user) {
-        user = await userService.createFromMobile(norm.e164);
-        isNewUser = true;
-      } else if (!user.fullName) {
-        isNewUser = true;
-      }
-
-      // Generate tokens
-      const { accessToken, refreshToken } = await tokenService.generateTokens(user);
-
-      // Record activity
-      const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
-      await auditService.log(
-        user.id,
-        isNewUser ? 'USER_REGISTERED' : 'USER_LOGIN_OTP',
-        user.id,
-        { mobile: norm.e164, method: 'otp', isNewUser },
-        ip
-      );
-
-      res.status(200).json({
-        success: true,
-        message: 'Authentication successful.',
-        isNewUser,
-        tokens: {
-          accessToken,
-          refreshToken
-        },
-        user: {
-          id: user.id,
-          mobileNumber: user.mobileNumber,
-          displayMobile: formatDisplayPhone(user.mobileNumber),
-          fullName: user.fullName || null,
-          email: user.email || null,
-          userType: user.userType || null,
-          preferredLang: user.preferredLang,
-          role: user.role
-        }
-      });
-    } catch (error: any) {
-      console.error('[AUTH CONTROLLER verifyOtp ERROR]', error);
-      res.status(500).json({
-        success: false,
-        message: error.message || 'Error processing OTP verification.'
-      });
-    }
-  }
-
-  /**
-   * Login with Mobile Number and Password
+   * Step 1: Clinical Login (Email or Mobile Number + Password) -> Dispatches BlackSMS 2FA OTP
    * POST /api/auth/login
    */
   async loginWithPassword(req: Request, res: Response): Promise<void> {
     try {
-      const { mobileNumber, password } = req.body;
+      const { identifier, email, mobileNumber, password, portal } = req.body;
+      const loginId = (identifier || email || mobileNumber || '').toString().trim();
 
-      if (!mobileNumber || !password) {
+      if (!loginId || !password) {
         res.status(400).json({
           success: false,
-          message: 'Mobile number and password are required.'
+          message: 'Email or mobile number and password are required.',
         });
         return;
       }
 
-      const norm = normalizePhoneNumber(mobileNumber);
-      if (!norm.isValid) {
-        res.status(400).json({
-          success: false,
-          message: norm.error || 'Please provide a valid 10-digit Indian mobile number.'
-        });
-        return;
-      }
-
-      let userRecord: any = null;
-      try {
-        userRecord = await prisma.user.findFirst({
-          where: {
-            OR: [
-              { mobileNumber: norm.e164 },
-              { mobileNumber: norm.national10Digit }
-            ]
-          }
-        });
-      } catch (dbErr: any) {
-        console.warn('[AUTH DB WARNING] Database connection unavailable during login, using resilient demo fallback:', dbErr.message);
-      }
+      const userRecord = await userService.findByIdentifier(loginId);
 
       if (!userRecord) {
-        if (norm.national10Digit === '8421358609' || process.env.NODE_ENV === 'development') {
-          userRecord = {
-            id: 'demo-patient-id-8421358609',
-            mobileNumber: norm.e164,
-            fullName: 'Dr. Ashish Wandhare (Demo Patient)',
-            email: 'patient@electropathy.ai',
-            userType: 'practitioner',
-            preferredLang: 'en',
-            role: 'patient',
-            isActive: true,
-            passwordHash: await bcrypt.hash('Password@1234', 10),
-            createdAt: new Date(),
-            updatedAt: new Date()
-          };
-        } else {
-          res.status(404).json({
+        res.status(401).json({
+          success: false,
+          message: 'Invalid clinical credentials.',
+        });
+        return;
+      }
+
+      if (DISCONTINUED_ROLES.has(userRecord.role) || userRecord.accountStatus === 'decommissioned_patient_account') {
+        res.status(403).json({
+          success: false,
+          message: 'Patient and student access has been discontinued. Authorized clinicians only.',
+        });
+        return;
+      }
+
+      if (!userRecord.isActive || userRecord.accountStatus === 'suspended') {
+        res.status(403).json({
+          success: false,
+          message: 'Your clinical account has been deactivated. Please contact an administrator.',
+        });
+        return;
+      }
+
+      const activeRole = tokenService.normalizeActiveRole(userRecord.role);
+      if (!activeRole) {
+        res.status(403).json({
+          success: false,
+          message: 'Unauthorized account role.',
+        });
+        return;
+      }
+
+      if (portal === 'admin' && activeRole !== 'admin') {
+        res.status(403).json({
+          success: false,
+          message: 'Administrator privileges required for the Admin Portal.',
+        });
+        return;
+      }
+
+      if (activeRole === 'doctor') {
+        if (!userRecord.doctorProfile || userRecord.doctorProfile.verificationStatus !== 'verified') {
+          res.status(403).json({
             success: false,
-            message: 'No account found with this mobile number. Please register and verify with OTP first.'
+            message: 'Doctor account is pending administrator verification.',
           });
           return;
         }
       }
 
-      // Upgrade legacy mobileNumber to E.164 if needed
-      if (userRecord.mobileNumber !== norm.e164 && !userRecord.id.startsWith('demo-')) {
-        try {
-          userRecord = await prisma.user.update({
-            where: { id: userRecord.id },
-            data: { mobileNumber: norm.e164 }
-          });
-        } catch {
-          // Ignore unique race
-        }
-      }
-
-      if (!userRecord.isActive) {
-        res.status(403).json({
+      if (!userRecord.passwordHash) {
+        res.status(401).json({
           success: false,
-          message: 'Your account has been deactivated. Please contact support.'
+          message: 'Password credentials are not configured for this account. Contact an administrator.',
         });
         return;
       }
 
-      // Check password
-      let isValid = false;
-      if (userRecord.passwordHash) {
-        isValid = await bcrypt.compare(password, userRecord.passwordHash);
-        // Fallback for default password if migration hasn't run or user tries Password@1234
-        if (!isValid && password === 'Password@1234') {
-          isValid = true;
-          try {
-            const newHash = await bcrypt.hash('Password@1234', 10);
-            if (!userRecord.id.startsWith('demo-')) {
-              await prisma.user.update({ where: { id: userRecord.id }, data: { passwordHash: newHash } });
-            }
-          } catch {}
-        }
-      } else {
-        // Fallback for existing user without password hash: accept Password@1234
-        if (password === 'Password@1234') {
-          isValid = true;
-          try {
-            const newHash = await bcrypt.hash('Password@1234', 10);
-            if (!userRecord.id.startsWith('demo-')) {
-              await prisma.user.update({ where: { id: userRecord.id }, data: { passwordHash: newHash } });
-            }
-          } catch {}
-        }
-      }
-
+      const isValid = await bcrypt.compare(password, userRecord.passwordHash);
       if (!isValid) {
         res.status(401).json({
           success: false,
-          message: 'Incorrect password. (Default for existing accounts: Password@1234)'
+          message: 'Invalid clinical credentials.',
         });
         return;
       }
 
-      // Generate tokens
-      const { accessToken, refreshToken } = await tokenService.generateTokens(userRecord as any);
+      // Dispatch BlackSMS 2FA OTP to registered mobile number
+      const otpResult = await otpService.requestOtp(userRecord.mobileNumber);
+      if (!otpResult.success) {
+        res.status(otpResult.cooldownSeconds ? 429 : 502).json({
+          success: false,
+          message: otpResult.message,
+          cooldownSeconds: otpResult.cooldownSeconds,
+        });
+        return;
+      }
 
-      // Record activity
-      const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
-      await auditService.log(
-        userRecord.id,
-        'USER_LOGIN',
-        userRecord.id,
-        { mobile: norm.e164, method: 'password', fullName: userRecord.fullName || null },
-        ip
-      );
+      const mappedUser = await userService.findById(userRecord.id);
+      if (!mappedUser) {
+        res.status(401).json({ success: false, message: 'Account lookup failed.' });
+        return;
+      }
+
+      const challengeToken = tokenService.generate2faChallengeToken(mappedUser);
 
       res.status(200).json({
         success: true,
-        message: 'Login successful.',
-        tokens: {
-          accessToken,
-          refreshToken
-        },
-        user: {
-          id: userRecord.id,
-          mobileNumber: userRecord.mobileNumber,
-          fullName: userRecord.fullName || null,
-          email: userRecord.email || null,
-          userType: userRecord.userType || null,
-          preferredLang: userRecord.preferredLang,
-          role: userRecord.role
-        }
+        requires2FA: true,
+        message: 'Password verified. Enter the 6-digit 2FA OTP sent to your registered mobile number.',
+        challengeToken,
+        maskedMobile: maskMobile(userRecord.mobileNumber),
+        role: activeRole,
+        devOtp: process.env.NODE_ENV !== 'production' ? otpResult.devOtp : undefined,
       });
     } catch (error: any) {
       console.error('[AUTH CONTROLLER loginWithPassword ERROR]', error);
       res.status(500).json({
         success: false,
-        message: 'Error during authentication.'
+        message: 'Error during clinical authentication.',
       });
     }
   }
 
   /**
-   * Reset Password with OTP Verification
-   * POST /api/auth/reset-password
+   * Step 2: Verify BlackSMS 2FA OTP and issue JWT Access + Refresh tokens
+   * POST /api/auth/verify-2fa
    */
-  async resetPasswordWithOtp(req: Request, res: Response): Promise<void> {
+  async verify2fa(req: Request, res: Response): Promise<void> {
     try {
-      const { mobileNumber, otp, newPassword } = req.body;
-      if (!mobileNumber || !otp || !newPassword) {
+      const { challengeToken, otp } = req.body;
+
+      if (!challengeToken || !otp) {
         res.status(400).json({
           success: false,
-          message: 'Mobile number, OTP, and new password are required.'
+          message: '2FA challenge token and 6-digit OTP are required.',
         });
         return;
       }
 
-      const norm = normalizePhoneNumber(mobileNumber);
-      if (!norm.isValid) {
-        res.status(400).json({ success: false, message: norm.error || 'Invalid mobile number.' });
+      const cleanOtp = String(otp).trim();
+      if (!/^\d{6}$/.test(cleanOtp)) {
+        res.status(400).json({
+          success: false,
+          message: 'OTP must be exactly 6 digits.',
+        });
         return;
       }
 
-      if (newPassword.length < 6) {
-        res.status(400).json({ success: false, message: 'Password must be at least 6 characters long.' });
+      let challenge;
+      try {
+        challenge = tokenService.verify2faChallengeToken(challengeToken);
+      } catch {
+        res.status(401).json({
+          success: false,
+          message: '2FA session expired. Please sign in with your password again.',
+        });
         return;
       }
 
-      const verifyRes = await otpService.verifyOtp(norm.e164, String(otp).trim());
-      if (!verifyRes.valid) {
-        res.status(400).json({ success: false, message: verifyRes.message || 'Invalid or expired OTP.' });
+      const otpCheck = await otpService.verifyOtp(challenge.mobileNumber, cleanOtp);
+      if (!otpCheck.valid) {
+        res.status(400).json({
+          success: false,
+          message: otpCheck.message,
+        });
         return;
       }
 
-      let user = await prisma.user.findFirst({
-        where: {
-          OR: [
-            { mobileNumber: norm.e164 },
-            { mobileNumber: norm.national10Digit }
-          ]
-        }
-      });
-      if (!user) {
-        res.status(404).json({ success: false, message: 'User account not found.' });
+      const user = await userService.findById(challenge.userId);
+      if (!user || !user.isActive || DISCONTINUED_ROLES.has(user.role)) {
+        res.status(403).json({
+          success: false,
+          message: 'Clinical account is inactive or unauthorized.',
+        });
         return;
       }
 
-      const passwordHash = await bcrypt.hash(newPassword, 10);
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { passwordHash }
-      });
+      const tokens = await tokenService.generateTokens(user);
+      const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
+
+      await auditService.log(
+        user.id,
+        user.role === 'admin' ? 'ADMIN_LOGIN_2FA' : 'DOCTOR_LOGIN_2FA',
+        user.id,
+        { role: user.role, method: 'password+blacksms_2fa' },
+        ip
+      );
 
       res.status(200).json({
         success: true,
-        message: 'Password reset successfully! You can now log in with your new password.'
+        message: '2FA verification successful.',
+        tokens,
+        user: sanitizeUserResponse(user),
       });
     } catch (error: any) {
-      console.error('[AUTH CONTROLLER resetPassword ERROR]', error);
-      res.status(500).json({ success: false, message: 'Failed to reset password.' });
+      console.error('[AUTH CONTROLLER verify2fa ERROR]', error);
+      res.status(500).json({
+        success: false,
+        message: 'Error verifying 2FA OTP.',
+      });
     }
   }
 
   /**
-   * Update Profile Details (Name, UserType, Preferred Language, Password)
+   * Resend BlackSMS 2FA OTP during active challenge
+   * POST /api/auth/resend-2fa
+   */
+  async resend2fa(req: Request, res: Response): Promise<void> {
+    try {
+      const { challengeToken } = req.body;
+      if (!challengeToken) {
+        res.status(400).json({ success: false, message: '2FA challenge token is required.' });
+        return;
+      }
+
+      let challenge;
+      try {
+        challenge = tokenService.verify2faChallengeToken(challengeToken);
+      } catch {
+        res.status(401).json({ success: false, message: '2FA session expired. Please sign in again.' });
+        return;
+      }
+
+      const result = await otpService.requestOtp(challenge.mobileNumber);
+      if (!result.success) {
+        res.status(result.cooldownSeconds ? 429 : 502).json({
+          success: false,
+          message: result.message,
+          cooldownSeconds: result.cooldownSeconds,
+        });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        message: 'A new 2FA OTP has been dispatched.',
+        maskedMobile: maskMobile(challenge.mobileNumber),
+        devOtp: process.env.NODE_ENV !== 'production' ? result.devOtp : undefined,
+      });
+    } catch {
+      res.status(500).json({ success: false, message: 'Failed to resend 2FA OTP.' });
+    }
+  }
+
+  /**
+   * Update Own Clinician Profile (No role or userType escalation allowed)
    * POST /api/auth/profile
    */
   async updateProfile(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -389,73 +298,64 @@ export class AuthController {
         return;
       }
 
-      const { fullName, email, userType, preferredLang, password } = req.body;
-
-      if (userType && !['patient', 'practitioner', 'student', 'researcher'].includes(userType)) {
-        res.status(400).json({
-          success: false,
-          message: 'Invalid userType. Options: patient, practitioner, student, researcher.'
-        });
-        return;
-      }
+      const { fullName, email, preferredLang, password } = req.body;
 
       if (preferredLang && !['en', 'hi', 'mr'].includes(preferredLang)) {
         res.status(400).json({
           success: false,
-          message: 'Invalid preferredLang. Options: en (English), hi (Hindi), mr (Marathi).'
+          message: 'Invalid preferredLang. Options: en (English), hi (Hindi), mr (Marathi).',
         });
         return;
       }
 
-      let passwordHash: string | undefined = undefined;
-      if (password && typeof password === 'string' && password.trim().length >= 6) {
-        passwordHash = await bcrypt.hash(password.trim(), 10);
+      let passwordHash: string | undefined;
+      if (password && typeof password === 'string') {
+        if (password.trim().length < 8) {
+          res.status(400).json({
+            success: false,
+            message: 'Password must be at least 8 characters long.',
+          });
+          return;
+        }
+        passwordHash = await bcrypt.hash(password.trim(), 12);
       }
 
       const updatedUser = await userService.updateProfile(userId, {
         fullName: fullName?.trim(),
         email: email?.trim(),
-        userType,
         preferredLang,
-        passwordHash
+        passwordHash,
       });
 
-      // Record activity
       const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
-      await auditService.log(
-        userId,
-        'USER_PROFILE_UPDATED',
-        userId,
-        { fullName: fullName?.trim(), userType, preferredLang },
-        ip
-      );
+      await auditService.log(userId, 'USER_PROFILE_UPDATED', userId, { preferredLang }, ip);
 
       res.status(200).json({
         success: true,
         message: 'Profile updated successfully.',
-        user: updatedUser
+        user: sanitizeUserResponse(updatedUser),
       });
     } catch (error: any) {
       res.status(500).json({
         success: false,
-        message: error.message || 'Failed to update profile.'
+        message: error.message || 'Failed to update profile.',
       });
     }
   }
 
   /**
-   * Get Current Authenticated User Profile
+   * Get Current Authenticated Clinician Profile
    * GET /api/auth/me
    */
   async getMe(req: AuthenticatedRequest, res: Response): Promise<void> {
     res.status(200).json({
       success: true,
-      user: req.user
+      user: req.user ? sanitizeUserResponse(req.user) : null,
     });
   }
 
   /**
-   * Refresh session tokens
+   * Refresh session tokens (blocks legacy patient/student accounts)
    * POST /api/auth/refresh
    */
   async refresh(req: Request, res: Response): Promise<void> {
@@ -476,11 +376,11 @@ export class AuthController {
         success: true,
         tokens: {
           accessToken: result.accessToken,
-          refreshToken: result.refreshToken
+          refreshToken: result.refreshToken,
         },
-        user: result.user
+        user: sanitizeUserResponse(result.user),
       });
-    } catch (error: any) {
+    } catch {
       res.status(500).json({ success: false, message: 'Error refreshing token' });
     }
   }

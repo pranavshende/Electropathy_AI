@@ -1,22 +1,41 @@
-export type UserType = 'patient' | 'practitioner' | 'student' | 'researcher';
-export type UserRole = 'patient' | 'practitioner' | 'admin';
+export type UserType = 'practitioner' | 'admin';
+export type UserRole = 'doctor' | 'admin';
 export type PreferredLang = 'en' | 'hi' | 'mr';
+
+export interface DoctorProfileSummary {
+  id: string;
+  userId: string;
+  registrationNo?: string;
+  specialization?: string;
+  qualification?: string;
+  verificationStatus: 'pending' | 'verified' | 'suspended';
+  clinicName?: string;
+  signatureUrl?: string;
+  verifiedAt?: string;
+}
 
 export interface User {
   id: string;
   mobileNumber: string;
+  displayMobile?: string;
   fullName?: string;
   email?: string;
   userType?: UserType;
   preferredLang: PreferredLang;
   role: UserRole;
+  accountStatus?: string;
   isActive?: boolean;
+  doctorProfile?: DoctorProfileSummary | null;
 }
 
 export interface AuthResponse {
   success: boolean;
   message: string;
-  isNewUser?: boolean;
+  requires2FA?: boolean;
+  challengeToken?: string;
+  maskedMobile?: string;
+  role?: UserRole;
+  devOtp?: string;
   tokens?: {
     accessToken: string;
     refreshToken: string;
@@ -27,6 +46,7 @@ export interface AuthResponse {
 export interface PatientCase {
   id: string;
   practitionerId: string;
+  patientId?: string;
   patientName: string;
   age: number;
   gender: 'male' | 'female' | 'other';
@@ -83,31 +103,21 @@ export interface ConversationSummary {
   updatedAt: string;
 }
 
-export interface ConversationDetail {
-  id: string;
-  userId: string;
-  title: string;
-  language: string;
-  isDeleted: boolean;
-  createdAt: string;
-  updatedAt: string;
-  messages: Message[];
-}
-
 export interface AdminOverview {
   users: {
     total: number;
     active: number;
     inactive: number;
+    decommissionedPatients: number;
     newLast7Days: number;
   };
-  conversations: {
-    totalConversations: number;
-    totalMessages: number;
-  };
-  patientCases: {
+  doctors: {
     total: number;
-    byStatus: Record<string, number>;
+    verified: number;
+    pending: number;
+  };
+  patients: {
+    totalRecords: number;
   };
   knowledgeBase: {
     totalDocuments: number;
@@ -119,12 +129,14 @@ export interface AdminOverview {
 export interface AuditLogItem {
   id: string;
   adminId: string;
+  actorRole?: string;
   action: string;
   targetId?: string;
+  maskedSummary?: string | null;
   details?: any;
   ipAddress?: string;
   createdAt: string;
-  admin?: { id: string; fullName: string; email: string; mobileNumber: string };
+  admin?: { id: string; fullName: string; email: string; role?: string };
 }
 
 // ---------------------------------------------
@@ -274,4 +286,187 @@ export interface PatientProfileDetail {
   observations: PatientObservationItem[];
   timeline: PatientTimelineEventItem[];
   conversations?: ConversationSummary[];
+}
+
+// ---------------------------------------------
+// Phase 2: Doctor-Managed Standalone Patients, Vitals & Documents
+// ---------------------------------------------
+
+export interface ClinicalObservationItem {
+  id: string;
+  patientId: string;
+  consultationId?: string | null;
+  bloodPressureSys?: number | null;
+  bloodPressureDia?: number | null;
+  heartRate?: number | null;
+  temperatureC?: number | null;
+  spo2?: number | null;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  bmi?: number | null;
+  labFindings?: any;
+  additionalFindings?: string | null;
+  recordedAt: string;
+}
+
+export interface MedicalDocumentItem {
+  id: string;
+  patientId: string;
+  consultationId?: string | null;
+  fileName: string;
+  originalName: string;
+  mimeType: string;
+  fileSize: number;
+  documentType: string;
+  notes?: string | null;
+  uploadedAt: string;
+}
+
+export interface DoctorPatientSummary {
+  id: string;
+  patientCode: string;
+  fullName: string;
+  dateOfBirth?: string | null;
+  age?: number | null;
+  gender?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  city?: string | null;
+  occupation?: string | null;
+  consentStatus: string;
+  createdAt: string;
+  updatedAt: string;
+  clinicalObservations?: ClinicalObservationItem[];
+  allergies?: { id: string; allergen: string; severity?: string | null }[];
+  _count?: {
+    medicalDocuments: number;
+    legacyCases: number;
+    symptoms: number;
+  };
+}
+
+export interface DoctorPatientProfile extends DoctorPatientSummary {
+  consentRecords: {
+    id: string;
+    consentType: string;
+    granted: boolean;
+    notes?: string | null;
+    recordedAt: string;
+  }[];
+  clinicalObservations: ClinicalObservationItem[];
+  medicalDocuments: MedicalDocumentItem[];
+  symptoms: PatientSymptomItem[];
+  medicalHistory: PatientMedicalHistoryItem[];
+  medications: PatientMedicationItem[];
+  allergies: PatientAllergyItem[];
+  lifestyles: PatientLifestyleItem[];
+  timelineEvents: PatientTimelineEventItem[];
+  legacyCases: PatientCase[];
+  legacyConversations: any[];
+}
+
+// ---------------------------------------------
+// Phase 3: Consultations, Confirmed Diagnoses, Treatment Plans, Follow-Ups
+// ---------------------------------------------
+
+export interface ConfirmedDiagnosisItem {
+  id: string;
+  consultationId: string;
+  diagnosisName: string;
+  icdOrCategoryCode?: string | null;
+  clinicalJustification?: string | null;
+  supersedesId?: string | null;
+  confirmedAt: string;
+}
+
+export interface TreatmentItemRecord {
+  id: string;
+  category: 'evidence_based_medical' | 'electropathy_remedy' | 'lifestyle' | 'supportive' | string;
+  itemName: string;
+  remedyCode?: string | null;
+  dilution?: string | null;
+  dosage?: string | null;
+  frequency?: string | null;
+  duration?: string | null;
+  evidenceLevel?: string | null;
+  contraindications?: string | null;
+  sourceCitation?: string | null;
+  doctorAction: 'accepted' | 'modified' | 'rejected' | string;
+}
+
+export interface TreatmentPlanRecord {
+  id: string;
+  consultationId: string;
+  approvalStatus: 'ai_draft' | 'doctor_modified' | 'doctor_approved' | 'rejected' | string;
+  doctorModificationReason?: string | null;
+  monitoringNotes?: string | null;
+  approvedAt?: string | null;
+  createdAt: string;
+  items: TreatmentItemRecord[];
+}
+
+export interface InvestigationRecord {
+  id: string;
+  testName: string;
+  rationale?: string | null;
+  urgency: string;
+  status: string;
+  resultSummary?: string | null;
+  orderedAt: string;
+}
+
+export interface FollowUpRecord {
+  id: string;
+  consultationId: string;
+  patientId: string;
+  scheduledDate: string;
+  purpose: string;
+  instructions?: string | null;
+  status: string;
+  patient?: { id: string; patientCode: string; fullName: string; phone?: string | null };
+  consultation?: { id: string; chiefComplaint?: string | null; outcomeStatus?: string | null };
+}
+
+export interface NotificationRecord {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  isRead: boolean;
+  dueAt?: string | null;
+  createdAt: string;
+}
+
+export interface ConsultationDetail {
+  id: string;
+  patientId: string;
+  doctorId: string;
+  status: 'draft' | 'in_progress' | 'completed' | string;
+  chiefComplaint?: string | null;
+  clinicalNotes?: string | null;
+  aiSummary?: string | null;
+  provisionalDiagnosis?: string | null;
+  outcomeStatus: string;
+  visitDate: string;
+  completedAt?: string | null;
+  patient: DoctorPatientProfile;
+  clinicalObservations: ClinicalObservationItem[];
+  confirmedDiagnoses: ConfirmedDiagnosisItem[];
+  treatmentPlans: TreatmentPlanRecord[];
+  investigations: InvestigationRecord[];
+  followUps: FollowUpRecord[];
+}
+
+export interface DoctorDashboardData {
+  kpis: {
+    totalPatients: number;
+    todaysConsultations: number;
+    upcomingFollowUps: number;
+    pendingDrafts: number;
+    newRegistrations7d: number;
+  };
+  recentConsultations: any[];
+  upcomingFollowUps: FollowUpRecord[];
+  unreadNotifications: NotificationRecord[];
 }

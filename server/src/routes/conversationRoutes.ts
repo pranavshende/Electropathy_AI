@@ -1,19 +1,13 @@
-import { Router } from 'express';
-import { conversationController } from '../controllers/conversationController.js';
-import { authenticate } from '../middlewares/authMiddleware.js';
+import { Router, Request, Response } from 'express';
 
 const router = Router();
 
-// All conversation routes require user authentication
-router.use(authenticate);
-
-router.get('/', (req, res) => conversationController.list(req, res));
-router.post('/', (req, res) => conversationController.create(req, res));
-router.post('/chat-init', (req, res) => conversationController.chatInit(req, res));
-router.get('/:id', (req, res) => conversationController.getOne(req, res));
-router.patch('/:id', (req, res) => conversationController.update(req, res));
-router.delete('/:id', (req, res) => conversationController.remove(req, res));
-router.post('/:id/messages', (req, res) => conversationController.appendMessage(req, res));
-router.post('/:id/chat', (req, res) => conversationController.chat(req, res));
+// All patient-facing conversation routes are discontinued (410 Gone)
+router.use((_req: Request, res: Response) => {
+  res.status(410).json({
+    success: false,
+    message: 'Patient conversation endpoints have been discontinued. Authorized clinicians must use /api/doctor/* endpoints.',
+  });
+});
 
 export default router;

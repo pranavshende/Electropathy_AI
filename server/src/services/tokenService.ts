@@ -2,17 +2,67 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { prisma } from '../db/prisma.js';
-import { User, JwtPayload } from '../types/index.js';
+import { User, JwtPayload, TwoFactorChallengePayload, UserRole } from '../types/index.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'electropathy_secret_key_default';
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'electropathy_refresh_secret_key_default';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+function resolveJwtSecret(envKey: 'JWT_SECRET' | 'JWT_REFRESH_SECRET', devFallback: string): string {
+  const val = (process.env[envKey] || '').trim();
+  if (IS_PRODUCTION && (!val || val.includes('supersecret_') || val.includes('default'))) {
+    throw new Error(`${envKey} must be set to a strong production secret.`);
+  }
+  return val || devFallback;
+}
+
+const JWT_SECRET = resolveJwtSecret('JWT_SECRET', 'electropathy_dev_jwt_secret');
+const JWT_REFRESH_SECRET = resolveJwtSecret('JWT_REFRESH_SECRET', 'electropathy_dev_refresh_secret');
+
+const DECOMMISSIONED_ROLES = new Set(['patient', 'student', 'researcher']);
 
 export class TokenService {
+  normalizeActiveRole(role: string): UserRole | null {
+    if (role === 'doctor' || role === 'practitioner') return 'doctor';
+    if (role === 'admin') return 'admin';
+    return null;
+  }
+
+  /**
+   * Short-lived (5 minute) signed token representing Step 1 password verification
+   * prior to BlackSMS 2FA OTP verification.
+   */
+  generate2faChallengeToken(user: User): string {
+    const activeRole = this.normalizeActiveRole(user.role);
+    if (!activeRole) {
+      throw new Error('Cannot issue clinical 2FA challenge for decommissioned role.');
+    }
+    const payload: TwoFactorChallengePayload = {
+      type: '2fa_pending',
+      userId: user.id,
+      mobileNumber: user.mobileNumber,
+      role: activeRole,
+    };
+    return jwt.sign(payload, JWT_SECRET, { expiresIn: '5m' });
+  }
+
+  verify2faChallengeToken(token: string): TwoFactorChallengePayload {
+    const decoded = jwt.verify(token, JWT_SECRET) as TwoFactorChallengePayload;
+    if (!decoded || decoded.type !== '2fa_pending' || !decoded.userId) {
+      throw new Error('Invalid or expired 2FA challenge token.');
+    }
+    return decoded;
+  }
+
   async generateTokens(user: User): Promise<{ accessToken: string; refreshToken: string }> {
+    const activeRole = this.normalizeActiveRole(user.role);
+    if (!activeRole) {
+      throw new Error('Patient and student access has been discontinued.');
+    }
+
     const payload: JwtPayload = {
       userId: user.id,
       mobileNumber: user.mobileNumber,
-      role: user.role
+      role: activeRole,
+      doctorId: user.doctorProfile?.id,
     };
 
     // 15-minute Access Token
@@ -23,55 +73,59 @@ export class TokenService {
     const tokenHash = await bcrypt.hash(rawToken, 10);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
-    // Persist in database (non-blocking for resilient local/offline auth)
-    try {
-      await prisma.refreshToken.create({
-        data: {
-          userId: user.id,
-          tokenHash,
-          expiresAt,
-          isRevoked: false
-        }
-      });
-    } catch (dbErr: any) {
-      console.warn('[TOKEN SERVICE] Refresh token DB persist skipped:', dbErr.message);
-    }
+    await prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        expiresAt,
+        isRevoked: false,
+      },
+    });
 
-    // We encode userId + rawToken into JWT for transmission
     const refreshToken = jwt.sign({ userId: user.id, token: rawToken }, JWT_REFRESH_SECRET, { expiresIn: '7d' });
 
     return { accessToken, refreshToken };
   }
 
   verifyAccessToken(token: string): JwtPayload {
-    return jwt.verify(token, JWT_SECRET) as JwtPayload;
+    const decoded = jwt.verify(token, JWT_SECRET) as JwtPayload & { type?: string };
+    if (decoded?.type === '2fa_pending') {
+      throw new Error('2FA challenge token cannot be used as an access token.');
+    }
+    return decoded;
   }
 
   async revokeUserTokens(userId: string): Promise<void> {
     await prisma.refreshToken.updateMany({
       where: { userId, isRevoked: false },
-      data: { isRevoked: true }
+      data: { isRevoked: true },
     });
   }
 
-  async verifyAndRotateRefreshToken(refreshTokenString: string): Promise<{ accessToken: string; refreshToken: string; user: any } | null> {
+  async verifyAndRotateRefreshToken(
+    refreshTokenString: string
+  ): Promise<{ accessToken: string; refreshToken: string; user: User } | null> {
     try {
       const decoded = jwt.verify(refreshTokenString, JWT_REFRESH_SECRET) as { userId: string; token: string };
       if (!decoded?.userId || !decoded?.token) return null;
 
       const user = await prisma.user.findUnique({
-        where: { id: decoded.userId }
+        where: { id: decoded.userId },
+        include: { doctorProfile: true },
       });
 
       if (!user || !user.isActive) return null;
+      if (DECOMMISSIONED_ROLES.has(user.role) || user.accountStatus === 'decommissioned_patient_account') {
+        return null;
+      }
+      if (!this.normalizeActiveRole(user.role)) return null;
 
-      // Find valid unrevoked tokens for this user
       const dbTokens = await prisma.refreshToken.findMany({
         where: {
           userId: user.id,
           isRevoked: false,
-          expiresAt: { gt: new Date() }
-        }
+          expiresAt: { gt: new Date() },
+        },
       });
 
       let matchedTokenRecord: any = null;
@@ -85,19 +139,45 @@ export class TokenService {
 
       if (!matchedTokenRecord) return null;
 
-      // Revoke the old token (rotation)
+      // Rotate: revoke old token
       await prisma.refreshToken.update({
         where: { id: matchedTokenRecord.id },
-        data: { isRevoked: true }
+        data: { isRevoked: true },
       });
 
-      // Issue new token pair
-      const newTokens = await this.generateTokens(user as any);
+      const formattedUser: User = {
+        id: user.id,
+        mobileNumber: user.mobileNumber,
+        fullName: user.fullName || undefined,
+        email: user.email || undefined,
+        userType: user.userType || undefined,
+        preferredLang: (user.preferredLang || 'en') as any,
+        role: this.normalizeActiveRole(user.role)!,
+        accountStatus: (user.accountStatus || 'active') as any,
+        isActive: user.isActive,
+        doctorProfile: user.doctorProfile
+          ? {
+              id: user.doctorProfile.id,
+              userId: user.doctorProfile.userId,
+              registrationNo: user.doctorProfile.registrationNo || undefined,
+              specialization: user.doctorProfile.specialization || undefined,
+              qualification: user.doctorProfile.qualification || undefined,
+              verificationStatus: user.doctorProfile.verificationStatus as any,
+              clinicName: user.doctorProfile.clinicName || undefined,
+              signatureUrl: user.doctorProfile.signatureUrl || undefined,
+              verifiedAt: user.doctorProfile.verifiedAt || undefined,
+            }
+          : undefined,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+      };
+
+      const newTokens = await this.generateTokens(formattedUser);
       return {
         ...newTokens,
-        user
+        user: formattedUser,
       };
-    } catch (err) {
+    } catch {
       return null;
     }
   }

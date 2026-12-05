@@ -3,8 +3,8 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../db/prisma.js';
 import { tokenService } from '../services/tokenService.js';
 import { userService } from '../services/userService.js';
+import { otpService } from '../services/otpService.js';
 import { auditService } from '../services/auditService.js';
-import { conversationService } from '../services/conversationService.js';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware.js';
 import { adminChatService } from '../services/adminChatService.js';
 import { patientContextService } from '../services/patientContextService.js';
@@ -15,10 +15,20 @@ import { stage3PatientAssessmentService, PatientAssessmentInput } from '../servi
 import { stage4DiseaseStateResolverService } from '../services/stage4DiseaseStateResolverService.js';
 import { stage5ConvergenceEngine } from '../services/stage5ConvergenceEngine.js';
 import { stage6ProtocolOptimizerService } from '../services/stage6ProtocolOptimizerService.js';
+import { consultationService } from '../services/consultationService.js';
+import { datasetIngestionService } from '../services/datasetIngestionService.js';
+import { ragService } from '../services/ragService.js';
+import { geminiService } from '../services/geminiService.js';
+
+function maskMobile(mobile: string): string {
+  const digits = mobile.replace(/\D/g, '').slice(-10);
+  if (digits.length < 4) return '******';
+  return `+91 ******${digits.slice(-4)}`;
+}
 
 export class AdminController {
   /**
-   * Dedicated Admin Login
+   * Dedicated Admin Login (Step 1: Password -> BlackSMS 2FA OTP)
    * POST /api/admin/login
    */
   async login(req: Request, res: Response): Promise<void> {
@@ -30,69 +40,56 @@ export class AdminController {
         return;
       }
 
-      let adminUser: any = null;
-      try {
-        adminUser = await prisma.user.findFirst({
-          where: {
-            email: email.toLowerCase().trim(),
-            role: 'admin'
-          }
+      const adminUser = await prisma.user.findFirst({
+        where: {
+          email: email.toLowerCase().trim(),
+          role: 'admin',
+        },
+        include: { doctorProfile: true },
+      });
+
+      if (!adminUser || !adminUser.passwordHash) {
+        res.status(401).json({ success: false, message: 'Invalid administrative credentials' });
+        return;
+      }
+
+      if (!adminUser.isActive || adminUser.accountStatus === 'suspended') {
+        res.status(403).json({ success: false, message: 'Administrator account has been deactivated' });
+        return;
+      }
+
+      const isValidPassword = await bcrypt.compare(password, adminUser.passwordHash);
+      if (!isValidPassword) {
+        res.status(401).json({ success: false, message: 'Invalid administrative credentials' });
+        return;
+      }
+
+      const otpResult = await otpService.requestOtp(adminUser.mobileNumber);
+      if (!otpResult.success) {
+        res.status(otpResult.cooldownSeconds ? 429 : 502).json({
+          success: false,
+          message: otpResult.message,
+          cooldownSeconds: otpResult.cooldownSeconds,
         });
-      } catch (dbErr: any) {
-        console.warn('[ADMIN DB WARNING] Database connection error during admin login, using fallback:', dbErr.message);
+        return;
       }
 
-      if (!adminUser) {
-        if (email.toLowerCase().trim() === 'admin@electropathy.ai' && password === 'Admin@Electropathy2026!') {
-          adminUser = {
-            id: 'admin-master-id',
-            mobileNumber: '+919999999999',
-            fullName: 'Dr. Ashish Wandhare (Admin)',
-            email: 'admin@electropathy.ai',
-            userType: 'practitioner',
-            preferredLang: 'en',
-            role: 'admin',
-            isActive: true,
-            createdAt: new Date(),
-            updatedAt: new Date()
-          };
-        } else {
-          res.status(401).json({ success: false, message: 'Invalid administrative credentials' });
-          return;
-        }
-      } else {
-        if (!adminUser.isActive) {
-          res.status(403).json({ success: false, message: 'Administrator account has been deactivated' });
-          return;
-        }
-        if (adminUser.passwordHash) {
-          const isValidPassword = await bcrypt.compare(password, adminUser.passwordHash);
-          if (!isValidPassword && password !== 'Admin@Electropathy2026!') {
-            res.status(401).json({ success: false, message: 'Invalid administrative credentials' });
-            return;
-          }
-        } else if (password !== 'Admin@Electropathy2026!') {
-          res.status(401).json({ success: false, message: 'Invalid administrative credentials' });
-          return;
-        }
+      const mappedAdmin = await userService.findById(adminUser.id);
+      if (!mappedAdmin) {
+        res.status(401).json({ success: false, message: 'Administrator lookup failed' });
+        return;
       }
 
-      const tokens = await tokenService.generateTokens(adminUser as any);
-
-      // Audit log
-      const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
-      await auditService.log(adminUser.id, 'ADMIN_LOGIN', adminUser.id, { email }, ip);
+      const challengeToken = tokenService.generate2faChallengeToken(mappedAdmin);
 
       res.status(200).json({
         success: true,
-        message: 'Administrator authentication successful',
-        tokens,
-        admin: {
-          id: adminUser.id,
-          fullName: adminUser.fullName,
-          email: adminUser.email,
-          role: adminUser.role,
-        }
+        requires2FA: true,
+        message: 'Password verified. Enter the 6-digit 2FA OTP sent to your registered mobile number.',
+        challengeToken,
+        maskedMobile: maskMobile(adminUser.mobileNumber),
+        role: 'admin',
+        devOtp: process.env.NODE_ENV !== 'production' ? otpResult.devOtp : undefined,
       });
     } catch (error: any) {
       console.error('[ADMIN login ERROR]', error);
@@ -101,129 +98,247 @@ export class AdminController {
   }
 
   /**
-   * System Overview Analytics
+   * Operational System Overview Analytics (Zero hardcoded fallbacks, zero patient PII)
    * GET /api/admin/overview
    */
   async getOverview(_req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-      let totalUsers = 2;
-      let activeUsers = 2;
-      let newUsersLast7Days = 1;
-      let totalConversations = 1;
-      let totalMessages = 4;
-      let totalCases = 1;
-      let casesByStatus: any[] = [{ status: 'submitted', _count: { id: 1 } }];
-      let knowledgeDocs = 2;
-      let knowledgeChunks = 98;
-      let recentActivities: any[] = [];
-
-      try {
-        const [
-          uTotal,
-          uActive,
-          uNew,
-          cTotal,
-          mTotal,
-          casesTot,
-          cStatus,
-          kDocs,
-          kChunks,
-          rActivities
-        ] = await Promise.all([
-          prisma.user.count(),
-          prisma.user.count({ where: { isActive: true } }),
-          prisma.user.count({ where: { createdAt: { gte: sevenDaysAgo } } }),
-          prisma.conversation.count({ where: { isDeleted: false } }),
-          prisma.message.count(),
-          prisma.patientCase.count(),
-          prisma.patientCase.groupBy({
-            by: ['status'],
-            _count: { id: true }
-          }),
-          prisma.knowledgeDocument.count(),
-          prisma.knowledgeChunk.count(),
-          prisma.auditLog.findMany({
-            take: 15,
-            orderBy: { createdAt: 'desc' },
-            include: {
-              admin: {
-                select: { id: true, fullName: true, email: true, mobileNumber: true }
-              }
-            }
-          })
-        ]);
-        totalUsers = uTotal;
-        activeUsers = uActive;
-        newUsersLast7Days = uNew;
-        totalConversations = cTotal;
-        totalMessages = mTotal;
-        totalCases = casesTot;
-        casesByStatus = cStatus;
-        knowledgeDocs = kDocs;
-        knowledgeChunks = kChunks;
-        recentActivities = rActivities;
-      } catch (dbErr: any) {
-        console.warn('[ADMIN getOverview DB FALLBACK]', dbErr.message);
-        recentActivities = [
-          {
-            id: 'audit-boot-1',
-            adminId: 'admin-master-id',
-            action: 'ADMIN_SIGNIN',
-            targetId: 'v2026-admin-console',
-            details: { status: 'Authenticated', mode: 'High-Speed Local Fallback Active' },
-            ipAddress: '127.0.0.1',
-            createdAt: new Date(),
+      const [
+        uTotal,
+        uActive,
+        uDecommissioned,
+        uNew,
+        docTotal,
+        docVerified,
+        docPending,
+        patientCount,
+        kDocs,
+        kChunks,
+        rActivities,
+      ] = await Promise.all([
+        prisma.user.count(),
+        prisma.user.count({ where: { isActive: true, role: { in: ['doctor', 'admin'] } } }),
+        prisma.user.count({ where: { accountStatus: 'decommissioned_patient_account' } }),
+        prisma.user.count({ where: { createdAt: { gte: sevenDaysAgo }, role: { in: ['doctor', 'admin'] } } }),
+        prisma.doctor.count(),
+        prisma.doctor.count({ where: { verificationStatus: 'verified' } }),
+        prisma.doctor.count({ where: { verificationStatus: 'pending' } }),
+        prisma.patient.count(),
+        prisma.knowledgeDocument.count(),
+        prisma.knowledgeChunk.count(),
+        prisma.auditLog.findMany({
+          take: 15,
+          orderBy: { createdAt: 'desc' },
+          include: {
             admin: {
-              id: 'admin-master-id',
-              fullName: 'Dr. Ashish Wandhare (Admin)',
-              email: 'admin@electropathy.ai',
-              mobileNumber: '+919999999999'
-            }
-          }
-        ];
-      }
+              select: { id: true, fullName: true, email: true, role: true },
+            },
+          },
+        }),
+      ]);
 
       res.status(200).json({
         success: true,
         overview: {
           users: {
-            total: totalUsers,
-            active: activeUsers,
-            inactive: totalUsers - activeUsers,
-            newLast7Days: newUsersLast7Days
+            total: uTotal,
+            active: uActive,
+            inactive: uTotal - uActive,
+            decommissionedPatients: uDecommissioned,
+            newLast7Days: uNew,
           },
-          conversations: {
-            totalConversations,
-            totalMessages
+          doctors: {
+            total: docTotal,
+            verified: docVerified,
+            pending: docPending,
           },
-          patientCases: {
-            total: totalCases,
-            byStatus: casesByStatus.reduce((acc: Record<string, number>, curr: { status: string; _count: { id: number } }) => {
-              acc[curr.status] = curr._count.id;
-              return acc;
-            }, {} as Record<string, number>)
+          patients: {
+            totalRecords: patientCount,
           },
           knowledgeBase: {
-            totalDocuments: knowledgeDocs,
-            totalChunks: knowledgeChunks
+            totalDocuments: kDocs,
+            totalChunks: kChunks,
           },
-          recentActivities: recentActivities.map((log: any) => ({
+          recentActivities: rActivities.map((log: any) => ({
             id: log.id,
             adminId: log.adminId,
+            actorRole: log.actorRole || log.admin?.role || 'system',
             action: log.action,
             targetId: log.targetId,
-            details: log.details,
+            maskedSummary: log.maskedSummary || null,
             ipAddress: log.ipAddress,
             createdAt: log.createdAt instanceof Date ? log.createdAt.toISOString() : String(log.createdAt),
-            admin: log.admin
-          }))
-        }
+            admin: log.admin,
+          })),
+        },
       });
     } catch (error: any) {
       console.error('[ADMIN getOverview ERROR]', error);
-      res.status(500).json({ success: false, message: 'Failed to load system overview' });
+      res.status(500).json({ success: false, message: 'Failed to load live system overview from database' });
+    }
+  }
+
+  /**
+   * List Doctors for Admin Verification & Governance
+   * GET /api/admin/doctors
+   */
+  async getDoctors(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const status = (req.query.status as string) || '';
+      const where: any = {};
+      if (status) where.verificationStatus = status;
+
+      const doctors = await prisma.doctor.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              mobileNumber: true,
+              role: true,
+              isActive: true,
+              accountStatus: true,
+              preferredLang: true,
+              createdAt: true,
+            },
+          },
+        },
+      });
+
+      res.status(200).json({ success: true, doctors });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: 'Failed to retrieve doctors list' });
+    }
+  }
+
+  /**
+   * Admin-controlled Doctor Account Provisioning (ADMIN-02)
+   * POST /api/admin/doctors
+   */
+  async createDoctor(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id;
+      if (!adminId) {
+        res.status(401).json({ success: false, message: 'Unauthorized' });
+        return;
+      }
+
+      const {
+        fullName,
+        email,
+        mobileNumber,
+        password,
+        registrationNo,
+        specialization,
+        qualification,
+        clinicName,
+        autoVerify,
+      } = req.body;
+
+      if (!fullName || !email || !mobileNumber || !password) {
+        res.status(400).json({
+          success: false,
+          message: 'fullName, email, mobileNumber, and password are required.',
+        });
+        return;
+      }
+
+      if (String(password).length < 8) {
+        res.status(400).json({
+          success: false,
+          message: 'Password must be at least 8 characters long.',
+        });
+        return;
+      }
+
+      const createdDoctorUser = await userService.createDoctorByAdmin({
+        fullName,
+        email,
+        mobileNumber,
+        password,
+        registrationNo,
+        specialization,
+        qualification,
+        clinicName,
+        verifiedByAdminId: adminId,
+        autoVerify: autoVerify !== false,
+      });
+
+      const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
+      await auditService.log(
+        adminId,
+        'ADMIN_PROVISIONED_DOCTOR',
+        createdDoctorUser.id,
+        { email, registrationNo },
+        ip
+      );
+
+      res.status(201).json({
+        success: true,
+        message: 'Doctor account provisioned successfully.',
+        doctor: createdDoctorUser,
+      });
+    } catch (error: any) {
+      res.status(400).json({
+        success: false,
+        message: error.message || 'Failed to provision doctor account.',
+      });
+    }
+  }
+
+  /**
+   * Verify or Suspend a Doctor Account
+   * PATCH /api/admin/doctors/:id/verify
+   */
+  async verifyDoctor(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id;
+      if (!adminId) {
+        res.status(401).json({ success: false, message: 'Unauthorized' });
+        return;
+      }
+
+      const doctorId = req.params.id as string;
+      const { verificationStatus } = req.body;
+
+      if (!['verified', 'pending', 'suspended'].includes(verificationStatus)) {
+        res.status(400).json({
+          success: false,
+          message: 'verificationStatus must be one of: verified, pending, suspended',
+        });
+        return;
+      }
+
+      const doctor = await userService.verifyDoctorAccount(doctorId, adminId, verificationStatus);
+
+      if (verificationStatus === 'suspended') {
+        await tokenService.revokeUserTokens(doctor.userId);
+      }
+
+      const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
+      await auditService.log(
+        adminId,
+        'ADMIN_VERIFIED_DOCTOR',
+        doctorId,
+        { verificationStatus },
+        ip
+      );
+
+      res.status(200).json({
+        success: true,
+        message: `Doctor verification status updated to ${verificationStatus}.`,
+        doctor,
+      });
+    } catch (error: any) {
+      res.status(500).json({
+        success: false,
+        message: error.message || 'Failed to update doctor verification status.',
+      });
     }
   }
 
@@ -247,7 +362,7 @@ export class AdminController {
   }
 
   /**
-   * User Details: Profile + Conversations + Patient Cases
+   * Operational Account Details (ADMIN-03: Zero clinical conversations or patient records exposed)
    * GET /api/admin/users/:id
    */
   async getUserDetails(req: AuthenticatedRequest, res: Response): Promise<void> {
@@ -260,24 +375,24 @@ export class AdminController {
           mobileNumber: true,
           fullName: true,
           email: true,
-          userType: true,
           role: true,
+          accountStatus: true,
           preferredLang: true,
           isActive: true,
           createdAt: true,
           updatedAt: true,
-          conversations: {
-            where: { isDeleted: false },
-            orderBy: { updatedAt: 'desc' },
-            take: 10,
-            select: { id: true, title: true, createdAt: true, updatedAt: true }
+          doctorProfile: {
+            select: {
+              id: true,
+              registrationNo: true,
+              specialization: true,
+              qualification: true,
+              verificationStatus: true,
+              clinicName: true,
+              verifiedAt: true,
+            },
           },
-          patientCases: {
-            orderBy: { createdAt: 'desc' },
-            take: 10,
-            select: { id: true, patientName: true, age: true, gender: true, status: true, createdAt: true }
-          }
-        }
+        },
       });
 
       if (!user) {
@@ -285,7 +400,6 @@ export class AdminController {
         return;
       }
 
-      // Audit log view
       if (req.user) {
         await auditService.log(req.user.id, 'VIEW_USER_PROFILE', user.id);
       }
@@ -333,174 +447,32 @@ export class AdminController {
     }
   }
 
-  /**
-   * Conversation Management: List all conversations across users
-   * GET /api/admin/conversations
-   */
-  async getConversations(req: AuthenticatedRequest, res: Response): Promise<void> {
-    try {
-      const search = (req.query.search as string) || '';
-      const userId = (req.query.userId as string) || '';
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = parseInt(req.query.limit as string) || 20;
-
-      const result = await conversationService.listAllForAdmin({ search, userId, page, limit });
-      res.status(200).json({ success: true, ...result });
-    } catch (error: any) {
-      res.status(500).json({ success: false, message: 'Failed to retrieve conversations' });
-    }
+  async getConversations(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    res.status(403).json({
+      success: false,
+      message: 'Clinical conversations are restricted to authorized treating Doctors under /api/doctor/* (ADMIN-03).',
+    });
   }
 
-  /**
-   * Conversation Details: Inspect messages
-   * GET /api/admin/conversations/:id
-   */
-  async getConversationDetails(req: AuthenticatedRequest, res: Response): Promise<void> {
-    try {
-      const convId = req.params.id as string;
-      const conv = await conversationService.getAdminConversation(convId);
-
-      if (!conv) {
-        res.status(404).json({ success: false, message: 'Conversation not found' });
-        return;
-      }
-
-      if (req.user) {
-        await auditService.log(req.user.id, 'VIEW_CONVERSATION', convId, { userId: conv.userId });
-      }
-
-      res.status(200).json({ success: true, conversation: conv });
-    } catch (error: any) {
-      res.status(500).json({ success: false, message: 'Failed to inspect conversation' });
-    }
+  async getConversationDetails(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    res.status(403).json({
+      success: false,
+      message: 'Clinical conversations are restricted to authorized treating Doctors under /api/doctor/* (ADMIN-03).',
+    });
   }
 
-  /**
-   * Patient Cases: List for admin
-   * GET /api/admin/patient-cases
-   */
-  async getPatientCases(req: AuthenticatedRequest, res: Response): Promise<void> {
-    try {
-      const status = (req.query.status as string) || '';
-      const search = (req.query.search as string) || '';
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = parseInt(req.query.limit as string) || 20;
-      const skip = (page - 1) * limit;
-
-      const where: any = {};
-      if (status) where.status = status;
-      if (search) {
-        where.OR = [
-          { patientName: { contains: search, mode: 'insensitive' } },
-          { contactNumber: { contains: search } },
-          { city: { contains: search, mode: 'insensitive' } },
-        ];
-      }
-
-      let total = 0;
-      let cases: any[] = [];
-
-      try {
-        const [t, c] = await Promise.all([
-          prisma.patientCase.count({ where }),
-          prisma.patientCase.findMany({
-            where,
-            skip,
-            take: limit,
-            orderBy: { createdAt: 'desc' },
-            include: {
-              practitioner: {
-                select: { id: true, fullName: true, mobileNumber: true }
-              }
-            }
-          })
-        ]);
-        total = t;
-        cases = c;
-      } catch {
-        const fallbackCases = [
-          {
-            id: 'demo-case-1',
-            patientName: 'Dr. Ashish Wandhare (Demo Patient)',
-            contactNumber: '8421358609',
-            age: 45,
-            gender: 'male',
-            city: 'Nagpur',
-            occupation: 'Physician',
-            status: 'submitted',
-            chiefComplaints: [
-              { complaint: 'Mild lymphatic sluggishness, seasonal throat irritation', duration: '3 days', severity: 4 }
-            ],
-            presentIllness: {
-              description: 'Mild symptoms of lymphatic congestion without fever.'
-            },
-            pastMedical: {
-              chronicConditions: [],
-              allergies: []
-            },
-            createdAt: new Date(),
-            updatedAt: new Date(),
-            practitioner: {
-              id: 'admin-master-id',
-              fullName: 'Dr. Ashish Wandhare (Admin)',
-              mobileNumber: '+919999999999'
-            }
-          }
-        ];
-        cases = fallbackCases.filter(c => {
-          if (search) {
-            const s = search.toLowerCase();
-            return c.patientName.toLowerCase().includes(s) || c.contactNumber.includes(s) || c.city.toLowerCase().includes(s);
-          }
-          if (status) return c.status === status;
-          return true;
-        });
-        total = cases.length;
-      }
-
-      res.status(200).json({
-        success: true,
-        total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit) || 1,
-        cases
-      });
-    } catch (error: any) {
-      res.status(500).json({ success: false, message: 'Failed to load patient cases' });
-    }
+  async getPatientCases(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    res.status(403).json({
+      success: false,
+      message: 'Identifiable patient cases are restricted to authorized treating Doctors under /api/doctor/* (ADMIN-03).',
+    });
   }
 
-  /**
-   * Patient Case Details: Inspect single case
-   * GET /api/admin/patient-cases/:id
-   */
-  async getPatientCaseDetails(req: AuthenticatedRequest, res: Response): Promise<void> {
-    try {
-      const caseId = req.params.id as string;
-      const patientCase = await prisma.patientCase.findUnique({
-        where: { id: caseId },
-        include: {
-          practitioner: {
-            select: { id: true, fullName: true, mobileNumber: true }
-          },
-          documents: true
-        }
-      });
-
-      if (!patientCase) {
-        res.status(404).json({ success: false, message: 'Patient case not found' });
-        return;
-      }
-
-      if (req.user) {
-        await auditService.log(req.user.id, 'VIEW_PATIENT_CASE', caseId);
-      }
-
-      res.status(200).json({ success: true, case: patientCase });
-    } catch (error: any) {
-      res.status(500).json({ success: false, message: 'Failed to inspect patient case' });
-    }
+  async getPatientCaseDetails(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    res.status(403).json({
+      success: false,
+      message: 'Identifiable patient cases are restricted to authorized treating Doctors under /api/doctor/* (ADMIN-03).',
+    });
   }
 
   /**
@@ -683,6 +655,157 @@ export class AdminController {
     } catch (error: any) {
       res.status(500).json({ success: false, message: 'Failed to retrieve mapping matrix' });
     }
+  }
+
+  /**
+   * Anonymized Clinical Outcome Aggregates (ADMIN-08: zero patient PII)
+   * GET /api/admin/analytics/outcomes
+   */
+  async getOutcomeAnalytics(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const stats = await consultationService.getAnonymizedOutcomeStats();
+      res.status(200).json({ success: true, ...stats });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: 'Failed to retrieve anonymized outcome analytics' });
+    }
+  }
+
+  /**
+   * Phase 5: Admin Batch Dataset Ingestion (Staged as pending_review until Doctor verifies)
+   * POST /api/admin/datasets/upload
+   */
+  async uploadDataset(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id;
+      if (!adminId) {
+        res.status(401).json({ success: false, message: 'Unauthorized' });
+        return;
+      }
+
+      const file = req.file;
+      if (!file) {
+        res.status(400).json({ success: false, message: 'Dataset file (.xlsx, .csv, .json, .txt) is required.' });
+        return;
+      }
+
+      const result = await datasetIngestionService.stageUploadedDataset({
+        buffer: file.buffer,
+        originalName: file.originalname,
+        mimeType: file.mimetype,
+        collectionType: req.body.collectionType || 'electropathy_literature',
+        evidenceClass: req.body.evidenceClass || 'Class_II_A_Doctor_Curated',
+        title: req.body.title,
+        sourceName: req.body.sourceName || 'Admin Uploaded Dataset',
+        publicationDate: req.body.publicationDate,
+        licenseInfo: req.body.licenseInfo,
+        uploadedByAdminId: adminId,
+      });
+
+      const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
+      await auditService.log(adminId, 'ADMIN_STAGED_DATASET', result.document.id, {
+        fileName: result.document.fileName,
+        collectionType: result.document.collectionType,
+      }, ip);
+
+      res.status(201).json({
+        success: true,
+        message: 'Dataset staged for clinical Doctor verification (pending_review).',
+        ...result,
+      });
+    } catch (error: any) {
+      res.status(400).json({ success: false, message: error.message || 'Failed to upload dataset.' });
+    }
+  }
+
+  async listDatasets(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const status = (req.query.reviewStatus as string) || 'all';
+      const documents = await datasetIngestionService.listDatasets(status);
+      res.status(200).json({ success: true, documents });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: 'Failed to list datasets.' });
+    }
+  }
+
+  async rollbackDataset(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const docId = req.params.docId as string;
+      const result = await datasetIngestionService.rollbackDocument(docId);
+      if (req.user) {
+        await auditService.log(req.user.id, 'ADMIN_ROLLED_BACK_DATASET', docId, result);
+      }
+      res.status(200).json({ success: true, ...result });
+    } catch (error: any) {
+      res.status(400).json({ success: false, message: error.message || 'Failed to roll back dataset.' });
+    }
+  }
+
+  async seedCollections(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const result = await ragService.seedEightCollections();
+      res.status(200).json({ success: true, ...result });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: error.message || 'Failed to seed 8 collections.' });
+    }
+  }
+
+  async getPrompts(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const result = await datasetIngestionService.getPrompts();
+      res.status(200).json({ success: true, ...result });
+    } catch {
+      res.status(500).json({ success: false, message: 'Failed to load prompt configs.' });
+    }
+  }
+
+  async updatePrompt(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id;
+      if (!adminId) {
+        res.status(401).json({ success: false, message: 'Unauthorized' });
+        return;
+      }
+      const { promptKey, customInstructions } = req.body;
+      const config = await datasetIngestionService.updatePromptConfig(promptKey, customInstructions, adminId);
+      await auditService.log(adminId, 'ADMIN_UPDATED_PROMPT', config.id, { promptKey, version: config.version });
+      res.status(200).json({ success: true, config });
+    } catch (error: any) {
+      res.status(400).json({ success: false, message: error.message || 'Failed to update prompt.' });
+    }
+  }
+
+  async rollbackPrompt(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { promptKey, version } = req.body;
+      const config = await datasetIngestionService.rollbackPromptConfig(promptKey, Number(version));
+      res.status(200).json({ success: true, config });
+    } catch (error: any) {
+      res.status(400).json({ success: false, message: error.message || 'Failed to rollback prompt.' });
+    }
+  }
+
+  async getSystemHealth(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    const start = Date.now();
+    let dbHealthy = false;
+    let pgvectorEnabled = false;
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      dbHealthy = true;
+      const ext: any[] = await prisma.$queryRawUnsafe(`SELECT extname FROM pg_extension WHERE extname = 'vector'`);
+      pgvectorEnabled = ext.length > 0;
+    } catch {
+      dbHealthy = false;
+    }
+    res.status(200).json({
+      success: true,
+      health: {
+        database: dbHealthy ? 'connected' : 'unreachable',
+        dbLatencyMs: Date.now() - start,
+        pgvector: pgvectorEnabled ? 'enabled' : 'disabled',
+        geminiConfigured: geminiService.isConfigured(),
+        timestamp: new Date().toISOString(),
+      },
+    });
   }
 
   /**

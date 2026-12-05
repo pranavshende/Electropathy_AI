@@ -1,34 +1,32 @@
 import { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
 import { LoginModal } from './components/LoginModal';
-import { PatientIntakeWizard } from './components/PatientIntakeWizard';
-import { CaseHistoryList } from './components/CaseHistoryList';
-import { ChatHistoryView } from './components/ChatHistoryView';
+import { ClinicalSidebar, DoctorNavTab } from './components/ClinicalSidebar';
+import { ClinicalCopilotPanel } from './components/ClinicalCopilotPanel';
+import { DoctorDashboard } from './components/DoctorDashboard';
+import { DoctorPatientsDirectory } from './components/DoctorPatientsDirectory';
+import { DoctorKnowledgeVerifyView } from './components/DoctorKnowledgeVerifyView';
 import { AdminPortal } from './components/AdminPortal';
 import { MedicalDisclaimer } from './components/MedicalDisclaimer';
+import { ThemeProvider } from './components/ThemeContext';
 import { api } from './services/api';
-import { User, PatientCase } from './types';
+import { User } from './types';
 import { LanguageProvider } from './i18n/LanguageContext';
 import { Language } from './i18n/translations';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [currentLang, setCurrentLang] = useState('en');
-  const [activeTab, setActiveTab] = useState<'records' | 'chat'>('chat');
+  const [activeTab, setActiveTab] = useState<DoctorNavTab>('dashboard');
   const [isAdminRoute, setIsAdminRoute] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  // Check URL routing for authorized admin interface
   useEffect(() => {
     const checkRoute = () => {
       const path = window.location.pathname.toLowerCase();
       const search = window.location.search.toLowerCase();
       const hash = window.location.hash.toLowerCase();
-      if (path === '/admin' || search.includes('admin') || hash === '#admin') {
-        setIsAdminRoute(true);
-      } else {
-        setIsAdminRoute(false);
-      }
+      setIsAdminRoute(path === '/admin' || search.includes('admin') || hash === '#admin');
     };
 
     checkRoute();
@@ -37,15 +35,17 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // Check if previously logged in as user
     const checkAuth = async () => {
       const token = localStorage.getItem('electropathy_token');
       if (token) {
         try {
           const res = await api.getMe();
-          if (res.success && res.user) {
+          if (res.success && res.user && (res.user.role === 'doctor' || res.user.role === 'admin')) {
             setUser(res.user);
             setCurrentLang(res.user.preferredLang || 'en');
+            if (res.user.role === 'admin') {
+              setIsAdminRoute(true);
+            }
           } else {
             await api.logout();
             setUser(null);
@@ -61,25 +61,38 @@ export default function App() {
     checkAuth();
   }, []);
 
-  const handleLoginSuccess = (authenticatedUser: User) => {
+  const handleDoctorLoginSuccess = (authenticatedUser: User) => {
+    if (authenticatedUser.role !== 'doctor' && authenticatedUser.role !== 'admin') {
+      return;
+    }
     setUser(authenticatedUser);
     setCurrentLang(authenticatedUser.preferredLang || 'en');
-    setActiveTab('chat'); // Immediately show their personal saved consultation history upon login!
+    if (authenticatedUser.role === 'admin') {
+      setIsAdminRoute(true);
+    } else {
+      setActiveTab('dashboard');
+    }
   };
 
-  const handleAdminSuccess = (_admin: any) => {
+  const handleAdminSuccess = (adminUser: User) => {
+    setUser(adminUser);
     setIsAdminRoute(true);
   };
 
   const handleLogout = async () => {
     await api.logout();
     setUser(null);
-    setActiveTab('chat');
+    setIsAdminRoute(false);
+    setActiveTab('dashboard');
   };
 
   const handleExitAdmin = () => {
     setIsAdminRoute(false);
-    if (window.location.pathname === '/admin' || window.location.search.includes('admin') || window.location.hash === '#admin') {
+    if (
+      window.location.pathname === '/admin' ||
+      window.location.search.includes('admin') ||
+      window.location.hash === '#admin'
+    ) {
       window.history.pushState({}, '', '/');
     }
   };
@@ -87,75 +100,73 @@ export default function App() {
   if (loading) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ color: '#0F4C81', fontWeight: 600 }}>Loading Electropathy AI Portal...</div>
-      </div>
-    );
-  }
-
-  const isChatActive = Boolean(user && activeTab === 'chat');
-
-  // Admin Portal Route (Authorized administration interface only)
-  if (isAdminRoute) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-        <main style={{ flex: 1, padding: '8px 16px 40px', display: 'flex', flexDirection: 'column' }}>
-          <AdminPortal onBackToApp={handleExitAdmin} />
-        </main>
+        <div style={{ color: '#0F4C81', fontWeight: 600 }}>Loading Electropathy AI Clinical Portal...</div>
       </div>
     );
   }
 
   return (
-    <LanguageProvider initialLang={currentLang as Language} onLanguageChanged={(lang) => setCurrentLang(lang)}>
-      <div style={{ 
-        height: isChatActive ? '100vh' : undefined,
-        minHeight: '100vh',
-        maxHeight: isChatActive ? '100vh' : undefined,
-        overflow: isChatActive ? 'hidden' : 'auto',
-        display: 'flex', 
-        flexDirection: 'column' 
-      }}>
-        <Navbar
-          user={user}
-          currentLang={currentLang}
-          onLanguageChange={(lang) => setCurrentLang(lang)}
-          onLogout={handleLogout}
-          activeTab={activeTab}
-          onTabChange={(tab) => setActiveTab(tab)}
-        />
-
-        <main 
-          className={`app-main-content ${user ? 'has-user' : ''}`}
-          style={{ 
-            flex: 1, 
-            minHeight: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: isChatActive ? 'hidden' : 'visible',
-            padding: !user ? '8px 16px 0' : isChatActive ? '8px 16px 8px' : '20px' 
-          }}
-        >
-          {!user ? (
-            <LoginModal 
-              onSuccess={handleLoginSuccess} 
-              onAdminSuccess={handleAdminSuccess}
+    <ThemeProvider>
+      <LanguageProvider initialLang={currentLang as Language} onLanguageChanged={(lang) => setCurrentLang(lang)}>
+        {isAdminRoute || user?.role === 'admin' ? (
+          <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+            <main style={{ flex: 1, padding: '8px 16px 40px', display: 'flex', flexDirection: 'column' }}>
+              <AdminPortal onBackToApp={handleExitAdmin} />
+            </main>
+          </div>
+        ) : !user ? (
+          <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+            <Navbar
+              user={null}
+              currentLang={currentLang}
+              onLanguageChange={(lang) => setCurrentLang(lang)}
+              onLogout={handleLogout}
+              activeTab="dashboard"
+              onTabChange={() => {}}
             />
-          ) : (
-            <>
-              {activeTab === 'records' && (
-                <CaseHistoryList key={user.id} user={user} />
-              )}
-              {activeTab === 'chat' && (
-                <ChatHistoryView key={user.id} user={user} />
-              )}
-            </>
-          )}
-        </main>
+            <main style={{ flex: 1, padding: '8px 16px 0' }}>
+              <LoginModal onSuccess={handleDoctorLoginSuccess} onAdminSuccess={handleAdminSuccess} />
+            </main>
+            <MedicalDisclaimer compact />
+          </div>
+        ) : (
+          <div style={{ minHeight: '100vh', display: 'flex' }}>
+            <div className="hide-on-mobile">
+              <ClinicalSidebar
+                user={user}
+                activeTab={activeTab}
+                onSelectTab={setActiveTab}
+                onLogout={handleLogout}
+                onLanguageChange={(lang) => setCurrentLang(lang)}
+              />
+            </div>
 
-        {!isChatActive && (
-          <MedicalDisclaimer compact={!user} />
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+              <div className="hide-on-desktop">
+                <Navbar
+                  user={user}
+                  currentLang={currentLang}
+                  onLanguageChange={(lang) => setCurrentLang(lang)}
+                  onLogout={handleLogout}
+                  activeTab={activeTab === 'verify_kb' ? 'dashboard' : activeTab}
+                  onTabChange={(tab) => setActiveTab(tab)}
+                />
+              </div>
+
+              <main style={{ flex: 1, padding: '20px' }}>
+                {activeTab === 'dashboard' && (
+                  <DoctorDashboard onOpenPatientsDirectory={() => setActiveTab('patients')} />
+                )}
+                {activeTab === 'patients' && <DoctorPatientsDirectory />}
+                {activeTab === 'copilot' && <ClinicalCopilotPanel mode="general_knowledge" />}
+                {activeTab === 'verify_kb' && <DoctorKnowledgeVerifyView />}
+              </main>
+
+              <MedicalDisclaimer compact />
+            </div>
+          </div>
         )}
-      </div>
-    </LanguageProvider>
+      </LanguageProvider>
+    </ThemeProvider>
   );
 }

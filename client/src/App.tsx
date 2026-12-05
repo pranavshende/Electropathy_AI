@@ -1,18 +1,25 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
 import { LoginModal } from './components/LoginModal';
 import { ClinicalSidebar, DoctorNavTab } from './components/ClinicalSidebar';
-import { ClinicalCopilotPanel } from './components/ClinicalCopilotPanel';
 import { DoctorDashboard } from './components/DoctorDashboard';
-import { DoctorPatientsDirectory } from './components/DoctorPatientsDirectory';
-import { DoctorKnowledgeVerifyView } from './components/DoctorKnowledgeVerifyView';
-import { AdminPortal } from './components/AdminPortal';
 import { MedicalDisclaimer } from './components/MedicalDisclaimer';
 import { ThemeProvider } from './components/ThemeContext';
 import { api } from './services/api';
 import { User } from './types';
 import { LanguageProvider } from './i18n/LanguageContext';
 import { Language } from './i18n/translations';
+
+const AdminPortal = lazy(() => import('./components/AdminPortal').then((m) => ({ default: m.AdminPortal })));
+const DoctorPatientsDirectory = lazy(() =>
+  import('./components/DoctorPatientsDirectory').then((m) => ({ default: m.DoctorPatientsDirectory }))
+);
+const ClinicalCopilotPanel = lazy(() =>
+  import('./components/ClinicalCopilotPanel').then((m) => ({ default: m.ClinicalCopilotPanel }))
+);
+const DoctorKnowledgeVerifyView = lazy(() =>
+  import('./components/DoctorKnowledgeVerifyView').then((m) => ({ default: m.DoctorKnowledgeVerifyView }))
+);
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -111,7 +118,9 @@ export default function App() {
         {isAdminRoute || user?.role === 'admin' ? (
           <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
             <main style={{ flex: 1, padding: '8px 16px 40px', display: 'flex', flexDirection: 'column' }}>
-              <AdminPortal onBackToApp={handleExitAdmin} />
+              <Suspense fallback={<div style={{ padding: 24, color: '#0F4C81' }}>Loading Admin Governance Portal...</div>}>
+                <AdminPortal onBackToApp={handleExitAdmin} />
+              </Suspense>
             </main>
           </div>
         ) : !user ? (
@@ -154,12 +163,14 @@ export default function App() {
               </div>
 
               <main style={{ flex: 1, padding: '20px' }}>
-                {activeTab === 'dashboard' && (
-                  <DoctorDashboard onOpenPatientsDirectory={() => setActiveTab('patients')} />
-                )}
-                {activeTab === 'patients' && <DoctorPatientsDirectory />}
-                {activeTab === 'copilot' && <ClinicalCopilotPanel mode="general_knowledge" />}
-                {activeTab === 'verify_kb' && <DoctorKnowledgeVerifyView />}
+                <Suspense fallback={<div style={{ padding: 24, color: '#0F4C81' }}>Loading Clinical Module...</div>}>
+                  {activeTab === 'dashboard' && (
+                    <DoctorDashboard onOpenPatientsDirectory={() => setActiveTab('patients')} />
+                  )}
+                  {activeTab === 'patients' && <DoctorPatientsDirectory />}
+                  {activeTab === 'copilot' && <ClinicalCopilotPanel mode="general_knowledge" />}
+                  {activeTab === 'verify_kb' && <DoctorKnowledgeVerifyView />}
+                </Suspense>
               </main>
 
               <MedicalDisclaimer compact />

@@ -119,19 +119,37 @@ export class DatasetIngestionService {
     }
 
     if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') {
-      const workbook = XLSX.read(buffer, { type: 'buffer' });
+      if (buffer.length > 5 * 1024 * 1024) {
+        throw new Error('Spreadsheet file exceeds 5 MB safety limit.');
+      }
+      const workbook = XLSX.read(buffer, {
+        type: 'buffer',
+        cellFormula: false,
+        cellHTML: false,
+        cellNF: false,
+        cellStyles: false,
+        sheetRows: 5000, // Bound row count to mitigate SheetJS ReDoS / memory exhaustion
+      });
       const rows: Array<{ content: string; category?: string; metadata?: any }> = [];
-      for (const sheetName of workbook.SheetNames) {
+      for (const sheetName of workbook.SheetNames.slice(0, 20)) {
         const sheet = workbook.Sheets[sheetName];
         if (!sheet) continue;
-        const jsonRows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet);
+        const jsonRows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: '' });
         for (const r of jsonRows) {
-          const text = Object.entries(r)
-            .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '')
-            .map(([k, v]) => `${k}: ${v}`)
-            .join(' | ');
+          // Strip prototype-pollution keys (__proto__, constructor, prototype)
+          const safeMeta: Record<string, any> = Object.create(null);
+          const parts: string[] = [];
+          for (const [k, v] of Object.entries(r)) {
+            if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+            if (v !== null && v !== undefined && String(v).trim() !== '') {
+              const safeVal = String(v).slice(0, 1000);
+              safeMeta[k] = safeVal;
+              parts.push(`${k}: ${safeVal}`);
+            }
+          }
+          const text = parts.join(' | ');
           if (text.length > 5) {
-            rows.push({ category: sheetName, content: text, metadata: r });
+            rows.push({ category: sheetName, content: text.slice(0, 2000), metadata: { ...safeMeta } });
           }
         }
       }

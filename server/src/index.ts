@@ -1,13 +1,15 @@
-import express from 'express';
+import express, { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import cors from 'cors';
 import helmet from 'helmet';
+import multer from 'multer';
 import dotenv from 'dotenv';
 import authRoutes from './routes/authRoutes.js';
 import patientRoutes from './routes/patientRoutes.js';
 import conversationRoutes from './routes/conversationRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import doctorRoutes from './routes/doctorRoutes.js';
-import { prisma } from './db/prisma.js';
+import { prisma, pgPool } from './db/prisma.js';
 import { dbCircuitBreaker } from './db/circuitBreaker.js';
 
 dotenv.config();
@@ -20,28 +22,65 @@ const defaultOrigins = [
   'http://localhost:4173',
   'http://localhost:3000',
   'https://electropathy-ai.onrender.com',
+  'https://electropathyai.pranavshende.online',
+  'https://www.electropathyai.pranavshende.online',
 ];
+const normalizeOrigin = (o: string) => o.trim().replace(/\/+$/, '');
 const configuredOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
-  .map((o) => o.trim())
+  .map(normalizeOrigin)
   .filter(Boolean);
 const allowedOrigins = configuredOrigins.length > 0 ? configuredOrigins : defaultOrigins;
 
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+// Correlation ID & non-PHI structured request logging
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const incomingId = req.headers['x-request-id'];
+  const requestId = typeof incomingId === 'string' && incomingId.trim() ? incomingId.trim() : crypto.randomUUID();
+  (req as any).requestId = requestId;
+  res.setHeader('X-Request-Id', requestId);
+
+  const startedAt = Date.now();
+  res.on('finish', () => {
+    if (req.path === '/health' || req.path === '/readyz') return;
+    console.log(
+      JSON.stringify({
+        level: res.statusCode >= 500 ? 'error' : 'info',
+        event: 'http_request',
+        requestId,
+        method: req.method,
+        path: req.path,
+        status: res.statusCode,
+        durationMs: Date.now() - startedAt,
+      })
+    );
+  });
+  next();
+});
+
 // Security & Parsing Middlewares
-app.use(helmet());
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error(`Origin ${origin} not allowed by CORS`));
-      }
-    },
-    credentials: true,
-  })
-);
-app.use(express.json());
+const corsOptions: cors.CorsOptions = {
+  origin: (origin, callback) => {
+    const cleanOrigin = origin ? normalizeOrigin(origin) : '';
+    if (!cleanOrigin || allowedOrigins.includes(cleanOrigin)) {
+      callback(null, true);
+    } else {
+      const corsErr: any = new Error(`Origin ${origin} not allowed by CORS`);
+      corsErr.statusCode = 403;
+      callback(corsErr);
+    }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+};
+
+app.use(cors(corsOptions));
+app.options(/.*/, cors(corsOptions));
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(express.json({ limit: '2mb' }));
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -57,18 +96,87 @@ app.use('/patients', patientRoutes);
 app.use('/conversations', conversationRoutes);
 app.use('/admin', adminRoutes);
 
-// Health check endpoint
+// Liveness health check
 app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
     service: 'Electropathy AI Clinical CDSS API',
     mode: 'doctor_admin_only',
     smsProvider: process.env.SMS_PROVIDER || 'blacksms',
+    uptimeSec: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
   });
 });
 
-app.listen(Number(PORT), '0.0.0.0', () => {
+// Readiness check (verifies PostgreSQL connectivity & circuit breaker state)
+app.get('/readyz', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    dbCircuitBreaker.recordSuccess();
+    res.status(200).json({
+      status: 'ready',
+      db: 'connected',
+      circuitBreaker: dbCircuitBreaker.isDbAvailable() ? 'closed' : 'open',
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    dbCircuitBreaker.recordError(err);
+    res.status(503).json({
+      status: 'not_ready',
+      db: 'unavailable',
+      circuitBreaker: dbCircuitBreaker.isDbAvailable() ? 'closed' : 'open',
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
+
+// Global error handler — ensures Multer, CORS, JSON parse, and internal errors never leak stack traces
+app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
+  const requestId = (req as any).requestId;
+  let statusCode = err?.statusCode || err?.status || 500;
+  let message = 'Internal server error.';
+
+  if (err instanceof multer.MulterError) {
+    statusCode = 400;
+    message = err.code === 'LIMIT_FILE_SIZE' ? 'Uploaded file exceeds maximum allowed size.' : err.message;
+  } else if (err?.type === 'entity.parse.failed') {
+    statusCode = 400;
+    message = 'Malformed JSON request payload.';
+  } else if (
+    err?.message?.includes('not allowed by CORS') ||
+    statusCode === 403
+  ) {
+    statusCode = 403;
+    message = 'Origin or resource access forbidden.';
+  } else if (
+    err?.message?.includes('Only PDF') ||
+    err?.message?.includes('Unsupported dataset format') ||
+    (statusCode >= 400 && statusCode < 500)
+  ) {
+    statusCode = statusCode >= 400 && statusCode < 500 ? statusCode : 400;
+    message = err.message;
+  }
+
+  console.error(
+    JSON.stringify({
+      level: 'error',
+      event: 'http_error',
+      requestId,
+      method: req.method,
+      path: req.path,
+      statusCode,
+      error: err?.message || 'Unknown error',
+    })
+  );
+
+  res.status(statusCode).json({
+    success: false,
+    message,
+    requestId,
+  });
+});
+
+const server = app.listen(Number(PORT), '0.0.0.0', () => {
   console.log(`\n======================================================`);
   console.log(`🚀 Electropathy AI Doctor-CDSS Backend Running!`);
   console.log(`📡 URL: http://0.0.0.0:${PORT}`);
@@ -86,3 +194,20 @@ app.listen(Number(PORT), '0.0.0.0', () => {
       console.warn('⚠️ Remote PostgreSQL unavailable. Database circuit breaker engaged.');
     });
 });
+
+const shutdown = async (signal: string) => {
+  console.log(JSON.stringify({ level: 'info', event: 'shutdown_initiated', signal }));
+  server.close(async () => {
+    try {
+      await prisma.$disconnect();
+      await pgPool.end();
+    } catch {
+      // ignore cleanup errors on exit
+    }
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10_000).unref();
+};
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

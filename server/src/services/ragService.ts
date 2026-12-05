@@ -28,8 +28,17 @@ export interface HybridChunkResult {
   content: string;
   citation: string;
   score: number;
+  sim?: number;
+  kw?: number;
   metadata: any;
 }
+
+const STOPWORDS = new Set([
+  'a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'can', 'could', 'do', 'does', 'for', 'from',
+  'has', 'have', 'he', 'how', 'if', 'in', 'into', 'is', 'it', 'its', 'may', 'might', 'nor', 'not',
+  'of', 'on', 'or', 'should', 'that', 'the', 'their', 'then', 'there', 'these', 'this', 'those',
+  'to', 'was', 'were', 'what', 'when', 'where', 'which', 'who', 'why', 'will', 'with', 'would',
+]);
 
 export interface CitationValidationResult {
   verifiedCitations: string[];
@@ -41,15 +50,24 @@ const EMBEDDING_DIM = 768;
 
 export class RagService {
   private externalEmbedDisabledUntil = 0;
+  private consecutiveEmbedFailures = 0;
+  private queryEmbeddingCache: Map<string, number[]> = new Map();
+  private readonly MAX_EMBED_CACHE = 500;
 
   /**
-   * Generates a 768-dim embedding via Gemini embedding API with fast circuit-breaker + deterministic fallback.
+   * Generates a 768-dim embedding via Gemini embedding API with cache, fast circuit-breaker + deterministic fallback.
    */
   async generateEmbedding(text: string): Promise<number[]> {
     const clean = text.trim().slice(0, 4000);
+    if (!clean) return this.deterministicEmbedding('');
+
+    const cacheKey = crypto.createHash('sha1').update(clean).digest('hex');
+    const cached = this.queryEmbeddingCache.get(cacheKey);
+    if (cached) return cached;
+
     const apiKey = (process.env.GEMINI_API_KEY || process.env.Gemini_API_KEY || '').trim();
 
-    if (apiKey && clean.length > 0 && process.env.NODE_ENV !== 'test' && Date.now() > this.externalEmbedDisabledUntil) {
+    if (apiKey && process.env.NODE_ENV !== 'test' && Date.now() > this.externalEmbedDisabledUntil) {
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${apiKey}`;
         const res = await axios.post(
@@ -59,15 +77,24 @@ export class RagService {
             content: { parts: [{ text: clean }] },
             outputDimensionality: EMBEDDING_DIM,
           },
-          { timeout: 3000 }
+          { timeout: 6000 }
         );
         const values = res.data?.embedding?.values;
         if (Array.isArray(values) && values.length === EMBEDDING_DIM) {
+          this.consecutiveEmbedFailures = 0;
+          if (this.queryEmbeddingCache.size >= this.MAX_EMBED_CACHE) {
+            const firstKey = this.queryEmbeddingCache.keys().next().value;
+            if (firstKey) this.queryEmbeddingCache.delete(firstKey);
+          }
+          this.queryEmbeddingCache.set(cacheKey, values);
           return values;
         }
       } catch {
-        // Trip circuit-breaker for 5 minutes so batch seeding/indexing never stalls
-        this.externalEmbedDisabledUntil = Date.now() + 5 * 60 * 1000;
+        this.consecutiveEmbedFailures += 1;
+        // Trip circuit-breaker for 2 minutes only after 3 consecutive failures
+        if (this.consecutiveEmbedFailures >= 3) {
+          this.externalEmbedDisabledUntil = Date.now() + 2 * 60 * 1000;
+        }
       }
     }
 
@@ -139,8 +166,27 @@ export class RagService {
         : '';
     void collectionFilterSql;
 
-    // 1. Semantic pgvector top-K
-    const semanticRows: any[] = await prisma.$queryRawUnsafe(
+    // Extract meaningful non-stopword clinical tokens & remedy codes (e.g., s1, c10, ven1, 140/90)
+    const rawTokens = expandedQuery
+      .toLowerCase()
+      .replace(/[^a-z0-9/\u0900-\u097f\s-]/g, ' ')
+      .split(/[\s/]+/)
+      .filter((t) => t.length >= 2 && !STOPWORDS.has(t));
+
+    const kwTokens = Array.from(new Set(rawTokens)).slice(0, 18);
+    const rawUserTokens = Array.from(
+      new Set(
+        query
+          .toLowerCase()
+          .replace(/[^a-z0-9/\u0900-\u097f\s-]/g, ' ')
+          .split(/[\s/]+/)
+          .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
+      )
+    );
+    const orTsQuery = kwTokens.map((t) => t.replace(/[^a-z0-9]/g, '')).filter((t) => t.length >= 2).join(' | ');
+
+    // Execute Semantic pgvector & PostgreSQL FTS GIN searches in parallel
+    const semanticPromise = prisma.$queryRawUnsafe<any[]>(
       `SELECT kc.id, kc."documentId", kc."collectionType", kc."evidenceClass", kc."reviewStatus",
               kc.category, kc.content, kc.metadata,
               1 - (kc.embedding <=> $1::vector) AS sim
@@ -151,26 +197,14 @@ export class RagService {
          AND kc.embedding IS NOT NULL
          ${options?.collectionTypes?.length ? `AND kc."collectionType" = ANY($3::text[])` : ''}
        ORDER BY kc.embedding <=> $1::vector ASC
-       LIMIT 20`,
+       LIMIT 24`,
       ...(options?.collectionTypes?.length
         ? [vecLiteral, allowedStatuses, options.collectionTypes]
         : [vecLiteral, allowedStatuses])
     );
 
-    // 2. PostgreSQL tsvector BM25 keyword top-K (OR-joined clinical terms ranked by ts_rank_cd)
-    const kwTokens = Array.from(
-      new Set(
-        expandedQuery
-          .toLowerCase()
-          .replace(/[^a-z0-9\s]/g, ' ')
-          .split(/\s+/)
-          .filter((t) => t.length >= 2)
-      )
-    ).slice(0, 18);
-    const orTsQuery = kwTokens.join(' | ');
-
-    const keywordRows: any[] = orTsQuery
-      ? await prisma.$queryRawUnsafe(
+    const keywordPromise = orTsQuery
+      ? prisma.$queryRawUnsafe<any[]>(
           `SELECT kc.id, kc."documentId", kc."collectionType", kc."evidenceClass", kc."reviewStatus",
                   kc.category, kc.content, kc.metadata,
                   ts_rank_cd(to_tsvector('english', kc.content), to_tsquery('english', $1)) AS kw_rank
@@ -181,22 +215,24 @@ export class RagService {
              AND to_tsvector('english', kc.content) @@ to_tsquery('english', $1)
              ${options?.collectionTypes?.length ? `AND kc."collectionType" = ANY($3::text[])` : ''}
            ORDER BY kw_rank DESC
-           LIMIT 20`,
+           LIMIT 24`,
           ...(options?.collectionTypes?.length
             ? [orTsQuery, allowedStatuses, options.collectionTypes]
             : [orTsQuery, allowedStatuses])
         )
-      : [];
+      : Promise.resolve([]);
 
-    // 3. Reciprocal Rank Fusion (RRF) + Collection/Evidence Reranking
+    const [semanticRows, keywordRows] = await Promise.all([semanticPromise, keywordPromise]);
+
+    // 3. Reciprocal Rank Fusion (RRF) + Lexical Precision Boost + Subtle Clinical Priority Reranking
     const byId = new Map<string, { row: any; rrf: number; sim: number; kw: number }>();
 
     semanticRows.forEach((row, idx) => {
       const sim = Number(row.sim || 0);
       const entry = byId.get(row.id) || { row, rrf: 0, sim: 0, kw: 0 };
       entry.sim = sim;
-      if (sim >= 0.55) {
-        entry.rrf += 1 / (60 + idx + 1);
+      if (sim >= 0.45) {
+        entry.rrf += (1 + Math.max(0, sim - 0.5)) / (60 + idx + 1);
       }
       byId.set(row.id, entry);
     });
@@ -205,26 +241,39 @@ export class RagService {
       const kw = Number(row.kw_rank || 0);
       const entry = byId.get(row.id) || { row, rrf: 0, sim: 0, kw: 0 };
       entry.kw = kw;
-      entry.rrf += 1.25 / (60 + idx + 1); // slight boost for exact medical keyword hits
+      entry.rrf += 1.25 / (60 + idx + 1);
       byId.set(row.id, entry);
     });
 
     const collectionBoost: Record<string, number> = {
-      emergency_red_flags: 1.25,
-      contraindications_interactions: 1.2,
-      clinical_guidelines: 1.15,
-      diagnostic_criteria: 1.12,
-      diseases_conditions: 1.1,
-      medical_investigations: 1.08,
-      symptoms_findings: 1.05,
+      emergency_red_flags: 1.06,
+      contraindications_interactions: 1.04,
+      clinical_guidelines: 1.02,
+      diagnostic_criteria: 1.02,
+      diseases_conditions: 1.01,
+      medical_investigations: 1.01,
+      symptoms_findings: 1.0,
       electropathy_literature: 1.0,
     };
 
+    const nlpSearchTerms = (nlp.searchKeywords || []).map((t) => t.toLowerCase()).filter((t) => t.length >= 2 && !STOPWORDS.has(t));
+    const userAndExpandedTerms = Array.from(new Set([...rawUserTokens, ...nlpSearchTerms]));
+
     const ranked = Array.from(byId.values())
       .map((entry) => {
+        const lowerContent = String(entry.row.content || '').toLowerCase();
+        const wordSet = new Set(lowerContent.replace(/[^a-z0-9\u0900-\u097f]+/g, ' ').split(/\s+/).filter(Boolean));
+        const codeMeta = String(entry.row.metadata?.code || '').toLowerCase();
+
+        // Whole-word match prevents substring false positives like "dom" in "abdominal" or "react" in "reaction"
+        const matchedUserWords = rawUserTokens.filter((t) => wordSet.has(t) || (codeMeta && codeMeta === t));
+        const matchedExpandedWords = userAndExpandedTerms.filter((t) => wordSet.has(t) || (codeMeta && codeMeta === t));
+        const lexicalCoverage = rawUserTokens.length > 0 ? matchedUserWords.length / rawUserTokens.length : 0;
+        const exactCodeBonus = codeMeta && rawUserTokens.includes(codeMeta) ? 0.015 : 0;
         const boost = collectionBoost[entry.row.collectionType] || 1.0;
-        const evidenceBoost = entry.row.evidenceClass?.startsWith('Class_I') ? 1.1 : 1.0;
-        const finalScore = entry.rrf * boost * evidenceBoost;
+        const evidenceBoost = entry.row.evidenceClass?.startsWith('Class_I') ? 1.03 : 1.0;
+        const finalScore = (entry.rrf * (1 + lexicalCoverage * 0.5) + exactCodeBonus) * boost * evidenceBoost;
+
         return {
           id: entry.row.id,
           documentId: entry.row.documentId,
@@ -237,6 +286,7 @@ export class RagService {
           score: Math.round(finalScore * 10000) / 10000,
           sim: entry.sim,
           kw: entry.kw,
+          matchedCount: matchedExpandedWords.length,
           metadata: entry.row.metadata || {},
         };
       })
@@ -245,7 +295,11 @@ export class RagService {
       .slice(0, limit);
 
     const top = ranked[0];
-    if (!top || (top.kw === 0 && top.sim < 0.62)) {
+    // Strict abstention gate calibrated for unified gemini-embedding-001 + word-boundary FTS
+    // Blocks nonsense tokens (sim<0.58), single-word substring leaks, and unrelated domain text with zero whole-word domain overlap
+    const noWholeWordMatch = !top || top.matchedCount === 0;
+    const lowSemanticConfidence = !top || top.sim < 0.56;
+    if (!top || lowSemanticConfidence || (noWholeWordMatch && top.sim < 0.78)) {
       return {
         chunks: [],
         abstained: true,

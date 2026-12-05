@@ -1,0 +1,46 @@
+{
+  "timestamp": "2026-12-05T18:00:17.293Z",
+  "databaseSizeBeforeBytes": 16479923,
+  "databaseSizeAt5000PatientsBytes": 22902451,
+  "tiers": [
+    {
+      "tierLabel": "Tier-1 (10 Doctors / 500 Patients)",
+      "insertedDoctors": 10,
+      "insertedPatients": 500,
+      "insertedConsultations": 500,
+      "patientListExecutionMs": 0.3,
+      "patientListPlan": "Limit  (cost=32.60..32.64 rows=15 width=88) (actual time=0.255..0.258 rows=15 loops=1)\n  ->  Sort  (cost=32.60..32.72 rows=50 width=88) (actual time=0.254..0.256 rows=15 loops=1)\n        Sort Key: p.\"updatedAt\" DESC\n        Sort Method: top-N heapsort  Memory: 26kB\n        ->  Hash Join  (cost=12.01..31.37 rows=50 width=88) (actual time=0.104..0.239 rows=50 loops=1)\n              Hash Cond: (p.id = dpa.\"patientId\")\n              ->  Seq Scan on patients p  (cost=0.00..18.03 rows=503 width=88) (actual time=0.007..0.072 rows=503 loops=1)\n              ->  Hash  (cost=11.38..11.38 rows=50 width=30) (actual time=0.089..0.089 rows=50 loops=1)\n                    Buckets: 1024  Batches: 1  Memory Usage: 12kB\n                    ->  Bitmap Heap Scan on doctor_patient_access dpa  (cost=1.76..11.38 rows=50 width=30) (actual time=0.020..0.051 rows=50 loops=1)\n                          Recheck Cond: (\"doctorId\" = 'd_auditscale_1796493607754_0'::text)\n                          Filter: (\"revokedAt\" IS NULL)\n                          Heap Blocks: exact=9\n                          ->  Bitmap Index Scan on \"doctor_patient_access_doctorId_patientId_key\"  (cost=0.00..1.75 rows=50 width=0) (actual time=0.013..0.013 rows=50 loops=1)\n                                Index Cond: (\"doctorId\" = 'd_auditscale_1796493607754_0'::text)\nPlanning Time: 0.667 ms\nExecution Time: 0.300 ms",
+      "patientProfileJoinMs": 0.106,
+      "auditLogQueryMs": 0.044,
+      "vectorSearchMs": 0.55,
+      "ftsSearchMs": 1.005,
+      "tableSizeBytes": 991232
+    },
+    {
+      "tierLabel": "Tier-2 (25 Doctors / 2,000 Patients)",
+      "insertedDoctors": 25,
+      "insertedPatients": 2000,
+      "insertedConsultations": 2000,
+      "patientListExecutionMs": 0.669,
+      "patientListPlan": "Limit  (cost=118.25..118.29 rows=15 width=89) (actual time=0.599..0.602 rows=15 loops=1)\n  ->  Sort  (cost=118.25..118.53 rows=110 width=89) (actual time=0.597..0.599 rows=15 loops=1)\n        Sort Key: p.\"updatedAt\" DESC\n        Sort Method: top-N heapsort  Memory: 26kB\n        ->  Hash Join  (cost=40.26..115.55 rows=110 width=89) (actual time=0.123..0.568 rows=110 loops=1)\n              Hash Cond: (p.id = dpa.\"patientId\")\n              ->  Seq Scan on patients p  (cost=0.00..70.03 rows=2003 width=89) (actual time=0.011..0.222 rows=2003 loops=1)\n              ->  Hash  (cost=38.88..38.88 rows=110 width=31) (actual time=0.103..0.103 rows=110 loops=1)\n                    Buckets: 1024  Batches: 1  Memory Usage: 15kB\n                    ->  Bitmap Heap Scan on doctor_patient_access dpa  (cost=2.50..38.88 rows=110 width=31) (actual time=0.021..0.076 rows=110 loops=1)\n                          Recheck Cond: ((\"doctorId\" = 'd_auditscale_1796493607754_0'::text) AND (\"revokedAt\" IS NULL))\n                          Heap Blocks: exact=35\n                          ->  Bitmap Index Scan on \"doctor_patient_access_doctorId_revokedAt_idx\"  (cost=0.00..2.48 rows=110 width=0) (actual time=0.012..0.012 rows=110 loops=1)\n                                Index Cond: ((\"doctorId\" = 'd_auditscale_1796493607754_0'::text) AND (\"revokedAt\" IS NULL))\nPlanning Time: 0.568 ms\nExecution Time: 0.669 ms",
+      "patientProfileJoinMs": 0.106,
+      "auditLogQueryMs": 0.041,
+      "vectorSearchMs": 0.482,
+      "ftsSearchMs": 0.934,
+      "tableSizeBytes": 2891776
+    },
+    {
+      "tierLabel": "Tier-3 (50 Doctors / 5,000 Patients)",
+      "insertedDoctors": 50,
+      "insertedPatients": 5000,
+      "insertedConsultations": 5000,
+      "patientListExecutionMs": 1.41,
+      "patientListPlan": "Limit  (cost=283.77..283.81 rows=15 width=89) (actual time=1.330..1.334 rows=15 loops=1)\n  ->  Sort  (cost=283.77..284.19 rows=170 width=89) (actual time=1.329..1.331 rows=15 loops=1)\n        Sort Key: p.\"updatedAt\" DESC\n        Sort Method: top-N heapsort  Memory: 26kB\n        ->  Hash Join  (cost=93.42..279.60 rows=170 width=89) (actual time=0.192..1.286 rows=170 loops=1)\n              Hash Cond: (p.id = dpa.\"patientId\")\n              ->  Seq Scan on patients p  (cost=0.00..173.03 rows=5003 width=89) (actual time=0.009..0.534 rows=5003 loops=1)\n              ->  Hash  (cost=91.30..91.30 rows=170 width=31) (actual time=0.175..0.176 rows=170 loops=1)\n                    Buckets: 1024  Batches: 1  Memory Usage: 19kB\n                    ->  Bitmap Heap Scan on doctor_patient_access dpa  (cost=3.12..91.30 rows=170 width=31) (actual time=0.026..0.135 rows=170 loops=1)\n                          Recheck Cond: ((\"doctorId\" = 'd_auditscale_1796493607754_0'::text) AND (\"revokedAt\" IS NULL))\n                          Heap Blocks: exact=86\n                          ->  Bitmap Index Scan on \"doctor_patient_access_doctorId_revokedAt_idx\"  (cost=0.00..3.08 rows=170 width=0) (actual time=0.013..0.014 rows=170 loops=1)\n                                Index Cond: ((\"doctorId\" = 'd_auditscale_1796493607754_0'::text) AND (\"revokedAt\" IS NULL))\nPlanning Time: 0.534 ms\nExecution Time: 1.410 ms",
+      "patientProfileJoinMs": 0.069,
+      "auditLogQueryMs": 0.042,
+      "vectorSearchMs": 0.621,
+      "ftsSearchMs": 0.972,
+      "tableSizeBytes": 6676480
+    }
+  ]
+}

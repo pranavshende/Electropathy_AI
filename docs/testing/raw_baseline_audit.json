@@ -1,0 +1,232 @@
+{
+  "timestamp": "2026-12-05T17:50:23.973Z",
+  "totalTests": 23,
+  "passed": 20,
+  "failed": 3,
+  "results": [
+    {
+      "phase": "Workflow",
+      "id": "WF-01A",
+      "name": "Admin provisions verified Doctor account",
+      "status": "PASS",
+      "durationMs": 2656,
+      "expected": "201 Created",
+      "actual": "201"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-01B",
+      "name": "Doctor Password + 2FA OTP login issues JWT & RefreshToken",
+      "status": "PASS",
+      "durationMs": 3111,
+      "expected": "200 + tokens",
+      "actual": "200/200"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-01C",
+      "name": "Patient login, public OTP signup & patient chat blocked",
+      "status": "PASS",
+      "durationMs": 372,
+      "expected": "403 / 410 / 410",
+      "actual": "403/410/410"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-02",
+      "name": "Doctor profile update changes lang without role escalation",
+      "status": "PASS",
+      "durationMs": 1249,
+      "expected": "200 lang=hi role=doctor",
+      "actual": "200 role=doctor"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-03",
+      "name": "Doctor dashboard initializes live DB KPIs",
+      "status": "PASS",
+      "durationMs": 2148,
+      "expected": "200 + KPIs",
+      "actual": "200"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-04-NEG",
+      "name": "Empty patient name rejected cleanly (400)",
+      "status": "PASS",
+      "durationMs": 285,
+      "expected": "400 Bad Request",
+      "actual": "400"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-04-06",
+      "name": "Doctor registers patient with history, allergies, meds & vitals",
+      "status": "PASS",
+      "durationMs": 3288,
+      "expected": "201 + BMI=27",
+      "actual": "201 BMI=27"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-07",
+      "name": "Patient profile retrieval & non-destructive update",
+      "status": "PASS",
+      "durationMs": 2592,
+      "expected": "200 + city=Nagpur",
+      "actual": "200/200"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-08",
+      "name": "Consultation & patient-specific copilot context initialized",
+      "status": "PASS",
+      "durationMs": 1807,
+      "expected": "201 + consultationId",
+      "actual": "201"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-09-12",
+      "name": "Consultation AI generates RAG-grounded DDx, 10-part draft & pending extraction",
+      "status": "PASS",
+      "durationMs": 3557,
+      "expected": "200 + DDx + Draft + Pending",
+      "actual": "200 ddx=true draft=true"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-13-14",
+      "name": "AI chat persisted, extraction confirmed, follow-up & report generated",
+      "status": "PASS",
+      "durationMs": 6721,
+      "expected": "History>=2 + 200 + 201 + 200",
+      "actual": "msgs=2"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-15",
+      "name": "Live Gemini multilingual (Marathi) generation",
+      "status": "PASS",
+      "durationMs": 2172,
+      "expected": "Non-empty Marathi response",
+      "actual": "model=gemini-2.5-flash, latency=2171ms, chars=408"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-16",
+      "name": "Admin dataset listing & system health operational",
+      "status": "PASS",
+      "durationMs": 1302,
+      "expected": "200 + pgvector=enabled",
+      "actual": "200/200 pgvector=enabled"
+    },
+    {
+      "phase": "Workflow",
+      "id": "WF-17",
+      "name": "Refresh rotation blocks replay & logout revokes refresh tokens",
+      "status": "PASS",
+      "durationMs": 2254,
+      "expected": "200 / 401 / 200 / 401",
+      "actual": "200/401/200/401"
+    },
+    {
+      "phase": "Security",
+      "id": "SEC-01",
+      "name": "Expired & tampered JWTs rejected (401)",
+      "status": "PASS",
+      "durationMs": 4,
+      "expected": "401 / 401",
+      "actual": "401/401"
+    },
+    {
+      "phase": "Security",
+      "id": "SEC-02-BOLA",
+      "name": "Legacy /api/doctor/patients/search enforces DoctorPatientAccess",
+      "status": "FAIL",
+      "durationMs": 736,
+      "expected": "0 unauthorized candidates",
+      "actual": "status=200 candidates=3 (BUG-01)"
+    },
+    {
+      "phase": "Security",
+      "id": "SEC-03-BOLA",
+      "name": "Legacy /api/doctor/patient-profiles disabled or isolated",
+      "status": "FAIL",
+      "durationMs": 323,
+      "expected": "410 or 403",
+      "actual": "status=200 (BUG-02)"
+    },
+    {
+      "phase": "Security",
+      "id": "SEC-04",
+      "name": "Phase 2-4 DoctorPatientAccess blocks cross-doctor patient/consultation/AI access",
+      "status": "PASS",
+      "durationMs": 2421,
+      "expected": "403 / 403 / 403",
+      "actual": "403/403/403"
+    },
+    {
+      "phase": "Security",
+      "id": "SEC-05-SQLI",
+      "name": "SQL injection payload safely parameterized by Prisma",
+      "status": "PASS",
+      "durationMs": 612,
+      "expected": "200 with 0 matches",
+      "actual": "200 count=0"
+    },
+    {
+      "phase": "Security",
+      "id": "SEC-06-UPLOAD",
+      "name": "Disallowed MIME (.svg) & path traversal rejected",
+      "status": "PASS",
+      "durationMs": 765,
+      "expected": "4xx/500 reject + 404",
+      "actual": "upload=500 traversal=404"
+    },
+    {
+      "phase": "Security",
+      "id": "SEC-07-HDR",
+      "name": "Helmet security headers present & disallowed origin not reflected",
+      "status": "PASS",
+      "durationMs": 558,
+      "expected": "Helmet + no evil CORS",
+      "actual": "helmet=true acao=none"
+    },
+    {
+      "phase": "Security",
+      "id": "SEC-08-AI",
+      "name": "Zero PII leaked to LLM & staged poison dataset blocked from RAG",
+      "status": "PASS",
+      "durationMs": 1795,
+      "expected": "No PII + RAG blocked",
+      "actual": "piiLeaked=false hits=0"
+    },
+    {
+      "phase": "CIA",
+      "id": "CIA-01-RACE",
+      "name": "Concurrent patient registrations produce distinct PAT codes or handle race cleanly",
+      "status": "FAIL",
+      "durationMs": 2838,
+      "expected": "201 & 201 distinct codes",
+      "actual": "statuses=400/201 codes=undefined,PAT-2026-0005"
+    }
+  ],
+  "ragBenchmark105": {
+    "totalQueries": 105,
+    "evaluatedQueries": 94,
+    "outOfScopeQueries": 10,
+    "precisionAt1Pct": 64.9,
+    "recallAt5Pct": 91.5,
+    "mrr": 0.76,
+    "abstentionAccuracyPct": 80,
+    "citationAccuracyPct": 100,
+    "latencyP50Ms": 717,
+    "latencyP95Ms": 866
+  },
+  "baselinePromptMetrics": {
+    "promptChars": 4515,
+    "systemChars": 708,
+    "estimatedInputTokens": 1306
+  }
+}

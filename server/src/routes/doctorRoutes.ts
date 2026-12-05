@@ -34,8 +34,17 @@ router.use(authenticate, requireDoctor);
 
 // Phase 2: Doctor-Managed Patient Directory, Registration, Vitals, Longitudinal History & Encrypted Documents
 // Note: '/patients/search' must precede '/patients/:patientId'
-router.get('/patients/search', (req, res) => adminController.searchPatients(req, res));
-router.get('/patients/:id/summary', (req, res) => adminController.getPatientFullSummary(req, res));
+// DEPRECATED legacy global patient search replaced by DoctorPatientAccess-scoped lookup
+router.get('/patients/search', (req, res) => {
+  if (req.query.q !== undefined && req.query.search === undefined) {
+    req.query.search = req.query.q;
+  }
+  return doctorPatientController.listPatients(req as any, res);
+});
+router.get('/patients/:id/summary', (req, res) => {
+  (req.params as any).patientId = req.params.id;
+  return doctorPatientController.getPatientProfile(req as any, res);
+});
 
 router.get('/patients', (req, res) => doctorPatientController.listPatients(req, res));
 router.post('/patients', (req, res) => doctorPatientController.registerPatient(req, res));
@@ -112,7 +121,12 @@ router.post('/ai/recommendations/:recId/feedback', (req, res) =>
 );
 
 // Clinical Decision Support Copilot & Knowledge Lookup + Doctor Dataset Verification Gate
-router.post('/chat', (req, res) => adminController.chat(req, res));
+router.post('/chat', (_req, res) => {
+  res.status(410).json({
+    success: false,
+    message: 'Legacy /api/doctor/chat endpoint is retired. Use /api/doctor/consultations/:consultationId/ai/message or /api/doctor/ai/general-knowledge.',
+  });
+});
 router.get('/knowledge', (req, res) => adminController.getKnowledge(req, res));
 router.get('/knowledge/pending', (req, res) => clinicalCopilotController.listPendingDatasets(req, res));
 router.post('/knowledge/:docId/verify', (req, res) => clinicalCopilotController.verifyDataset(req, res));
@@ -123,12 +137,17 @@ router.get('/protocol/matrix', (req, res) => adminController.getMappingMatrix(re
 router.get('/protocol/dual-table-stats', (req, res) => adminController.getDualTableStats(req, res));
 
 // Legacy Patient Profiles (requireDoctor per ADMIN-05)
-router.get('/patient-profiles', (req, res) => patientProfileController.listProfiles(req, res));
-router.get('/patient-profiles/:id', (req, res) => patientProfileController.getProfileDetails(req, res));
-router.patch('/patient-profiles/:id/observations/:obsId/verify', (req, res) =>
-  patientProfileController.verifyObservation(req, res)
-);
-router.patch('/patient-profiles/:id', (req, res) => patientProfileController.updateProfile(req, res));
-router.post('/patient-profiles/:id/re-extract', (req, res) => patientProfileController.reExtractProfile(req, res));
+const retiredPatientProfileHandler = (_req: any, res: any) => {
+  res.status(410).json({
+    success: false,
+    message: 'Legacy /api/doctor/patient-profiles endpoint is retired due to tenant isolation. Use /api/doctor/patients instead.',
+  });
+};
+
+router.get('/patient-profiles', retiredPatientProfileHandler);
+router.get('/patient-profiles/:id', retiredPatientProfileHandler);
+router.patch('/patient-profiles/:id/observations/:obsId/verify', retiredPatientProfileHandler);
+router.patch('/patient-profiles/:id', retiredPatientProfileHandler);
+router.post('/patient-profiles/:id/re-extract', retiredPatientProfileHandler);
 
 export default router;

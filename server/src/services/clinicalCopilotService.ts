@@ -189,15 +189,19 @@ export class ClinicalCopilotService {
     const combinedText = `${consultation.chiefComplaint || ''} ${cleanQuery}`;
     const emergencyAlerts = detectEmergencyAlerts(combinedText, latestVitals);
 
-    // Retrieve Knowledge Base matches via 8-Collection Hybrid RAG (fallback to in-memory if empty)
+    // Retrieve Knowledge Base matches via Dynamic Top-K 8-Collection Hybrid RAG (fallback to in-memory if empty)
     const ragQuery = `${consultation.chiefComplaint || ''} ${cleanQuery}`.trim();
-    const hybridResult = await ragService.hybridSearch(ragQuery, { limit: 6 }).catch(() => ({
+    const wordCountForRag = cleanQuery.split(/\s+/).filter(Boolean).length;
+    const dynamicTopK = emergencyAlerts.length > 0 ? 5 : wordCountForRag < 6 ? 3 : 4;
+    const hybridResult = await ragService.hybridSearch(ragQuery, { limit: dynamicTopK }).catch(() => ({
       chunks: [],
       abstained: true,
       abstentionReason: undefined,
     }));
 
-    const knowledgeMatches =
+    // Deduplicate overlapping chunks by ID / prefix before assembling context
+    const seenChunkContent = new Set<string>();
+    const rawMatches =
       hybridResult.chunks.length > 0
         ? hybridResult.chunks.map((c) => ({
             id: c.id,
@@ -207,7 +211,14 @@ export class ClinicalCopilotService {
             evidenceClass: c.evidenceClass,
             metadata: c.metadata,
           }))
-        : await knowledgeService.findMatchingKnowledge(ragQuery, { limit: 5 });
+        : await knowledgeService.findMatchingKnowledge(ragQuery, { limit: dynamicTopK });
+
+    const knowledgeMatches = rawMatches.filter((m) => {
+      const sig = m.content.slice(0, 120).toLowerCase();
+      if (seenChunkContent.has(sig)) return false;
+      seenChunkContent.add(sig);
+      return true;
+    });
 
     const knowledgeAbstained = hybridResult.abstained && knowledgeMatches.length === 0;
 
@@ -233,97 +244,50 @@ export class ClinicalCopilotService {
     const convergence = stage5ConvergenceEngine.evaluateConvergence(resolution);
     const dualProtocol = stage6ProtocolOptimizerService.optimizeProtocol(convergence, assessment);
 
-    // Build De-Identified Clinical Context for LLM
-    const redactedPatientContext = piiRedactionService.redact(
-      [
-        `Patient Reference: [PATIENT_REF]`,
-        `Age: ${patient.age ?? 'Unspecified'} | Gender: ${patient.gender ?? 'Unspecified'}`,
-        `Known Allergies: ${patient.allergies.length ? patient.allergies.map((a: any) => `${a.allergen} (${a.severity || 'moderate'})`).join(', ') : 'None reported'}`,
-        `Medical History: ${patient.medicalHistory.length ? patient.medicalHistory.map((h: any) => `${h.condition} [${h.status}]`).join(', ') : 'None reported'}`,
-        `Current Medications: ${patient.medications.length ? patient.medications.map((m: any) => `${m.medicationName} ${m.dosage || ''}`).join(', ') : 'None reported'}`,
-        latestVitals
-          ? `Latest Vitals: BP ${latestVitals.bloodPressureSys || '?'}/${latestVitals.bloodPressureDia || '?'}, HR ${latestVitals.heartRate || '?'}, Temp ${latestVitals.temperatureC || '?'}C, SpO2 ${latestVitals.spo2 || '?'}%, BMI ${latestVitals.bmi || '?'}`
-          : `Latest Vitals: Not recorded yet`,
-        `Current Chief Complaint: ${consultation.chiefComplaint || 'Not entered'}`,
-        `Prior Confirmed Diagnoses: ${consultation.confirmedDiagnoses.length ? consultation.confirmedDiagnoses.map((d: any) => d.diagnosisName).join(', ') : 'None yet'}`,
-      ].join('\n'),
-      knownPii
-    );
+    // Selective & compact de-identified patient context (omits redundant "None reported" fields to cut tokens safely)
+    const contextLines: string[] = [
+      `Demographics: Age ${patient.age ?? 'Unspecified'}, Gender ${patient.gender ?? 'Unspecified'}`,
+      `Chief Complaint: ${consultation.chiefComplaint || 'Unspecified'}`,
+    ];
+    if (patient.allergies.length) {
+      contextLines.push(`Allergies: ${patient.allergies.map((a: any) => `${a.allergen}(${a.severity || 'mod'})`).join('; ')}`);
+    }
+    if (patient.medicalHistory.length) {
+      contextLines.push(`History: ${patient.medicalHistory.map((h: any) => `${h.condition}[${h.status}]`).join('; ')}`);
+    }
+    if (patient.medications.length) {
+      contextLines.push(`Meds: ${patient.medications.map((m: any) => `${m.medicationName} ${m.dosage || ''}`.trim()).join('; ')}`);
+    }
+    if (latestVitals) {
+      contextLines.push(
+        `Vitals: BP ${latestVitals.bloodPressureSys || '?'}/${latestVitals.bloodPressureDia || '?'}, HR ${latestVitals.heartRate || '?'}, Temp ${latestVitals.temperatureC || '?'}C, SpO2 ${latestVitals.spo2 || '?'}%, BMI ${latestVitals.bmi || '?'}`
+      );
+    }
+    if (consultation.confirmedDiagnoses.length) {
+      contextLines.push(`Confirmed Dx: ${consultation.confirmedDiagnoses.map((d: any) => d.diagnosisName).join('; ')}`);
+    }
+    const redactedPatientContext = piiRedactionService.redact(contextLines.join('\n'), knownPii);
 
+    const chunkSliceLen = emergencyAlerts.length > 0 ? 360 : 280;
     const knowledgeContext =
       knowledgeMatches.length > 0
         ? knowledgeMatches
-            .map((m, i) => `[KB-${i + 1} | ${m.category} | ${m.citation || m.id}]: ${m.content.slice(0, 400)}`)
+            .map((m, i) => `[KB-${i + 1}|${m.category}|${m.citation || m.id}]: ${m.content.slice(0, chunkSliceLen)}`)
             .join('\n')
-        : 'No matching KB chunks retrieved.';
+        : 'None';
 
     const wordCount = cleanQuery.split(/\s+/).filter(Boolean).length;
     const sparseInput = wordCount < 5 && !consultation.chiefComplaint && !latestVitals;
 
-    const systemInstruction = `You are a Doctor-Facing Clinical Decision Support System (CDSS) Copilot for Electropathy & Integrative Clinical Medicine.
-Strict Safety & Output Rules:
-1. NEVER address a patient; always address the treating Doctor in professional clinical language (${preferredLang === 'hi' ? 'Hindi' : preferredLang === 'mr' ? 'Marathi' : 'English'}).
-2. NEVER include arbitrary confidence percentages (e.g. "80%" or "90% likelihood") anywhere in differentials.
-3. NEVER fabricate citations, studies, or dosages. Only cite IDs present in Retrieved Knowledge or Dual-Table Convergence.
-4. Clearly separate Evidence-Based Medical options from Traditional Electropathy Literature options, and mark all plans as Draft requiring Doctor confirmation.
-5. Return valid JSON matching the exact requested schema.`;
+    const langLabel = preferredLang === 'hi' ? 'Hindi' : preferredLang === 'mr' ? 'Marathi' : 'English';
+    const systemInstruction = `Doctor-facing Electropathy & Integrative CDSS Copilot. Rules: address Doctor only (${langLabel}); ZERO percentage probabilities; cite ONLY IDs from KB or Convergence; separate Evidence-Based vs Electropathy options as AI drafts for Doctor review; output strict compact JSON.`;
 
-    const prompt = `DE-IDENTIFIED PATIENT CONTEXT:
-${redactedPatientContext}
-
-DOCTOR QUERY / FINDINGS:
-${piiRedactionService.redact(cleanQuery, knownPii)}
-
-EMERGENCY ALERTS DETECTED:
-${emergencyAlerts.length ? emergencyAlerts.join('\n') : 'None'}
-
-RETRIEVED KNOWLEDGE:
-${knowledgeContext}
-
-ELECTROPATHY CONVERGENCE ENGINE SUMMARY:
-Primary State: ${resolution.primaryDiseaseState.stateName}
-Option A Primary Remedies: ${dualProtocol.optionA?.bottles?.map((b: any) => `${b.remedyCode} (${b.dilution})`).join(', ') || 'Evaluate clinically'}
-
-Return JSON with keys:
-{
-  "clinicalBrief": "string",
-  "needsMoreInfo": boolean,
-  "followUpQuestions": ["string"],
-  "differentials": [
-    {
-      "conditionName": "string",
-      "supportingFindings": ["string"],
-      "opposingFindings": ["string"],
-      "missingInfo": ["string"],
-      "followUpQuestions": ["string"],
-      "suggestedInvestigations": ["string"],
-      "clinicalUrgency": "routine|priority|urgent|emergency",
-      "citations": ["string"],
-      "limitations": "string"
-    }
-  ],
-  "treatmentDraft": {
-    "status": "ai_draft",
-    "assessmentSummary": "string",
-    "evidenceBasedOptions": [{ "name": "string", "rationale": "string", "evidenceLevel": "string" }],
-    "electropathyOptions": [{ "remedyCode": "string", "name": "string", "dilution": "string", "rationale": "string", "evidenceClass": "string" }],
-    "supportingRationale": "string",
-    "electropathyRemedyDetails": "string",
-    "evidenceQualityAndCitations": ["string"],
-    "risksAndContraindications": ["string"],
-    "potentialInteractions": ["string"],
-    "monitoringConsiderations": ["string"],
-    "followUpRecommendations": "string",
-    "doctorVerificationChecklist": ["string"]
-  },
-  "extractedFacts": [
-    {
-      "entityType": "symptom|medical_history|medication|allergy|vital_observation",
-      "extractedData": {},
-      "originalStatement": "string"
-    }
-  ]
-}`;
+    const prompt = `PATIENT:${redactedPatientContext}
+QUERY:${piiRedactionService.redact(cleanQuery, knownPii)}
+RED_FLAGS:${emergencyAlerts.length ? emergencyAlerts.join('; ') : 'None'}
+KB:${knowledgeContext}
+CONVERGENCE:${resolution.primaryDiseaseState.stateName}|OptA:${dualProtocol.optionA?.bottles?.map((b: any) => `${b.remedyCode}(${b.dilution})`).join(',') || 'Evaluate'}
+JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],"differentials":[{"conditionName":str,"supportingFindings":[str],"opposingFindings":[str],"missingInfo":[str],"followUpQuestions":[str],"suggestedInvestigations":[str],"clinicalUrgency":"routine|priority|urgent|emergency","citations":[str],"limitations":str}],"treatmentDraft":{"status":"ai_draft","assessmentSummary":str,"evidenceBasedOptions":[{"name":str,"rationale":str,"evidenceLevel":str}],"electropathyOptions":[{"remedyCode":str,"name":str,"dilution":str,"rationale":str,"evidenceClass":str}],"supportingRationale":str,"electropathyRemedyDetails":str,"evidenceQualityAndCitations":[str],"risksAndContraindications":[str],"potentialInteractions":[str],"monitoringConsiderations":[str],"followUpRecommendations":str,"doctorVerificationChecklist":[str]},"extractedFacts":[{"entityType":"symptom|medical_history|medication|allergy|vital_observation","extractedData":{},"originalStatement":str}]}`;
 
     let structured: CopilotStructuredOutput;
     let modelUsed = 'deterministic-cdss-fallback';
@@ -333,7 +297,8 @@ Return JSON with keys:
       const llmRes = await geminiService.generateStructuredJson<CopilotStructuredOutput>(
         prompt,
         systemInstruction,
-        knownPii
+        knownPii,
+        { doctorId, maxOutputTokens: 2048 }
       );
       structured = llmRes.data;
       modelUsed = llmRes.model;
@@ -570,7 +535,9 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     try {
       const llmRes = await geminiService.generateText(prompt, systemInstruction, {
         temperature: 0.2,
-        maxOutputTokens: 2048,
+        maxOutputTokens: 1536,
+        doctorId,
+        allowZeroPhiCache: true, // Strictly zero-PHI General Knowledge mode
       });
       answerText = llmRes.text;
       modelUsed = llmRes.model;

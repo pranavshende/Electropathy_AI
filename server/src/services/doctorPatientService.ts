@@ -32,24 +32,58 @@ export class DoctorPatientService {
     return access;
   }
 
+  private sequenceInitialized = false;
+
+  private async ensurePatientCodeSequence(): Promise<void> {
+    if (this.sequenceInitialized) return;
+    await prisma.$executeRawUnsafe(`CREATE SEQUENCE IF NOT EXISTS patient_code_seq START WITH 1000 INCREMENT BY 1`);
+    // Advance sequence past any manually seeded PAT-YYYY-XXXX numbers if needed
+    await prisma.$executeRawUnsafe(`
+      DO $$
+      DECLARE
+        max_suffix INTEGER;
+      BEGIN
+        SELECT COALESCE(MAX(NULLIF(regexp_replace("patientCode", '^PAT-[0-9]+-', ''), '')::INTEGER), 0)
+        INTO max_suffix
+        FROM patients
+        WHERE "patientCode" ~ '^PAT-[0-9]+-[0-9]+$';
+
+        IF max_suffix >= currval('patient_code_seq') THEN
+          PERFORM setval('patient_code_seq', max_suffix + 1, false);
+        END IF;
+      EXCEPTION WHEN object_not_in_prerequisite_state THEN
+        IF max_suffix > 0 THEN
+          PERFORM setval('patient_code_seq', max_suffix + 1, false);
+        END IF;
+      END $$;
+    `);
+    this.sequenceInitialized = true;
+  }
+
   async generateNextPatientCode(): Promise<string> {
     const year = new Date().getFullYear();
     const prefix = `PAT-${year}-`;
-    const latest = await prisma.patient.findFirst({
-      where: { patientCode: { startsWith: prefix } },
-      orderBy: { patientCode: 'desc' },
-      select: { patientCode: true },
-    });
-
-    let nextSeq = 1;
-    if (latest?.patientCode) {
-      const parts = latest.patientCode.split('-');
-      const parsed = parseInt(parts[2] || '0', 10);
-      if (!Number.isNaN(parsed)) {
-        nextSeq = parsed + 1;
+    try {
+      await this.ensurePatientCodeSequence();
+      const rows = await prisma.$queryRawUnsafe<Array<{ seq: string }>>(
+        `SELECT nextval('patient_code_seq')::text AS seq`
+      );
+      const nextSeq = parseInt(rows[0]?.seq || '1', 10);
+      return `${prefix}${String(nextSeq).padStart(4, '0')}`;
+    } catch {
+      // Fallback for restricted DB roles
+      const latest = await prisma.patient.findFirst({
+        where: { patientCode: { startsWith: prefix } },
+        orderBy: { patientCode: 'desc' },
+        select: { patientCode: true },
+      });
+      let nextSeq = 1;
+      if (latest?.patientCode) {
+        const parsed = parseInt(latest.patientCode.split('-')[2] || '0', 10);
+        if (!Number.isNaN(parsed)) nextSeq = parsed + 1;
       }
+      return `${prefix}${String(nextSeq).padStart(4, '0')}`;
     }
-    return `${prefix}${String(nextSeq).padStart(4, '0')}`;
   }
 
   async listPatients(
@@ -169,13 +203,17 @@ export class DoctorPatientService {
       normalizedPhone = norm.isValid ? norm.e164 : payload.phone.trim();
     }
 
-    const patientCode = await this.generateNextPatientCode();
     const consentGranted = payload.consentGranted !== false;
 
-    const created = await prisma.$transaction(async (tx: any) => {
-      const patient = await tx.patient.create({
-        data: {
-          patientCode,
+    let created: any;
+    const MAX_CODE_RETRIES = 5;
+    for (let attempt = 1; attempt <= MAX_CODE_RETRIES; attempt++) {
+      const patientCode = await this.generateNextPatientCode();
+      try {
+        created = await prisma.$transaction(async (tx: any) => {
+          const patient = await tx.patient.create({
+            data: {
+              patientCode,
           fullName: payload.fullName.trim(),
           dateOfBirth: payload.dateOfBirth ? new Date(payload.dateOfBirth) : null,
           age: payload.age !== undefined && payload.age !== null ? Number(payload.age) : null,
@@ -334,7 +372,21 @@ export class DoctorPatientService {
       });
 
       return patient;
-    });
+        });
+        break;
+      } catch (err: any) {
+        const isCodeCollision =
+          err?.code === 'P2002' &&
+          (Array.isArray(err?.meta?.target)
+            ? err.meta.target.includes('patientCode')
+            : String(err?.message || '').includes('patientCode'));
+        if (isCodeCollision && attempt < MAX_CODE_RETRIES) {
+          this.sequenceInitialized = false;
+          continue;
+        }
+        throw err;
+      }
+    }
 
     return this.getPatientClinicalProfile(doctorId, created.id);
   }

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { piiRedactionService, KnownPatientPII } from './piiRedactionService.js';
 
@@ -9,13 +10,40 @@ export interface GeminiMessage {
   content: string;
 }
 
+export interface GeminiTokenUsage {
+  promptTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  cacheHit: boolean;
+}
+
 export interface GeminiResponse {
   text: string;
   model: string;
   latencyMs: number;
+  usage: GeminiTokenUsage;
+}
+
+interface DailyBudgetBucket {
+  dateKey: string;
+  tokensUsed: number;
+  requests: number;
+}
+
+interface CacheEntry {
+  response: GeminiResponse;
+  expiresAt: number;
 }
 
 class GeminiService {
+  // Zero-PHI cache strictly for general-knowledge / educational queries (NEVER patient-specific queries)
+  private generalKnowledgeCache: Map<string, CacheEntry> = new Map();
+  private inFlightDedupe: Map<string, Promise<GeminiResponse>> = new Map();
+  private doctorDailyBudgets: Map<string, DailyBudgetBucket> = new Map();
+  private readonly MAX_DOCTOR_DAILY_TOKENS = Number(process.env.MAX_DOCTOR_DAILY_TOKENS || 250_000);
+  private readonly CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+  private readonly MAX_CACHE_ENTRIES = 200;
+
   private getApiKey(): string {
     const key = (process.env.GEMINI_API_KEY || process.env.Gemini_API_KEY || '').trim();
     if (!key) {
@@ -33,11 +61,48 @@ class GeminiService {
     if (!input || typeof input !== 'string') return '';
     return input
       .replace(/[\u0000-\u0008\u000B-\u000C\u000E-\u001F]/g, '')
-      .trim();
+      .trim()
+      .slice(0, 6000); // Hard upper bound against excessive token-consumption attacks
+  }
+
+  private checkAndReserveBudget(doctorId?: string, estimatedInputTokens = 0): void {
+    if (!doctorId) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const bucket = this.doctorDailyBudgets.get(doctorId);
+    if (!bucket || bucket.dateKey !== today) {
+      this.doctorDailyBudgets.set(doctorId, { dateKey: today, tokensUsed: 0, requests: 0 });
+      return;
+    }
+    if (bucket.tokensUsed + estimatedInputTokens > this.MAX_DOCTOR_DAILY_TOKENS) {
+      throw new Error(`Daily AI token budget (${this.MAX_DOCTOR_DAILY_TOKENS}) exceeded for this practitioner account.`);
+    }
+  }
+
+  private recordTokenUsage(doctorId: string | undefined, totalTokens: number): void {
+    if (!doctorId) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const bucket = this.doctorDailyBudgets.get(doctorId) || { dateKey: today, tokensUsed: 0, requests: 0 };
+    if (bucket.dateKey !== today) {
+      bucket.dateKey = today;
+      bucket.tokensUsed = 0;
+      bucket.requests = 0;
+    }
+    bucket.tokensUsed += totalTokens;
+    bucket.requests += 1;
+    this.doctorDailyBudgets.set(doctorId, bucket);
+  }
+
+  getDoctorTokenUsage(doctorId: string): { dateKey: string; tokensUsed: number; requests: number; limit: number } {
+    const today = new Date().toISOString().slice(0, 10);
+    const bucket = this.doctorDailyBudgets.get(doctorId);
+    if (!bucket || bucket.dateKey !== today) {
+      return { dateKey: today, tokensUsed: 0, requests: 0, limit: this.MAX_DOCTOR_DAILY_TOKENS };
+    }
+    return { ...bucket, limit: this.MAX_DOCTOR_DAILY_TOKENS };
   }
 
   /**
-   * Call Gemini Generative Language API with mandatory PII redaction gate
+   * Call Gemini Generative Language API with mandatory PII redaction gate, token telemetry & budget enforcement
    */
   async generateText(
     prompt: string,
@@ -49,6 +114,8 @@ class GeminiService {
       model?: string;
       responseMimeType?: 'text/plain' | 'application/json';
       knownPii?: KnownPatientPII;
+      doctorId?: string;
+      allowZeroPhiCache?: boolean;
     }
   ): Promise<GeminiResponse> {
     const apiKey = this.getApiKey();
@@ -62,77 +129,146 @@ class GeminiService {
       ? piiRedactionService.redact(systemInstruction, options?.knownPii)
       : undefined;
 
-    const generationConfig: any = {
-      temperature: options?.temperature !== undefined ? options.temperature : 0.2,
-      maxOutputTokens: options?.maxOutputTokens || 2048,
-    };
-    if (options?.responseMimeType) {
-      generationConfig.responseMimeType = options.responseMimeType;
-    }
+    const estPromptTokens = Math.ceil((safePrompt.length + (safeSystem?.length || 0)) / 4);
+    this.checkAndReserveBudget(options?.doctorId, estPromptTokens);
 
-    const payload: any = {
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: safePrompt }],
-        },
-      ],
-      generationConfig,
-    };
+    // Strictly only cache when caller explicitly opts in AND zero patient PII exists
+    const canUseCache = Boolean(options?.allowZeroPhiCache && !options?.knownPii);
+    const cacheKey = canUseCache
+      ? crypto
+          .createHash('sha256')
+          .update(`${primaryModel}|${options?.responseMimeType || 'text'}|${safeSystem || ''}|${safePrompt}`)
+          .digest('hex')
+      : null;
 
-    if (safeSystem) {
-      payload.systemInstruction = {
-        parts: [{ text: safeSystem }],
-      };
-    }
-
-    const modelsToTry = options?.model
-      ? [options.model, ...fallbackModels.filter((m) => m !== options.model)]
-      : [primaryModel, ...fallbackModels];
-    let lastError: any = null;
-
-    for (const model of modelsToTry) {
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-        const response = await axios.post(url, payload, {
-          headers: { 'Content-Type': 'application/json' },
-          timeout: 12000,
-        });
-
-        const text = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!text) {
-          throw new Error('Received empty response from Gemini model candidate');
-        }
-
+    if (cacheKey) {
+      const cached = this.generalKnowledgeCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
         return {
-          text,
-          model,
+          ...cached.response,
           latencyMs: Date.now() - startTime,
+          usage: {
+            ...cached.response.usage,
+            cacheHit: true,
+          },
         };
-      } catch (err: any) {
-        lastError = err;
-        const status = err.response?.status;
-        const msg = err.response?.data?.error?.message || err.message;
-        console.warn(`[GEMINI SERVICE] Attempt with ${model} failed (${status || 'Network/Timeout'}): ${msg}`);
+      }
+      const pending = this.inFlightDedupe.get(cacheKey);
+      if (pending) {
+        return pending;
       }
     }
 
-    const errorMessage =
-      lastError?.response?.data?.error?.message || lastError?.message || 'Gemini API communication failure';
-    console.error('[GEMINI SERVICE ERROR]', errorMessage);
-    throw new Error(`AI Service currently unavailable: ${errorMessage}`);
+    const executeRequest = async (): Promise<GeminiResponse> => {
+      const generationConfig: any = {
+        temperature: options?.temperature !== undefined ? options.temperature : 0.2,
+        maxOutputTokens: options?.maxOutputTokens || 2048,
+      };
+      if (options?.responseMimeType) {
+        generationConfig.responseMimeType = options.responseMimeType;
+      }
+
+      const payload: any = {
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: safePrompt }],
+          },
+        ],
+        generationConfig,
+      };
+
+      if (safeSystem) {
+        payload.systemInstruction = {
+          parts: [{ text: safeSystem }],
+        };
+      }
+
+      const modelsToTry = options?.model
+        ? [options.model, ...fallbackModels.filter((m) => m !== options.model)]
+        : [primaryModel, ...fallbackModels];
+      let lastError: any = null;
+
+      for (const model of modelsToTry) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+          const response = await axios.post(url, payload, {
+            headers: { 'Content-Type': 'application/json' },
+            timeout: 12000,
+          });
+
+          const text = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) {
+            throw new Error('Received empty response from Gemini model candidate');
+          }
+
+          const meta = response.data?.usageMetadata || {};
+          const promptTokens = Number(meta.promptTokenCount ?? estPromptTokens);
+          const outputTokens = Number(meta.candidatesTokenCount ?? Math.ceil(text.length / 4));
+          const totalTokens = Number(meta.totalTokenCount ?? promptTokens + outputTokens);
+
+          this.recordTokenUsage(options?.doctorId, totalTokens);
+
+          const result: GeminiResponse = {
+            text,
+            model,
+            latencyMs: Date.now() - startTime,
+            usage: {
+              promptTokens,
+              outputTokens,
+              totalTokens,
+              cacheHit: false,
+            },
+          };
+
+          if (cacheKey) {
+            if (this.generalKnowledgeCache.size >= this.MAX_CACHE_ENTRIES) {
+              const oldestKey = this.generalKnowledgeCache.keys().next().value;
+              if (oldestKey) this.generalKnowledgeCache.delete(oldestKey);
+            }
+            this.generalKnowledgeCache.set(cacheKey, {
+              response: result,
+              expiresAt: Date.now() + this.CACHE_TTL_MS,
+            });
+          }
+
+          return result;
+        } catch (err: any) {
+          lastError = err;
+          const status = err.response?.status;
+          const msg = err.response?.data?.error?.message || err.message;
+          console.warn(`[GEMINI SERVICE] Attempt with ${model} failed (${status || 'Network/Timeout'}): ${msg}`);
+        }
+      }
+
+      const errorMessage =
+        lastError?.response?.data?.error?.message || lastError?.message || 'Gemini API communication failure';
+      console.error('[GEMINI SERVICE ERROR]', errorMessage);
+      throw new Error(`AI Service currently unavailable: ${errorMessage}`);
+    };
+
+    if (cacheKey) {
+      const promise = executeRequest().finally(() => this.inFlightDedupe.delete(cacheKey));
+      this.inFlightDedupe.set(cacheKey, promise);
+      return promise;
+    }
+
+    return executeRequest();
   }
 
   async generateStructuredJson<T>(
     prompt: string,
     systemInstruction: string,
-    knownPii?: KnownPatientPII
-  ): Promise<{ data: T; model: string; latencyMs: number }> {
+    knownPii?: KnownPatientPII,
+    options?: { doctorId?: string; maxOutputTokens?: number; model?: string }
+  ): Promise<{ data: T; model: string; latencyMs: number; usage?: GeminiTokenUsage }> {
     const res = await this.generateText(prompt, systemInstruction, {
       temperature: 0.15,
-      maxOutputTokens: 3072,
+      maxOutputTokens: options?.maxOutputTokens || 2048,
       responseMimeType: 'application/json',
       knownPii,
+      doctorId: options?.doctorId,
+      model: options?.model,
     });
 
     const cleaned = res.text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
@@ -141,6 +277,7 @@ class GeminiService {
       data: parsed,
       model: res.model,
       latencyMs: res.latencyMs,
+      usage: res.usage,
     };
   }
 }

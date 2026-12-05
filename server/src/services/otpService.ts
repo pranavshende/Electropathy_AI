@@ -1,28 +1,33 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import { OtpRecord } from '../types/index.js';
+import { prisma } from '../db/prisma.js';
 import { smsService } from './smsService.js';
 import { normalizePhoneNumber } from '../utils/phone.js';
 
 class OtpService {
-  // Store: clean mobile number (E.164) -> OtpRecord
-  private otpStore: Map<string, OtpRecord> = new Map();
   private readonly OTP_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
-  private readonly RESEND_COOLDOWN_MS = 5 * 1000; // 5 seconds (relaxed for testing)
+  private readonly RESEND_COOLDOWN_MS = 5 * 1000; // 5 seconds
   private readonly MAX_ATTEMPTS = 10;
 
   /**
-   * Generates and dispatches OTP to recipient mobile
+   * Generates and dispatches OTP to recipient mobile (persisted in PostgreSQL otp_verifications)
    */
-  async requestOtp(mobileNumber: string): Promise<{ success: boolean; message: string; cooldownSeconds?: number; devOtp?: string; e164?: string }> {
+  async requestOtp(
+    mobileNumber: string,
+    purpose = 'doctor_2fa',
+    userId?: string
+  ): Promise<{ success: boolean; message: string; cooldownSeconds?: number; devOtp?: string; e164?: string }> {
     const norm = normalizePhoneNumber(mobileNumber);
     if (!norm.isValid) {
       throw new Error(norm.error || 'Please provide a valid Indian mobile number.');
     }
     const cleanNumber = norm.e164;
-
-    const existingRecord = this.otpStore.get(cleanNumber);
     const now = new Date();
+
+    const existingRecord = await prisma.otpVerification.findFirst({
+      where: { mobileNumber: cleanNumber, isUsed: false },
+      orderBy: { createdAt: 'desc' },
+    });
 
     // Enforce resend cooldown
     if (existingRecord) {
@@ -32,7 +37,7 @@ class OtpService {
         return {
           success: false,
           message: `Please wait ${remainingSeconds} seconds before requesting a new OTP.`,
-          cooldownSeconds: remainingSeconds
+          cooldownSeconds: remainingSeconds,
         };
       }
     }
@@ -40,32 +45,41 @@ class OtpService {
     // Generate 6-digit random code (100000 - 999999)
     const otp = crypto.randomInt(100000, 1000000).toString();
     const otpHash = await bcrypt.hash(otp, 10);
+    const expiresAt = new Date(now.getTime() + this.OTP_EXPIRY_MS);
 
-    const record: OtpRecord = {
-      mobileNumber: cleanNumber,
-      otpHash,
-      attempts: 0,
-      expiresAt: new Date(now.getTime() + this.OTP_EXPIRY_MS),
-      lastSentAt: now,
-      isUsed: false
-    };
+    await prisma.$transaction(async (tx: any) => {
+      // Invalidate previous active OTPs for this mobile number and purge stale expired rows
+      await tx.otpVerification.updateMany({
+        where: { mobileNumber: cleanNumber, isUsed: false },
+        data: { isUsed: true },
+      });
 
-    this.otpStore.set(cleanNumber, record);
+      await tx.otpVerification.create({
+        data: {
+          userId: userId || null,
+          mobileNumber: cleanNumber,
+          purpose,
+          otpHash,
+          attempts: 0,
+          expiresAt,
+          lastSentAt: now,
+          isUsed: false,
+        },
+      });
+    });
 
-    // Send OTP via SMS service
     const smsResult = await smsService.sendOtp(cleanNumber, otp);
 
     return {
       success: smsResult.success,
-      message: smsResult.success 
-        ? 'OTP sent successfully to your mobile number.' 
-        : smsResult.message,
-      devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined
+      message: smsResult.success ? 'OTP sent successfully to your mobile number.' : smsResult.message,
+      devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
+      e164: cleanNumber,
     };
   }
 
   /**
-   * Verifies submitted OTP against stored hash
+   * Verifies submitted OTP against PostgreSQL-persisted hash with atomic replay protection
    */
   async verifyOtp(mobileNumber: string, enteredOtp: string): Promise<{ valid: boolean; message: string; e164?: string }> {
     const norm = normalizePhoneNumber(mobileNumber);
@@ -73,9 +87,12 @@ class OtpService {
       return { valid: false, message: norm.error || 'Invalid mobile number.' };
     }
 
-    // Check by E.164 or legacy 10-digit
-    const record = this.otpStore.get(norm.e164) || this.otpStore.get(norm.national10Digit);
-    const storeKey = this.otpStore.has(norm.e164) ? norm.e164 : norm.national10Digit;
+    const record = await prisma.otpVerification.findFirst({
+      where: {
+        mobileNumber: { in: [norm.e164, norm.national10Digit] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
 
     if (!record) {
       return { valid: false, message: 'No active OTP request found. Please request a new OTP.' };
@@ -87,31 +104,51 @@ class OtpService {
 
     const now = new Date();
     if (now > record.expiresAt) {
-      this.otpStore.delete(storeKey);
+      await prisma.otpVerification.updateMany({
+        where: { id: record.id, isUsed: false },
+        data: { isUsed: true },
+      });
       return { valid: false, message: 'OTP has expired. Please request a new one.' };
     }
 
     if (record.attempts >= this.MAX_ATTEMPTS) {
-      this.otpStore.delete(storeKey);
+      await prisma.otpVerification.updateMany({
+        where: { id: record.id, isUsed: false },
+        data: { isUsed: true },
+      });
       return { valid: false, message: 'Maximum verification attempts exceeded. Please request a new OTP.' };
     }
 
     const isMatch = await bcrypt.compare(enteredOtp.trim(), record.otpHash);
 
     if (!isMatch) {
-      record.attempts += 1;
-      const remaining = this.MAX_ATTEMPTS - record.attempts;
+      const nextAttempts = record.attempts + 1;
+      await prisma.otpVerification.update({
+        where: { id: record.id },
+        data: {
+          attempts: nextAttempts,
+          isUsed: nextAttempts >= this.MAX_ATTEMPTS,
+        },
+      });
+      const remaining = this.MAX_ATTEMPTS - nextAttempts;
       return {
         valid: false,
-        message: remaining > 0 
-          ? `Invalid OTP. ${remaining} attempt(s) remaining.` 
-          : 'Invalid OTP. Maximum attempts reached. Please request a new OTP.'
+        message:
+          remaining > 0
+            ? `Invalid OTP. ${remaining} attempt(s) remaining.`
+            : 'Invalid OTP. Maximum attempts reached. Please request a new OTP.',
       };
     }
 
-    // Mark as used
-    record.isUsed = true;
-    this.otpStore.delete(storeKey);
+    // Atomic compare-and-set to block concurrent replay of the exact same OTP
+    const consumed = await prisma.otpVerification.updateMany({
+      where: { id: record.id, isUsed: false },
+      data: { isUsed: true },
+    });
+
+    if (consumed.count !== 1) {
+      return { valid: false, message: 'This OTP has already been used. Please request a new OTP.' };
+    }
 
     return { valid: true, message: 'OTP verified successfully.', e164: norm.e164 };
   }

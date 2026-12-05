@@ -30,8 +30,8 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
       if (res.success) {
         setFeedback(
           action === 'verify'
-            ? `Dataset verified and indexed (${res.indexedChunks} pgvector chunks published).`
-            : 'Dataset rejected and deprecated.'
+            ? 'Medical reference approved and published to the live clinical library.'
+            : 'Medical reference rejected.'
         );
         await loadPending();
       }
@@ -46,10 +46,10 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
         <div>
           <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Database size={20} color="#0284C7" />
-            <span>Pending Knowledge Dataset Verification ({documents.length})</span>
+            <span>References Awaiting Review ({documents.length})</span>
           </h2>
           <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            Admin-uploaded datasets and historical SPG entries remain staged until a verified Doctor approves them.
+            Newly uploaded clinical references remain staged until an authorized Doctor approves them for live use.
           </div>
         </div>
         <button
@@ -82,7 +82,7 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
         <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading staged datasets...</div>
       ) : documents.length === 0 ? (
         <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0', padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-          All staged knowledge datasets have been reviewed.
+          All submitted medical references have been reviewed.
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -105,8 +105,8 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
               <div>
                 <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>{doc.title || doc.fileName}</div>
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                  Collection: <strong>{doc.collectionType}</strong> • Class: <strong>{doc.evidenceClass}</strong> •{' '}
-                  {doc.totalChunks} chunks • Source: {doc.sourceName || 'N/A'}
+                  Category: <strong style={{ textTransform: 'capitalize' }}>{String(doc.collectionType || '').replace(/_/g, ' ')}</strong> •{' '}
+                  {doc.totalChunks} sections • Source: {doc.sourceName || 'Clinical Reference'}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>

@@ -14,12 +14,19 @@ import {
   Stethoscope,
   ShieldAlert,
   Sparkles,
+  Copy,
+  Check,
+  RefreshCw,
+  ThumbsUp,
+  ThumbsDown,
 } from 'lucide-react';
 
 interface ClinicalCopilotPanelProps {
   mode: 'patient_consultation' | 'general_knowledge';
   consultationId?: string;
   patientLabel?: string;
+  generalConversationId?: string;
+  onConversationCreated?: (convId: string) => void;
   onClinicalDataChanged?: () => Promise<void>;
   onAdoptProtocol?: (protocol: OptimizedElectropathyProtocol) => void;
 }
@@ -28,17 +35,22 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
   mode,
   consultationId,
   patientLabel,
+  generalConversationId,
+  onConversationCreated,
   onClinicalDataChanged,
   onAdoptProtocol,
 }) => {
-  const { language } = useTranslation();
+  const { language, setLanguage } = useTranslation();
   const [activeMode, setActiveMode] = useState<'patient_consultation' | 'general_knowledge'>(mode);
   const [query, setQuery] = useState('');
+  const [lastFailedQuery, setLastFailedQuery] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<any[]>([]);
   const [differentials, setDifferentials] = useState<any[]>([]);
   const [pendingExtractions, setPendingExtractions] = useState<any[]>([]);
-  const [generalConvId, setGeneralConvId] = useState<string | undefined>(undefined);
+  const [generalConvId, setGeneralConvId] = useState<string | undefined>(generalConversationId);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [feedbackGiven, setFeedbackGiven] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -46,14 +58,26 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
   }, [mode]);
 
   useEffect(() => {
+    setGeneralConvId(generalConversationId);
+  }, [generalConversationId]);
+
+  useEffect(() => {
     if (activeMode === 'patient_consultation' && consultationId) {
       loadConsultationHistory();
     } else if (activeMode === 'general_knowledge') {
-      setMessages([]);
       setDifferentials([]);
       setPendingExtractions([]);
+      if (generalConversationId) {
+        api.getAiConversationById(generalConversationId).then((res) => {
+          if (res.success && res.conversation) {
+            setMessages(res.conversation.messages || []);
+          }
+        });
+      } else {
+        setMessages([]);
+      }
     }
-  }, [activeMode, consultationId]);
+  }, [activeMode, consultationId, generalConversationId]);
 
   const loadConsultationHistory = async () => {
     if (!consultationId) return;
@@ -65,16 +89,12 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
     }
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!query.trim() || loading) return;
-
-    const text = query.trim();
-    setQuery('');
+  const sendMessageText = async (text: string) => {
+    if (!text.trim() || loading) return;
     setError(null);
+    setLastFailedQuery(null);
     setLoading(true);
 
-    // Optimistic user message
     const tempId = `temp-${Date.now()}`;
     setMessages((prev) => [...prev, { id: tempId, role: 'user', content: text }]);
 
@@ -84,22 +104,46 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
         if (res.success) {
           await loadConsultationHistory();
         } else {
-          setError(res.message || 'AI consultation failed.');
+          setLastFailedQuery(text);
+          setError(res.message || 'Unable to generate clinical suggestions right now.');
         }
       } else {
         const res = await api.sendGeneralKnowledgeQuery(text, language || 'en', generalConvId);
         if (res.success && res.message) {
+          if (!generalConvId && res.aiConversationId && onConversationCreated) {
+            onConversationCreated(res.aiConversationId);
+          }
           setGeneralConvId(res.aiConversationId);
-          setMessages((prev) => [...prev.filter((m) => m.id !== tempId), { id: `${tempId}-u`, role: 'user', content: text }, res.message]);
+          setMessages((prev) => [
+            ...prev.filter((m) => m.id !== tempId),
+            { id: `${tempId}-u`, role: 'user', content: text },
+            res.message,
+          ]);
         } else {
-          setError(res.message || 'General knowledge query failed.');
+          setLastFailedQuery(text);
+          setError(res.message || 'Unable to retrieve medical reference response.');
         }
       }
     } catch {
-      setError('Unable to reach AI Clinical Copilot.');
+      setLastFailedQuery(text);
+      setError('Connection to AI Assistant interrupted. Please try again.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!query.trim() || loading) return;
+    const text = query.trim();
+    setQuery('');
+    await sendMessageText(text);
+  };
+
+  const handleCopy = (id: string, content: string) => {
+    navigator.clipboard?.writeText(content);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1800);
   };
 
   const handleReviewExtraction = async (extractionId: string, action: 'confirm' | 'reject') => {
@@ -141,81 +185,64 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
       <div
         style={{
           padding: '14px 18px',
-          backgroundColor: '#090D16',
+          backgroundColor: '#0B2D3E',
           color: '#FFFFFF',
           display: 'flex',
+          flexWrap: 'wrap',
           justifyContent: 'space-between',
           alignItems: 'center',
           gap: '10px',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          {mode === 'patient_consultation' ? <Stethoscope size={18} color="#38BDF8" /> : <BookOpen size={18} color="#34D399" />}
+          {activeMode === 'patient_consultation' ? <Stethoscope size={18} color="#5EEAD4" /> : <BookOpen size={18} color="#5EEAD4" />}
           <div>
             <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>
-              {mode === 'patient_consultation' ? 'AI Clinical Copilot (Consultation Mode)' : 'AI General Knowledge Mode'}
+              {activeMode === 'patient_consultation' ? 'Patient Consultation Assistant' : 'General Medical Assistant'}
             </div>
-            <div style={{ fontSize: '0.72rem', color: '#94A3B8' }}>
-              {mode === 'patient_consultation'
-                ? `Scoped to ${patientLabel || 'Active Patient'} • PII Redacted Before LLM`
-                : 'Stateless Literature & Electropathy Reference • Zero Patient PHI'}
+            <div style={{ fontSize: '0.72rem', color: '#CBD5E1' }}>
+              {activeMode === 'patient_consultation'
+                ? `${patientLabel || 'Active Patient Visit'} • Privacy-protected clinical support`
+                : 'General clinical & Electropathy medical reference • Separate from patient records'}
             </div>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {consultationId && (
-            <div style={{ display: 'flex', background: 'rgba(255,255,255,0.1)', borderRadius: '999px', padding: '2px' }}>
-              <button
-                type="button"
-                onClick={() => setActiveMode('patient_consultation')}
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: '999px',
-                  border: 'none',
-                  fontSize: '0.68rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  background: activeMode === 'patient_consultation' ? '#0284C7' : 'transparent',
-                  color: '#FFFFFF',
-                }}
-              >
-                Consultation
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveMode('general_knowledge')}
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: '999px',
-                  border: 'none',
-                  fontSize: '0.68rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  background: activeMode === 'general_knowledge' ? '#059669' : 'transparent',
-                  color: '#FFFFFF',
-                }}
-              >
-                General Ref
-              </button>
-            </div>
-          )}
+          <select
+            value={language}
+            onChange={(e) => setLanguage(e.target.value as any)}
+            aria-label="Response language"
+            style={{
+              background: 'rgba(255,255,255,0.12)',
+              color: '#FFFFFF',
+              border: '1px solid rgba(255,255,255,0.2)',
+              borderRadius: '8px',
+              padding: '4px 8px',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+            }}
+          >
+            <option value="en" style={{ color: '#0F172A' }}>English</option>
+            <option value="hi" style={{ color: '#0F172A' }}>Hindi</option>
+            <option value="mr" style={{ color: '#0F172A' }}>Marathi</option>
+          </select>
           <span
             style={{
               padding: '3px 10px',
               borderRadius: '999px',
               fontSize: '0.68rem',
               fontWeight: 700,
-              backgroundColor: 'rgba(56, 189, 248, 0.16)',
-              color: '#38BDF8',
+              backgroundColor: 'rgba(13, 148, 136, 0.25)',
+              color: '#99F6E4',
             }}
           >
-            Draft Copilot Only
+            Doctor Review Required
           </span>
         </div>
       </div>
 
-      {/* Confirmation-Gated Pending Extractions Banner */}
-      {mode === 'patient_consultation' && pendingExtractions.length > 0 && (
+      {/* Confirmation-Gated Suggested Record Updates Banner */}
+      {activeMode === 'patient_consultation' && pendingExtractions.length > 0 && (
         <div
           style={{
             backgroundColor: '#FFFBEB',
@@ -228,7 +255,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
         >
           <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#92400E', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Sparkles size={14} />
-            <span>AI-Extracted Clinical Facts Pending Doctor Confirmation ({pendingExtractions.length})</span>
+            <span>Suggested Record Updates Awaiting Your Approval ({pendingExtractions.length})</span>
           </div>
           {pendingExtractions.map((ext) => (
             <div
@@ -300,14 +327,14 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
           <div style={{ textAlign: 'center', padding: '36px 16px', color: '#64748B', fontSize: '0.84rem' }}>
             <Brain size={32} color="#0284C7" style={{ margin: '0 auto 10px' }} />
             <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: '4px' }}>
-              {mode === 'patient_consultation'
+              {activeMode === 'patient_consultation'
                 ? 'Enter patient symptoms, clinical findings, or diagnostic questions'
-                : 'Ask general clinical, diagnostic, or Electropathy Materia Medica questions'}
+                : 'Ask general medical, symptom, or Electropathy literature questions'}
             </div>
             <div>
-              {mode === 'patient_consultation'
-                ? 'Outputs structured Differential Diagnoses (no fake %), investigations, red flags, and 10-part Draft treatment options.'
-                : 'Zero patient identifiers are attached in General Knowledge Mode.'}
+              {activeMode === 'patient_consultation'
+                ? 'Generates possible differential diagnoses, investigations, red-flag warnings, and treatment suggestions for your clinical review.'
+                : 'General conversations remain completely separate from patient charts.'}
             </div>
           </div>
         )}
@@ -402,6 +429,47 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                   {payload?.dualProtocol && (
                     <FourBottleProtocolCard dualProtocol={payload.dualProtocol} onAdoptProtocol={onAdoptProtocol} />
                   )}
+
+                  {/* Source References */}
+                  {payload?.citations?.length > 0 && (
+                    <div style={{ fontSize: '0.74rem', color: '#475569', background: '#F1F5F9', padding: '8px 10px', borderRadius: '8px' }}>
+                      <strong>Referenced Sources:</strong>{' '}
+                      {payload.citations.map((c: any) => c.citation || c.category || 'Clinical Reference').join(' • ')}
+                    </div>
+                  )}
+
+                  {/* Copy & Doctor Feedback Actions */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', paddingTop: '4px', borderTop: '1px dashed #E2E8F0' }}>
+                    <span style={{ fontSize: '0.68rem', color: '#64748B' }}>
+                      AI clinical suggestions require Doctor confirmation. Electropathy references are traditional literature pending clinical validation.
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(m.id, m.content)}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: '0.7rem', cursor: 'pointer', color: '#334155' }}
+                      >
+                        {copiedId === m.id ? <Check size={12} color="#10B981" /> : <Copy size={12} />}
+                        <span>{copiedId === m.id ? 'Copied' : 'Copy'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFeedbackGiven((f) => ({ ...f, [m.id]: 'useful' }))}
+                        title="Helpful"
+                        style={{ padding: '3px 6px', borderRadius: '6px', border: '1px solid #CBD5E1', background: feedbackGiven[m.id] === 'useful' ? '#D1FAE5' : '#FFFFFF', cursor: 'pointer' }}
+                      >
+                        <ThumbsUp size={12} color="#047857" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFeedbackGiven((f) => ({ ...f, [m.id]: 'needs_review' }))}
+                        title="Needs Review"
+                        style={{ padding: '3px 6px', borderRadius: '6px', border: '1px solid #CBD5E1', background: feedbackGiven[m.id] === 'needs_review' ? '#FEE2E2' : '#FFFFFF', cursor: 'pointer' }}
+                      >
+                        <ThumbsDown size={12} color="#B91C1C" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -472,8 +540,19 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
       </div>
 
       {error && (
-        <div style={{ padding: '8px 14px', background: '#FEE2E2', color: '#991B1B', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <AlertTriangle size={14} /> {error}
+        <div style={{ padding: '8px 14px', background: '#FEE2E2', color: '#991B1B', fontSize: '0.78rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <AlertTriangle size={14} /> {error}
+          </span>
+          {lastFailedQuery && (
+            <button
+              type="button"
+              onClick={() => sendMessageText(lastFailedQuery)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: '6px', border: 'none', background: '#991B1B', color: '#FFFFFF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+            >
+              <RefreshCw size={12} /> Retry
+            </button>
+          )}
         </div>
       )}
 

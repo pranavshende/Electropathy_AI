@@ -158,10 +158,22 @@ class ApiService {
     email?: string;
     preferredLang?: string;
     password?: string;
+    profilePhotoUrl?: string | null;
+    notificationPrefs?: Record<string, any>;
+    clinicName?: string;
+    specialization?: string;
   }): Promise<{ success: boolean; user?: User; message?: string }> {
     const res = await this.fetchWithAuth('/auth/profile', {
       method: 'POST',
       body: JSON.stringify(data),
+    });
+    return res.json();
+  }
+
+  async changePassword(currentPassword: string, newPassword: string) {
+    const res = await this.fetchWithAuth('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
     });
     return res.json();
   }
@@ -226,25 +238,6 @@ class ApiService {
     return res.json();
   }
 
-  async adminChat(data: { query: string; patientId?: string }) {
-    const res = await this.fetchWithAuth('/doctor/chat', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-    return res.json();
-  }
-
-  async searchAdminPatients(q = '', limit = 10) {
-    const query = new URLSearchParams({ q, limit: String(limit) }).toString();
-    const res = await this.fetchWithAuth(`/doctor/patients/search?${query}`, { method: 'GET' });
-    return res.json();
-  }
-
-  async getAdminPatientSummary(patientId: string) {
-    const res = await this.fetchWithAuth(`/doctor/patients/${patientId}/summary`, { method: 'GET' });
-    return res.json();
-  }
-
   async getAdminKnowledge(page = 1, limit = 50) {
     const res = await this.fetchWithAuth(`/doctor/knowledge?page=${page}&limit=${limit}`, { method: 'GET' });
     return res.json();
@@ -265,57 +258,6 @@ class ApiService {
 
   async getDualTableStats() {
     const res = await this.fetchWithAuth('/doctor/protocol/dual-table-stats', { method: 'GET' });
-    return res.json();
-  }
-
-  async adminGetPatientProfiles(params: {
-    search?: string;
-    status?: string;
-    minAge?: number;
-    maxAge?: number;
-    symptom?: string;
-    page?: number;
-    limit?: number;
-  }) {
-    const query = new URLSearchParams({
-      search: params.search || '',
-      status: params.status || '',
-      minAge: params.minAge !== undefined ? String(params.minAge) : '',
-      maxAge: params.maxAge !== undefined ? String(params.maxAge) : '',
-      symptom: params.symptom || '',
-      page: String(params.page || 1),
-      limit: String(params.limit || 15),
-    }).toString();
-
-    const res = await this.fetchWithAuth(`/doctor/patient-profiles?${query}`, { method: 'GET' });
-    return res.json();
-  }
-
-  async adminGetPatientProfileDetails(patientId: string) {
-    const res = await this.fetchWithAuth(`/doctor/patient-profiles/${patientId}`, { method: 'GET' });
-    return res.json();
-  }
-
-  async adminVerifyPatientObservation(patientId: string, obsId: string, status: string, note?: string) {
-    const res = await this.fetchWithAuth(`/doctor/patient-profiles/${patientId}/observations/${obsId}/verify`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status, note }),
-    });
-    return res.json();
-  }
-
-  async adminUpdatePatientProfile(patientId: string, data: any) {
-    const res = await this.fetchWithAuth(`/doctor/patient-profiles/${patientId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    });
-    return res.json();
-  }
-
-  async adminReExtractPatientProfile(patientId: string) {
-    const res = await this.fetchWithAuth(`/doctor/patient-profiles/${patientId}/re-extract`, {
-      method: 'POST',
-    });
     return res.json();
   }
 
@@ -534,6 +476,91 @@ class ApiService {
     return res.json();
   }
 
+  async getPatientTimeline(patientId: string) {
+    const res = await this.fetchWithAuth(`/doctor/patients/${patientId}/timeline`, { method: 'GET' });
+    return res.json();
+  }
+
+  async listDoctorConsultations(
+    filters: { patientId?: string; status?: string; search?: string; dateFrom?: string; dateTo?: string; page?: number; limit?: number } = {}
+  ) {
+    const params = new URLSearchParams();
+    if (filters.patientId) params.set('patientId', filters.patientId);
+    if (filters.status) params.set('status', filters.status);
+    if (filters.search) params.set('search', filters.search);
+    if (filters.dateFrom) params.set('dateFrom', filters.dateFrom);
+    if (filters.dateTo) params.set('dateTo', filters.dateTo);
+    if (filters.page) params.set('page', String(filters.page));
+    if (filters.limit) params.set('limit', String(filters.limit));
+    const res = await this.fetchWithAuth(`/doctor/consultations?${params.toString()}`, { method: 'GET' });
+    return res.json();
+  }
+
+  async scheduleAppointment(payload: {
+    patientId: string;
+    consultationId?: string;
+    scheduledDate: string;
+    scheduledTime?: string;
+    appointmentType?: 'appointment' | 'follow_up';
+    purpose: string;
+    instructions?: string;
+    notes?: string;
+  }) {
+    const res = await this.fetchWithAuth('/doctor/appointments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.json();
+  }
+
+  async updateAppointment(
+    id: string,
+    updates: { scheduledDate?: string; scheduledTime?: string; purpose?: string; instructions?: string; notes?: string; status?: string }
+  ) {
+    const res = await this.fetchWithAuth(`/doctor/appointments/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+    return res.json();
+  }
+
+  async listAiConversations(params: { mode?: string; patientId?: string; search?: string } = {}) {
+    const qs = new URLSearchParams();
+    if (params.mode) qs.set('mode', params.mode);
+    if (params.patientId) qs.set('patientId', params.patientId);
+    if (params.search) qs.set('search', params.search);
+    const res = await this.fetchWithAuth(`/doctor/ai/conversations?${qs.toString()}`, { method: 'GET' });
+    return res.json();
+  }
+
+  async getAiConversationById(convId: string) {
+    const res = await this.fetchWithAuth(`/doctor/ai/conversations/${convId}`, { method: 'GET' });
+    return res.json();
+  }
+
+  async renameAiConversation(convId: string, title: string) {
+    const res = await this.fetchWithAuth(`/doctor/ai/conversations/${convId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    });
+    return res.json();
+  }
+
+  async deleteAiConversation(convId: string) {
+    const res = await this.fetchWithAuth(`/doctor/ai/conversations/${convId}`, { method: 'DELETE' });
+    return res.json();
+  }
+
+  async searchMedicalLibrary(params: { q?: string; category?: string; page?: number; limit?: number } = {}) {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.category) qs.set('category', params.category);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    const res = await this.fetchWithAuth(`/doctor/medical-library?${qs.toString()}`, { method: 'GET' });
+    return res.json();
+  }
+
   async listPatientConsultations(patientId: string) {
     const res = await this.fetchWithAuth(`/doctor/patients/${patientId}/consultations`, { method: 'GET' });
     return res.json();
@@ -721,6 +748,29 @@ class ApiService {
 
   async adminRollbackDataset(docId: string) {
     const res = await this.fetchWithAuth(`/admin/datasets/${docId}/rollback`, { method: 'POST' }, true);
+    return res.json();
+  }
+
+  async adminArchiveDataset(docId: string, action: 'archive' | 'restore') {
+    const res = await this.fetchWithAuth(
+      `/admin/datasets/${docId}/archive`,
+      { method: 'PATCH', body: JSON.stringify({ action }) },
+      true
+    );
+    return res.json();
+  }
+
+  async adminResetDoctorPassword(doctorId: string, newPassword: string) {
+    const res = await this.fetchWithAuth(
+      `/admin/doctors/${doctorId}/reset-password`,
+      { method: 'POST', body: JSON.stringify({ newPassword }) },
+      true
+    );
+    return res.json();
+  }
+
+  async adminGetFeedbackReports() {
+    const res = await this.fetchWithAuth('/admin/ai/feedback', { method: 'GET' }, true);
     return res.json();
   }
 

@@ -118,6 +118,93 @@ export class ClinicalCopilotController {
     }
   }
 
+  async listConversations(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const conversations = await clinicalCopilotService.listDoctorConversations(doctorId, {
+        mode: (req.query.mode as string) || 'all',
+        patientId: (req.query.patientId as string) || undefined,
+        search: (req.query.search as string) || undefined,
+      });
+      res.status(200).json({ success: true, conversations });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to load AI conversations.');
+    }
+  }
+
+  async getConversationById(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const conv = await clinicalCopilotService.getDoctorConversationById(doctorId, req.params.convId as string);
+      if (!conv) {
+        res.status(404).json({ success: false, message: 'Conversation not found.' });
+        return;
+      }
+      res.status(200).json({ success: true, conversation: conv });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to load AI conversation.');
+    }
+  }
+
+  async renameConversation(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const { title } = req.body;
+      if (!title?.trim()) {
+        res.status(400).json({ success: false, message: 'Conversation title is required.' });
+        return;
+      }
+      const updated = await clinicalCopilotService.renameDoctorConversation(
+        doctorId,
+        req.params.convId as string,
+        title
+      );
+      res.status(200).json({ success: true, conversation: updated });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to rename conversation.');
+    }
+  }
+
+  async deleteConversation(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      await clinicalCopilotService.deleteDoctorConversation(doctorId, req.params.convId as string);
+      res.status(200).json({ success: true, deleted: true });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to delete conversation.');
+    }
+  }
+
+  async searchMedicalLibrary(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const result = await clinicalCopilotService.searchMedicalLibrary({
+        query: (req.query.q as string) || (req.query.search as string) || undefined,
+        category: (req.query.category as string) || 'all',
+        page: req.query.page ? parseInt(req.query.page as string, 10) : 1,
+        limit: req.query.limit ? parseInt(req.query.limit as string, 10) : 20,
+      });
+      res.status(200).json({ success: true, ...result });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to search medical library.');
+    }
+  }
+
   async submitFeedback(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const doctorId = req.user?.doctorProfile?.id;

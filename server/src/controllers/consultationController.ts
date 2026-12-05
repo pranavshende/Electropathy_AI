@@ -28,6 +28,28 @@ export class ConsultationController {
     }
   }
 
+  async listConsultations(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const result = await consultationService.listDoctorConsultations(doctorId, {
+        patientId: (req.query.patientId as string) || undefined,
+        status: (req.query.status as string) || undefined,
+        search: (req.query.search as string) || undefined,
+        dateFrom: (req.query.dateFrom as string) || undefined,
+        dateTo: (req.query.dateTo as string) || undefined,
+        page: req.query.page ? parseInt(req.query.page as string, 10) : 1,
+        limit: req.query.limit ? parseInt(req.query.limit as string, 10) : 20,
+      });
+      res.status(200).json({ success: true, ...result });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to load consultations.');
+    }
+  }
+
   async startConsultation(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const doctorId = req.user?.doctorProfile?.id;
@@ -155,6 +177,36 @@ export class ConsultationController {
       res.status(201).json({ success: true, investigation });
     } catch (error: any) {
       handleError(res, error, 'Failed to add investigation.');
+    }
+  }
+
+  async scheduleAppointment(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      const userId = req.user?.id;
+      if (!doctorId || !userId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const appointment = await consultationService.scheduleAppointment(doctorId, userId, req.body);
+      res.status(201).json({ success: true, appointment, followUp: appointment });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to schedule appointment.');
+    }
+  }
+
+  async updateAppointment(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const id = req.params.id as string;
+      const appointment = await consultationService.updateAppointment(doctorId, id, req.body);
+      res.status(200).json({ success: true, appointment, followUp: appointment });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to update appointment.');
     }
   }
 

@@ -26,6 +26,8 @@ export interface User {
   role: LegacyUserRole;
   accountStatus: AccountStatus;
   isActive: boolean;
+  profilePhotoUrl?: string;
+  notificationPrefs?: Record<string, any>;
   doctorProfile?: DoctorProfile;
   createdAt: Date;
   updatedAt: Date;

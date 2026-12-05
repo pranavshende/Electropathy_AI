@@ -112,7 +112,7 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-slate-100">Count Cesare Mattei 4-Bottle Protocol</h3>
                 <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-400 ring-1 ring-emerald-500/30">
-                  Dual-Table Converged
+                  Electropathy Treatment Reference
                 </span>
               </div>
               <p className="text-xs text-slate-400">

@@ -15,6 +15,8 @@ function mapUserRecord(user: any): User {
     role: normalizedRole as any,
     accountStatus: (user.accountStatus || 'active') as AccountStatus,
     isActive: user.isActive,
+    profilePhotoUrl: user.profilePhotoUrl || undefined,
+    notificationPrefs: user.notificationPrefs || undefined,
     doctorProfile: user.doctorProfile
       ? {
           id: user.doctorProfile.id,
@@ -115,6 +117,10 @@ class UserService {
       email?: string;
       preferredLang?: PreferredLang;
       passwordHash?: string;
+      profilePhotoUrl?: string | null;
+      notificationPrefs?: Record<string, any>;
+      clinicName?: string;
+      specialization?: string;
     }
   ): Promise<User> {
     const dataToUpdate: any = {};
@@ -122,10 +128,21 @@ class UserService {
     if (updates.email !== undefined) dataToUpdate.email = updates.email.toLowerCase();
     if (updates.passwordHash !== undefined) dataToUpdate.passwordHash = updates.passwordHash;
     if (updates.preferredLang !== undefined) dataToUpdate.preferredLang = updates.preferredLang;
+    if (updates.profilePhotoUrl !== undefined) dataToUpdate.profilePhotoUrl = updates.profilePhotoUrl;
+    if (updates.notificationPrefs !== undefined) dataToUpdate.notificationPrefs = updates.notificationPrefs;
+
+    const doctorUpdate: any = {};
+    if (updates.clinicName !== undefined) doctorUpdate.clinicName = updates.clinicName;
+    if (updates.specialization !== undefined) doctorUpdate.specialization = updates.specialization;
 
     const user = await prisma.user.update({
       where: { id: userId },
-      data: dataToUpdate,
+      data: {
+        ...dataToUpdate,
+        ...(Object.keys(doctorUpdate).length > 0
+          ? { doctorProfile: { update: doctorUpdate } }
+          : {}),
+      },
       include: { doctorProfile: true },
     });
 

@@ -26,6 +26,8 @@ function sanitizeUserResponse(user: any) {
     preferredLang: user.preferredLang,
     role: user.role === 'practitioner' ? 'doctor' : user.role,
     accountStatus: user.accountStatus || 'active',
+    profilePhotoUrl: user.profilePhotoUrl || null,
+    notificationPrefs: user.notificationPrefs || null,
     doctorProfile: user.doctorProfile || null,
   };
 }
@@ -298,12 +300,29 @@ export class AuthController {
         return;
       }
 
-      const { fullName, email, preferredLang, password } = req.body;
+      const {
+        fullName,
+        email,
+        preferredLang,
+        password,
+        profilePhotoUrl,
+        notificationPrefs,
+        clinicName,
+        specialization,
+      } = req.body;
 
       if (preferredLang && !['en', 'hi', 'mr'].includes(preferredLang)) {
         res.status(400).json({
           success: false,
           message: 'Invalid preferredLang. Options: en (English), hi (Hindi), mr (Marathi).',
+        });
+        return;
+      }
+
+      if (profilePhotoUrl !== undefined && profilePhotoUrl !== null && String(profilePhotoUrl).length > 500_000) {
+        res.status(400).json({
+          success: false,
+          message: 'Profile photo size exceeds maximum limit.',
         });
         return;
       }
@@ -320,15 +339,23 @@ export class AuthController {
         passwordHash = await bcrypt.hash(password.trim(), 12);
       }
 
+      const isDoctor = req.user?.role === 'doctor' || req.user?.role === 'practitioner';
       const updatedUser = await userService.updateProfile(userId, {
         fullName: fullName?.trim(),
         email: email?.trim(),
         preferredLang,
         passwordHash,
+        profilePhotoUrl: profilePhotoUrl !== undefined ? profilePhotoUrl : undefined,
+        notificationPrefs: notificationPrefs !== undefined ? notificationPrefs : undefined,
+        clinicName: isDoctor && clinicName !== undefined ? String(clinicName).trim() : undefined,
+        specialization: isDoctor && specialization !== undefined ? String(specialization).trim() : undefined,
       });
 
       const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
-      await auditService.log(userId, 'USER_PROFILE_UPDATED', userId, { preferredLang }, ip);
+      await auditService.log(userId, 'USER_PROFILE_UPDATED', userId, { preferredLang }, ip, {
+        actorRole: req.user?.role,
+        maskedSummary: 'Updated profile & workspace settings',
+      });
 
       res.status(200).json({
         success: true,
@@ -340,6 +367,53 @@ export class AuthController {
         success: false,
         message: error.message || 'Failed to update profile.',
       });
+    }
+  }
+
+  /**
+   * Verified Password Change
+   * POST /api/auth/change-password
+   */
+  async changePassword(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      if (!userId) {
+        res.status(401).json({ success: false, message: 'Unauthorized' });
+        return;
+      }
+      const { currentPassword, newPassword } = req.body;
+      if (!currentPassword || !newPassword || String(newPassword).trim().length < 8) {
+        res.status(400).json({
+          success: false,
+          message: 'Current password and a new password (min 8 characters) are required.',
+        });
+        return;
+      }
+
+      const dbUser = await prisma.user.findUnique({ where: { id: userId } });
+      if (!dbUser?.passwordHash) {
+        res.status(400).json({ success: false, message: 'Password authentication is not configured.' });
+        return;
+      }
+
+      const ok = await bcrypt.compare(String(currentPassword), dbUser.passwordHash);
+      if (!ok) {
+        res.status(400).json({ success: false, message: 'Current password is incorrect.' });
+        return;
+      }
+
+      const newHash = await bcrypt.hash(String(newPassword).trim(), 12);
+      await prisma.user.update({ where: { id: userId }, data: { passwordHash: newHash } });
+
+      const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
+      await auditService.log(userId, 'USER_PASSWORD_CHANGED', userId, {}, ip, {
+        actorRole: req.user?.role,
+        maskedSummary: 'Account password updated',
+      });
+
+      res.status(200).json({ success: true, message: 'Password updated successfully.' });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: error.message || 'Failed to update password.' });
     }
   }
 

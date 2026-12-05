@@ -999,6 +999,16 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
+/* Redesigned Doctor & Admin Shell Responsive Rules */
+@media (max-width: 860px) {
+  .doctor-shell {
+    flex-direction: column !important;
+  }
+  .ai-split-layout {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 
 
 

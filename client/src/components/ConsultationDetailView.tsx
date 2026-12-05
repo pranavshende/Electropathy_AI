@@ -440,8 +440,8 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
               <input className="input-field" placeholder="Provisional Diagnosis" value={provisionalDx} onChange={(e) => setProvisionalDx(e.target.value)} />
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                 <select className="input-field" value={status} onChange={(e) => setStatus(e.target.value)}>
-                  <option value="draft">Draft</option>
                   <option value="in_progress">In Progress</option>
+                  <option value="follow_up_required">Follow-up Required</option>
                   <option value="completed">Completed</option>
                 </select>
                 <select className="input-field" value={outcomeStatus} onChange={(e) => setOutcomeStatus(e.target.value)}>

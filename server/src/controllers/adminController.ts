@@ -114,7 +114,11 @@ export class AdminController {
         docVerified,
         docPending,
         patientCount,
+        consultationCount,
         kDocs,
+        kDocsApproved,
+        kDocsPending,
+        kDocsArchived,
         kChunks,
         rActivities,
       ] = await Promise.all([
@@ -126,7 +130,11 @@ export class AdminController {
         prisma.doctor.count({ where: { verificationStatus: 'verified' } }),
         prisma.doctor.count({ where: { verificationStatus: 'pending' } }),
         prisma.patient.count(),
+        prisma.consultation.count(),
         prisma.knowledgeDocument.count(),
+        prisma.knowledgeDocument.count({ where: { reviewStatus: 'verified' } }),
+        prisma.knowledgeDocument.count({ where: { reviewStatus: 'pending_review' } }),
+        prisma.knowledgeDocument.count({ where: { reviewStatus: 'deprecated' } }),
         prisma.knowledgeChunk.count(),
         prisma.auditLog.findMany({
           take: 15,
@@ -157,8 +165,14 @@ export class AdminController {
           patients: {
             totalRecords: patientCount,
           },
+          consultations: {
+            total: consultationCount,
+          },
           knowledgeBase: {
             totalDocuments: kDocs,
+            approved: kDocsApproved,
+            awaitingReview: kDocsPending,
+            archived: kDocsArchived,
             totalChunks: kChunks,
           },
           recentActivities: rActivities.map((log: any) => ({
@@ -737,6 +751,111 @@ export class AdminController {
       res.status(200).json({ success: true, ...result });
     } catch (error: any) {
       res.status(400).json({ success: false, message: error.message || 'Failed to roll back dataset.' });
+    }
+  }
+
+  /**
+   * Archive or Restore a Medical Reference Document (restored docs return to Awaiting Review safely)
+   * PATCH /api/admin/datasets/:docId/archive
+   */
+  async archiveOrRestoreDataset(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const docId = req.params.docId as string;
+      const action = req.body.action === 'restore' ? 'restore' : 'archive';
+      const existing = await prisma.knowledgeDocument.findUnique({ where: { id: docId } });
+      if (!existing) {
+        res.status(404).json({ success: false, message: 'Medical reference not found.' });
+        return;
+      }
+
+      if (action === 'archive') {
+        await prisma.$transaction([
+          prisma.knowledgeDocument.update({
+            where: { id: docId },
+            data: { reviewStatus: 'deprecated', status: 'archived' },
+          }),
+          prisma.knowledgeChunk.updateMany({
+            where: { documentId: docId },
+            data: { reviewStatus: 'deprecated', isApproved: false, isEnabled: false },
+          }),
+        ]);
+      } else {
+        await prisma.$transaction([
+          prisma.knowledgeDocument.update({
+            where: { id: docId },
+            data: { reviewStatus: 'pending_review', status: 'staged' },
+          }),
+          prisma.knowledgeChunk.updateMany({
+            where: { documentId: docId },
+            data: { reviewStatus: 'pending_review', isApproved: false, isEnabled: false },
+          }),
+        ]);
+      }
+
+      if (req.user) {
+        await auditService.log(req.user.id, `ADMIN_${action.toUpperCase()}_REFERENCE`, docId, { action });
+      }
+      res.status(200).json({ success: true, action, reviewStatus: action === 'archive' ? 'deprecated' : 'pending_review' });
+    } catch (error: any) {
+      res.status(400).json({ success: false, message: error.message || 'Failed to update reference status.' });
+    }
+  }
+
+  /**
+   * Initiate secure account recovery / temporary password reset for a Doctor (Admin only)
+   * POST /api/admin/doctors/:id/reset-password
+   */
+  async resetDoctorPassword(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id;
+      const doctorId = req.params.id as string;
+      const { newPassword } = req.body;
+      if (!newPassword || String(newPassword).trim().length < 8) {
+        res.status(400).json({ success: false, message: 'Temporary password (min 8 characters) is required.' });
+        return;
+      }
+      const doc = await prisma.doctor.findUnique({ where: { id: doctorId } });
+      if (!doc) {
+        res.status(404).json({ success: false, message: 'Doctor profile not found.' });
+        return;
+      }
+      const bcryptModule = await import('bcryptjs');
+      const passwordHash = await bcryptModule.default.hash(String(newPassword).trim(), 12);
+      await prisma.user.update({ where: { id: doc.userId }, data: { passwordHash } });
+      await tokenService.revokeUserTokens(doc.userId);
+      if (adminId) {
+        await auditService.log(adminId, 'ADMIN_RESET_DOCTOR_PASSWORD', doctorId, {}, undefined, {
+          actorRole: 'admin',
+          maskedSummary: 'Initiated password reset for doctor account',
+        });
+      }
+      res.status(200).json({ success: true, message: 'Doctor password updated and existing sessions revoked.' });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: error.message || 'Failed to reset doctor password.' });
+    }
+  }
+
+  /**
+   * Sanitized AI Quality Feedback Reports (Zero patient PII or clinical conversation text)
+   * GET /api/admin/ai/feedback
+   */
+  async getFeedbackReports(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const feedback = await prisma.aIRecommendation.findMany({
+        where: { doctorFeedback: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        take: 40,
+        select: {
+          id: true,
+          recommendationType: true,
+          doctorFeedback: true,
+          feedbackReason: true,
+          createdAt: true,
+        },
+      });
+      res.status(200).json({ success: true, feedback });
+    } catch {
+      res.status(500).json({ success: false, message: 'Failed to load sanitized AI feedback.' });
     }
   }
 

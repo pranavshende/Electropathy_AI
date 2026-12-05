@@ -25,6 +25,8 @@ export interface User {
   role: UserRole;
   accountStatus?: string;
   isActive?: boolean;
+  profilePhotoUrl?: string | null;
+  notificationPrefs?: Record<string, any> | null;
   doctorProfile?: DoctorProfileSummary | null;
 }
 
@@ -119,8 +121,14 @@ export interface AdminOverview {
   patients: {
     totalRecords: number;
   };
+  consultations?: {
+    total: number;
+  };
   knowledgeBase: {
     totalDocuments: number;
+    approved?: number;
+    awaitingReview?: number;
+    archived?: number;
     totalChunks: number;
   };
   recentActivities?: AuditLogItem[];
@@ -418,14 +426,17 @@ export interface InvestigationRecord {
 
 export interface FollowUpRecord {
   id: string;
-  consultationId: string;
+  consultationId?: string | null;
   patientId: string;
+  appointmentType?: 'appointment' | 'follow_up' | string;
   scheduledDate: string;
+  scheduledTime?: string | null;
   purpose: string;
   instructions?: string | null;
+  notes?: string | null;
   status: string;
   patient?: { id: string; patientCode: string; fullName: string; phone?: string | null };
-  consultation?: { id: string; chiefComplaint?: string | null; outcomeStatus?: string | null };
+  consultation?: { id: string; chiefComplaint?: string | null; outcomeStatus?: string | null } | null;
 }
 
 export interface NotificationRecord {
@@ -463,10 +474,14 @@ export interface DoctorDashboardData {
     totalPatients: number;
     todaysConsultations: number;
     upcomingFollowUps: number;
+    overdueFollowUps?: number;
     pendingDrafts: number;
     newRegistrations7d: number;
+    pendingLibraryReviews?: number;
   };
+  recentPatients?: any[];
   recentConsultations: any[];
   upcomingFollowUps: FollowUpRecord[];
   unreadNotifications: NotificationRecord[];
+  recentAiConversations?: any[];
 }

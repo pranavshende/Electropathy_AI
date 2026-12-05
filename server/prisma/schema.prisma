@@ -21,10 +21,12 @@ model User {
   passwordHash   String?         // Required for Doctor & Admin credentials
   userType       String?         // Legacy: 'practitioner' | 'admin' (patient/student decommissioned)
   preferredLang  String          @default("en") // 'en', 'hi', 'mr'
-  role           String          @default("doctor") // Active: 'doctor', 'admin' (legacy: 'patient', 'student', 'practitioner')
-  accountStatus  String          @default("active") // 'active', 'pending_verification', 'suspended', 'decommissioned_patient_account'
-  isActive       Boolean         @default(true)
-  createdAt      DateTime        @default(now())
+  role             String          @default("doctor") // Active: 'doctor', 'admin' (legacy: 'patient', 'student', 'practitioner')
+  accountStatus    String          @default("active") // 'active', 'pending_verification', 'suspended', 'decommissioned_patient_account'
+  isActive         Boolean         @default(true)
+  profilePhotoUrl  String?
+  notificationPrefs Json?
+  createdAt        DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
   doctorProfile  Doctor?
@@ -332,19 +334,22 @@ model Investigation {
 }
 
 model FollowUp {
-  id             String       @id @default(uuid())
-  consultationId String
-  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
-  patientId      String
-  patient        Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  doctorId       String
-  doctor         Doctor       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
-  scheduledDate  DateTime
-  purpose        String
-  instructions   String?
-  status         String       @default("scheduled") // 'scheduled', 'completed', 'missed', 'cancelled'
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  id              String        @id @default(uuid())
+  consultationId  String?
+  consultation    Consultation? @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  patientId       String
+  patient         Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId        String
+  doctor          Doctor        @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  appointmentType String        @default("follow_up") // 'follow_up', 'appointment'
+  scheduledDate   DateTime
+  scheduledTime   String?
+  purpose         String
+  instructions    String?
+  notes           String?
+  status          String        @default("scheduled") // 'scheduled', 'completed', 'missed', 'cancelled'
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@index([doctorId, scheduledDate])
   @@index([patientId, scheduledDate])

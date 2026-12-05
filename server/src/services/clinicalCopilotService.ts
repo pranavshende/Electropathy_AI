@@ -763,6 +763,127 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     });
   }
 
+  async listDoctorConversations(
+    doctorId: string,
+    filters: { mode?: string; patientId?: string; search?: string } = {}
+  ) {
+    const where: any = { doctorId };
+    if (filters.mode && filters.mode !== 'all') where.mode = filters.mode;
+    if (filters.patientId) where.patientId = filters.patientId;
+    if (filters.search?.trim()) {
+      where.OR = [
+        { title: { contains: filters.search.trim(), mode: 'insensitive' } },
+        { messages: { some: { content: { contains: filters.search.trim(), mode: 'insensitive' } } } },
+      ];
+    }
+
+    return prisma.aIConversation.findMany({
+      where,
+      orderBy: { updatedAt: 'desc' },
+      take: 40,
+      include: {
+        patient: { select: { id: true, patientCode: true, fullName: true } },
+        consultation: { select: { id: true, chiefComplaint: true, status: true, visitDate: true } },
+        messages: { take: 1, orderBy: { createdAt: 'desc' }, select: { content: true, role: true, createdAt: true } },
+      },
+    });
+  }
+
+  async getDoctorConversationById(doctorId: string, convId: string) {
+    const conv = await prisma.aIConversation.findUnique({
+      where: { id: convId },
+      include: {
+        patient: { select: { id: true, patientCode: true, fullName: true, age: true, gender: true } },
+        consultation: { select: { id: true, chiefComplaint: true, status: true, visitDate: true } },
+        messages: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (!conv) return null;
+    if (conv.doctorId !== doctorId) {
+      throw new ForbiddenPatientAccessError('Forbidden: AI conversation belongs to another clinician.');
+    }
+    return conv;
+  }
+
+  async renameDoctorConversation(doctorId: string, convId: string, title: string) {
+    const conv = await prisma.aIConversation.findUnique({ where: { id: convId } });
+    if (!conv || conv.doctorId !== doctorId) {
+      throw new ForbiddenPatientAccessError('Conversation not found or unauthorized.');
+    }
+    return prisma.aIConversation.update({
+      where: { id: convId },
+      data: { title: title.trim().slice(0, 120) },
+    });
+  }
+
+  async deleteDoctorConversation(doctorId: string, convId: string) {
+    const conv = await prisma.aIConversation.findUnique({ where: { id: convId } });
+    if (!conv || conv.doctorId !== doctorId) {
+      throw new ForbiddenPatientAccessError('Conversation not found or unauthorized.');
+    }
+    await prisma.aIConversation.delete({ where: { id: convId } });
+    return { deleted: true };
+  }
+
+  async searchMedicalLibrary(filters: { query?: string; category?: string; page?: number; limit?: number } = {}) {
+    const page = Math.max(1, filters.page || 1);
+    const limit = Math.min(40, Math.max(1, filters.limit || 20));
+    const skip = (page - 1) * limit;
+
+    const where: any = {
+      reviewStatus: 'verified',
+      isApproved: true,
+      isEnabled: true,
+    };
+
+    if (filters.category && filters.category !== 'all') {
+      where.collectionType = filters.category;
+    }
+
+    if (filters.query?.trim()) {
+      const q = filters.query.trim();
+      where.OR = [
+        { content: { contains: q, mode: 'insensitive' } },
+        { category: { contains: q, mode: 'insensitive' } },
+        { document: { title: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+
+    const [total, items] = await Promise.all([
+      prisma.knowledgeChunk.count({ where }),
+      prisma.knowledgeChunk.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          collectionType: true,
+          evidenceClass: true,
+          category: true,
+          content: true,
+          metadata: true,
+          createdAt: true,
+          document: {
+            select: {
+              id: true,
+              title: true,
+              sourceName: true,
+              publicationDate: true,
+              evidenceClass: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      items,
+      total,
+      pagination: { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
+  }
+
   async submitRecommendationFeedback(
     doctorId: string,
     recId: string,
@@ -810,7 +931,7 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     return {
       clinicalBrief: ctx.sparseInput
         ? 'Clinical details are currently brief. Please review the targeted follow-up questions below before finalizing a differential diagnosis.'
-        : `Clinical decision support generated from patient history, Stage 3–6 Electropathy convergence (${ctx.resolution.primaryDiseaseState.stateName}), and verified knowledge chunks.`,
+        : `Clinical decision support generated from patient history, Electropathy Treatment Reference (${ctx.resolution.primaryDiseaseState.stateName}), and verified medical literature.`,
       needsMoreInfo: ctx.sparseInput,
       followUpQuestions: followUps,
       differentials: [

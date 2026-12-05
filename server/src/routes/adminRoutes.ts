@@ -24,6 +24,7 @@ router.get('/overview', (req, res) => adminController.getOverview(req, res));
 router.get('/doctors', (req, res) => adminController.getDoctors(req, res));
 router.post('/doctors', (req, res) => adminController.createDoctor(req, res));
 router.patch('/doctors/:id/verify', (req, res) => adminController.verifyDoctor(req, res));
+router.post('/doctors/:id/reset-password', (req, res) => adminController.resetDoctorPassword(req, res));
 
 // User Account Status & Operational Audit Logs
 router.get('/users', (req, res) => adminController.getUsers(req, res));
@@ -37,6 +38,8 @@ router.get('/analytics/outcomes', (req, res) => adminController.getOutcomeAnalyt
 router.get('/datasets', (req, res) => adminController.listDatasets(req, res));
 router.post('/datasets/upload', datasetUpload.single('file'), (req, res) => adminController.uploadDataset(req, res));
 router.post('/datasets/:docId/rollback', (req, res) => adminController.rollbackDataset(req, res));
+router.patch('/datasets/:docId/archive', (req, res) => adminController.archiveOrRestoreDataset(req, res));
+router.get('/ai/feedback', (req, res) => adminController.getFeedbackReports(req, res));
 router.post('/datasets/seed-collections', (req, res) => adminController.seedCollections(req, res));
 router.get('/prompts', (req, res) => adminController.getPrompts(req, res));
 router.put('/prompts', (req, res) => adminController.updatePrompt(req, res));

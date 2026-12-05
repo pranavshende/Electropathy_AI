@@ -60,8 +60,12 @@ router.post('/patients/:patientId/documents', upload.single('file'), (req, res) 
 );
 router.get('/documents/:docId', (req, res) => doctorPatientController.streamDocument(req, res));
 
-// Phase 3: Doctor Dashboard, Consultations, Confirmed Diagnoses, Treatment Plans, Follow-Ups & Notifications
+// Phase 3: Doctor Dashboard, Consultations, Confirmed Diagnoses, Treatment Plans, Appointments, Follow-Ups & Notifications
 router.get('/dashboard', (req, res) => consultationController.getDashboard(req, res));
+router.get('/consultations', (req, res) => consultationController.listConsultations(req, res));
+router.get('/appointments', (req, res) => consultationController.listFollowUps(req, res));
+router.post('/appointments', (req, res) => consultationController.scheduleAppointment(req, res));
+router.patch('/appointments/:id', (req, res) => consultationController.updateAppointment(req, res));
 router.get('/follow-ups', (req, res) => consultationController.listFollowUps(req, res));
 router.patch('/follow-ups/:followUpId', (req, res) => consultationController.updateFollowUpStatus(req, res));
 router.get('/notifications', (req, res) => consultationController.listNotifications(req, res));
@@ -116,9 +120,16 @@ router.post('/consultations/:consultationId/ddx/:ddxId/promote', (req, res) =>
 router.post('/ai/general-knowledge', (req, res) =>
   clinicalCopilotController.sendGeneralKnowledgeQuery(req, res)
 );
+router.get('/ai/conversations', (req, res) => clinicalCopilotController.listConversations(req, res));
+router.get('/ai/conversations/:convId', (req, res) => clinicalCopilotController.getConversationById(req, res));
+router.patch('/ai/conversations/:convId', (req, res) => clinicalCopilotController.renameConversation(req, res));
+router.delete('/ai/conversations/:convId', (req, res) => clinicalCopilotController.deleteConversation(req, res));
 router.post('/ai/recommendations/:recId/feedback', (req, res) =>
   clinicalCopilotController.submitFeedback(req, res)
 );
+
+// Medical Reference Library Search (Verified Knowledge Only) & Doctor Reference Review Gate
+router.get('/medical-library', (req, res) => clinicalCopilotController.searchMedicalLibrary(req, res));
 
 // Clinical Decision Support Copilot & Knowledge Lookup + Doctor Dataset Verification Gate
 router.post('/chat', (_req, res) => {

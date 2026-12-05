@@ -52,9 +52,13 @@ export class ConsultationService {
       pendingDrafts,
       newRegistrations7d,
       upcomingFollowUpsCount,
+      overdueFollowUpsCount,
+      pendingLibraryReviews,
       recentConsultations,
       upcomingFollowUps,
       unreadNotifications,
+      recentPatientsAccess,
+      recentAiConversations,
     ] = await Promise.all([
       prisma.doctorPatientAccess.count({
         where: { doctorId, revokedAt: null },
@@ -63,7 +67,7 @@ export class ConsultationService {
         where: { doctorId, visitDate: { gte: startOfToday } },
       }),
       prisma.consultation.count({
-        where: { doctorId, status: { in: ['draft', 'in_progress'] } },
+        where: { doctorId, status: { in: ['draft', 'in_progress', 'follow_up_required'] } },
       }),
       prisma.patient.count({
         where: {
@@ -77,6 +81,16 @@ export class ConsultationService {
           status: 'scheduled',
           scheduledDate: { gte: startOfToday, lte: nextSevenDays },
         },
+      }),
+      prisma.followUp.count({
+        where: {
+          doctorId,
+          status: 'scheduled',
+          scheduledDate: { lt: startOfToday },
+        },
+      }),
+      prisma.knowledgeDocument.count({
+        where: { reviewStatus: 'pending_review' },
       }),
       prisma.consultation.findMany({
         where: { doctorId },
@@ -104,6 +118,33 @@ export class ConsultationService {
         orderBy: { createdAt: 'desc' },
         take: 15,
       }),
+      prisma.doctorPatientAccess.findMany({
+        where: { doctorId, revokedAt: null },
+        orderBy: { grantedAt: 'desc' },
+        take: 6,
+        include: {
+          patient: {
+            select: {
+              id: true,
+              patientCode: true,
+              fullName: true,
+              age: true,
+              gender: true,
+              phone: true,
+              consultations: { take: 1, orderBy: { visitDate: 'desc' }, select: { visitDate: true, status: true, chiefComplaint: true } },
+            },
+          },
+        },
+      }),
+      prisma.aIConversation.findMany({
+        where: { doctorId },
+        orderBy: { updatedAt: 'desc' },
+        take: 6,
+        include: {
+          patient: { select: { id: true, patientCode: true, fullName: true } },
+          messages: { take: 1, orderBy: { createdAt: 'desc' }, select: { content: true, role: true, createdAt: true } },
+        },
+      }),
     ]);
 
     return {
@@ -111,12 +152,16 @@ export class ConsultationService {
         totalPatients,
         todaysConsultations,
         upcomingFollowUps: upcomingFollowUpsCount,
+        overdueFollowUps: overdueFollowUpsCount,
         pendingDrafts,
         newRegistrations7d,
+        pendingLibraryReviews,
       },
+      recentPatients: recentPatientsAccess.map((a: any) => a.patient),
       recentConsultations,
       upcomingFollowUps,
       unreadNotifications,
+      recentAiConversations,
     };
   }
 
@@ -180,7 +225,7 @@ export class ConsultationService {
     if (updates.outcomeStatus && ['ongoing', 'improved', 'resolved', 'unchanged', 'worsened'].includes(updates.outcomeStatus)) {
       data.outcomeStatus = updates.outcomeStatus;
     }
-    if (updates.status && ['draft', 'in_progress', 'completed'].includes(updates.status)) {
+    if (updates.status && ['draft', 'in_progress', 'completed', 'follow_up_required'].includes(updates.status)) {
       data.status = updates.status;
       if (updates.status === 'completed' && !existing.completedAt) {
         data.completedAt = new Date();
@@ -193,6 +238,59 @@ export class ConsultationService {
     });
 
     return this.getAuthorizedConsultation(doctorId, consultationId);
+  }
+
+  async listDoctorConsultations(
+    doctorId: string,
+    filters: { patientId?: string; status?: string; search?: string; dateFrom?: string; dateTo?: string; page?: number; limit?: number } = {}
+  ) {
+    const page = Math.max(1, filters.page || 1);
+    const limit = Math.min(50, Math.max(1, filters.limit || 20));
+    const skip = (page - 1) * limit;
+
+    const where: any = { doctorId };
+    if (filters.patientId) where.patientId = filters.patientId;
+    if (filters.status && filters.status !== 'all') where.status = filters.status;
+    if (filters.dateFrom || filters.dateTo) {
+      where.visitDate = {};
+      if (filters.dateFrom) where.visitDate.gte = new Date(filters.dateFrom);
+      if (filters.dateTo) {
+        const end = new Date(filters.dateTo);
+        end.setHours(23, 59, 59, 999);
+        where.visitDate.lte = end;
+      }
+    }
+    if (filters.search?.trim()) {
+      const q = filters.search.trim();
+      where.OR = [
+        { chiefComplaint: { contains: q, mode: 'insensitive' } },
+        { provisionalDiagnosis: { contains: q, mode: 'insensitive' } },
+        { patient: { fullName: { contains: q, mode: 'insensitive' } } },
+        { patient: { patientCode: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+
+    const [total, consultations] = await Promise.all([
+      prisma.consultation.count({ where }),
+      prisma.consultation.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { visitDate: 'desc' },
+        include: {
+          patient: { select: { id: true, patientCode: true, fullName: true, age: true, gender: true, phone: true } },
+          confirmedDiagnoses: { orderBy: { confirmedAt: 'desc' } },
+          treatmentPlans: { take: 1, orderBy: { createdAt: 'desc' } },
+          followUps: { take: 2, orderBy: { scheduledDate: 'asc' } },
+        },
+      }),
+    ]);
+
+    return {
+      consultations,
+      total,
+      pagination: { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   async listPatientConsultations(doctorId: string, patientId: string) {
@@ -430,9 +528,121 @@ export class ConsultationService {
     });
   }
 
+  async scheduleAppointment(
+    doctorId: string,
+    userId: string,
+    payload: {
+      patientId: string;
+      consultationId?: string;
+      scheduledDate: string;
+      scheduledTime?: string;
+      appointmentType?: 'appointment' | 'follow_up';
+      purpose: string;
+      instructions?: string;
+      notes?: string;
+    }
+  ) {
+    await doctorPatientService.verifyDoctorPatientAccess(doctorId, payload.patientId);
+    const patient = await prisma.patient.findUnique({ where: { id: payload.patientId } });
+    if (!patient) throw new Error('Patient not found.');
+
+    const scheduledDate = new Date(payload.scheduledDate);
+    if (Number.isNaN(scheduledDate.getTime())) {
+      throw new Error('Invalid appointment date.');
+    }
+
+    return prisma.$transaction(async (tx: any) => {
+      const item = await tx.followUp.create({
+        data: {
+          consultationId: payload.consultationId || null,
+          patientId: payload.patientId,
+          doctorId,
+          appointmentType: payload.appointmentType || (payload.consultationId ? 'follow_up' : 'appointment'),
+          scheduledDate,
+          scheduledTime: payload.scheduledTime?.trim() || null,
+          purpose: payload.purpose.trim(),
+          instructions: payload.instructions?.trim() || null,
+          notes: payload.notes?.trim() || null,
+          status: 'scheduled',
+        },
+        include: {
+          patient: { select: { id: true, patientCode: true, fullName: true, phone: true } },
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          userId,
+          doctorId,
+          patientId: payload.patientId,
+          followUpId: item.id,
+          type: 'follow_up_due',
+          title: `${item.appointmentType === 'appointment' ? 'Appointment' : 'Follow-Up'} Scheduled: ${patient.fullName}`,
+          message: `${item.purpose} on ${scheduledDate.toLocaleDateString()}${item.scheduledTime ? ` at ${item.scheduledTime}` : ''}`,
+          dueAt: scheduledDate,
+        },
+      });
+
+      return item;
+    });
+  }
+
+  async updateAppointment(
+    doctorId: string,
+    followUpId: string,
+    updates: {
+      scheduledDate?: string;
+      scheduledTime?: string;
+      purpose?: string;
+      instructions?: string;
+      notes?: string;
+      status?: string;
+    }
+  ) {
+    const existing = await prisma.followUp.findUnique({ where: { id: followUpId } });
+    if (!existing) throw new Error('Appointment or follow-up not found.');
+    if (existing.doctorId !== doctorId) {
+      throw new ForbiddenPatientAccessError('Forbidden: Appointment belongs to another doctor.');
+    }
+
+    const data: any = {};
+    if (updates.status) {
+      if (!['scheduled', 'completed', 'missed', 'cancelled'].includes(updates.status)) {
+        throw new Error('Invalid appointment status.');
+      }
+      data.status = updates.status;
+    }
+    if (updates.scheduledDate) {
+      const d = new Date(updates.scheduledDate);
+      if (Number.isNaN(d.getTime())) throw new Error('Invalid scheduledDate.');
+      data.scheduledDate = d;
+    }
+    if (updates.scheduledTime !== undefined) data.scheduledTime = updates.scheduledTime?.trim() || null;
+    if (updates.purpose !== undefined) data.purpose = updates.purpose.trim();
+    if (updates.instructions !== undefined) data.instructions = updates.instructions?.trim() || null;
+    if (updates.notes !== undefined) data.notes = updates.notes?.trim() || null;
+
+    return prisma.followUp.update({
+      where: { id: followUpId },
+      data,
+      include: {
+        patient: { select: { id: true, patientCode: true, fullName: true, phone: true } },
+        consultation: { select: { id: true, chiefComplaint: true, outcomeStatus: true } },
+      },
+    });
+  }
+
   async listFollowUps(doctorId: string, status?: string) {
     const where: any = { doctorId };
-    if (status && status !== 'all') where.status = status;
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    if (status === 'overdue') {
+      where.status = 'scheduled';
+      where.scheduledDate = { lt: startOfToday };
+    } else if (status && status !== 'all') {
+      where.status = status;
+    }
 
     return prisma.followUp.findMany({
       where,
@@ -521,16 +731,44 @@ export class ConsultationService {
    * Anonymized clinical outcome aggregates for Operational Admin (ADMIN-08: zero PII)
    */
   async getAnonymizedOutcomeStats() {
-    const grouped = await prisma.consultation.groupBy({
-      by: ['outcomeStatus'],
-      _count: { id: true },
-    });
+    const [grouped, convByMode, feedbackGroups, kbGroups, activeDoctors] = await Promise.all([
+      prisma.consultation.groupBy({
+        by: ['outcomeStatus'],
+        _count: { id: true },
+      }),
+      prisma.aIConversation.groupBy({
+        by: ['mode'],
+        _count: { id: true },
+      }),
+      prisma.aIRecommendation.groupBy({
+        by: ['doctorFeedback'],
+        _count: { id: true },
+      }),
+      prisma.knowledgeDocument.groupBy({
+        by: ['reviewStatus'],
+        _count: { id: true },
+      }),
+      prisma.doctor.count({ where: { verificationStatus: 'verified' } }),
+    ]);
 
     const totalConsultations = grouped.reduce((sum: number, g: any) => sum + g._count.id, 0);
     return {
       totalConsultations,
+      verifiedDoctors: activeDoctors,
       byOutcome: grouped.reduce((acc: Record<string, number>, g: any) => {
         acc[g.outcomeStatus] = g._count.id;
+        return acc;
+      }, {}),
+      aiAdoption: convByMode.reduce((acc: Record<string, number>, g: any) => {
+        acc[g.mode] = g._count.id;
+        return acc;
+      }, {}),
+      feedbackSummary: feedbackGroups.reduce((acc: Record<string, number>, g: any) => {
+        acc[g.doctorFeedback || 'unrated'] = g._count.id;
+        return acc;
+      }, {}),
+      knowledgeSummary: kbGroups.reduce((acc: Record<string, number>, g: any) => {
+        acc[g.reviewStatus] = g._count.id;
         return acc;
       }, {}),
     };

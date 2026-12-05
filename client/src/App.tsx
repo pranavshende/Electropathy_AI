@@ -9,24 +9,42 @@ import { api } from './services/api';
 import { User } from './types';
 import { LanguageProvider } from './i18n/LanguageContext';
 import { Language } from './i18n/translations';
+import { ShieldAlert, LogOut, RefreshCw } from 'lucide-react';
 
 const AdminPortal = lazy(() => import('./components/AdminPortal').then((m) => ({ default: m.AdminPortal })));
+const DoctorAiAssistantPage = lazy(() =>
+  import('./components/DoctorAiAssistantPage').then((m) => ({ default: m.DoctorAiAssistantPage }))
+);
 const DoctorPatientsDirectory = lazy(() =>
   import('./components/DoctorPatientsDirectory').then((m) => ({ default: m.DoctorPatientsDirectory }))
 );
-const ClinicalCopilotPanel = lazy(() =>
-  import('./components/ClinicalCopilotPanel').then((m) => ({ default: m.ClinicalCopilotPanel }))
+const DoctorConsultationsPage = lazy(() =>
+  import('./components/DoctorConsultationsPage').then((m) => ({ default: m.DoctorConsultationsPage }))
 );
-const DoctorKnowledgeVerifyView = lazy(() =>
-  import('./components/DoctorKnowledgeVerifyView').then((m) => ({ default: m.DoctorKnowledgeVerifyView }))
+const DoctorPatientHistoryPage = lazy(() =>
+  import('./components/DoctorPatientHistoryPage').then((m) => ({ default: m.DoctorPatientHistoryPage }))
+);
+const DoctorAppointmentsPage = lazy(() =>
+  import('./components/DoctorAppointmentsPage').then((m) => ({ default: m.DoctorAppointmentsPage }))
+);
+const DoctorMedicalLibraryPage = lazy(() =>
+  import('./components/DoctorMedicalLibraryPage').then((m) => ({ default: m.DoctorMedicalLibraryPage }))
+);
+const DoctorSettingsPage = lazy(() =>
+  import('./components/DoctorSettingsPage').then((m) => ({ default: m.DoctorSettingsPage }))
 );
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [currentLang, setCurrentLang] = useState('en');
-  const [activeTab, setActiveTab] = useState<DoctorNavTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<DoctorNavTab>('overview');
   const [isAdminRoute, setIsAdminRoute] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  // Cross-tab context links (Patient Profile, Consultation, AI Assistant thread)
+  const [targetPatientId, setTargetPatientId] = useState<string | null>(null);
+  const [targetConsultationId, setTargetConsultationId] = useState<string | null>(null);
+  const [targetAiConvId, setTargetAiConvId] = useState<string | null>(null);
 
   useEffect(() => {
     const checkRoute = () => {
@@ -41,19 +59,26 @@ export default function App() {
     return () => window.removeEventListener('popstate', checkRoute);
   }, []);
 
+  const refreshMe = async () => {
+    const res = await api.getMe();
+    if (res.success && res.user && (res.user.role === 'doctor' || res.user.role === 'admin')) {
+      setUser(res.user);
+      setCurrentLang(res.user.preferredLang || 'en');
+      if (res.user.role === 'admin') {
+        setIsAdminRoute(true);
+      }
+      return true;
+    }
+    return false;
+  };
+
   useEffect(() => {
     const checkAuth = async () => {
       const token = localStorage.getItem('electropathy_token');
       if (token) {
         try {
-          const res = await api.getMe();
-          if (res.success && res.user && (res.user.role === 'doctor' || res.user.role === 'admin')) {
-            setUser(res.user);
-            setCurrentLang(res.user.preferredLang || 'en');
-            if (res.user.role === 'admin') {
-              setIsAdminRoute(true);
-            }
-          } else {
+          const ok = await refreshMe();
+          if (!ok) {
             await api.logout();
             setUser(null);
           }
@@ -77,7 +102,7 @@ export default function App() {
     if (authenticatedUser.role === 'admin') {
       setIsAdminRoute(true);
     } else {
-      setActiveTab('dashboard');
+      setActiveTab('overview');
     }
   };
 
@@ -90,7 +115,10 @@ export default function App() {
     await api.logout();
     setUser(null);
     setIsAdminRoute(false);
-    setActiveTab('dashboard');
+    setActiveTab('overview');
+    setTargetPatientId(null);
+    setTargetConsultationId(null);
+    setTargetAiConvId(null);
   };
 
   const handleExitAdmin = () => {
@@ -107,22 +135,21 @@ export default function App() {
   if (loading) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ color: '#0F4C81', fontWeight: 600 }}>Loading Electropathy AI Clinical Portal...</div>
+        <div style={{ color: '#0B2D3E', fontWeight: 700 }}>Loading Electropathy AI Workspace...</div>
       </div>
     );
   }
+
+  const isDoctorPendingOrSuspended =
+    user && user.role === 'doctor' && user.doctorProfile?.verificationStatus !== 'verified';
 
   return (
     <ThemeProvider>
       <LanguageProvider initialLang={currentLang as Language} onLanguageChanged={(lang) => setCurrentLang(lang)}>
         {isAdminRoute || user?.role === 'admin' ? (
-          <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-            <main style={{ flex: 1, padding: '8px 16px 40px', display: 'flex', flexDirection: 'column' }}>
-              <Suspense fallback={<div style={{ padding: 24, color: '#0F4C81' }}>Loading Admin Governance Portal...</div>}>
-                <AdminPortal onBackToApp={handleExitAdmin} />
-              </Suspense>
-            </main>
-          </div>
+          <Suspense fallback={<div style={{ padding: 28, color: '#0B2D3E', fontWeight: 600 }}>Loading Admin Dashboard...</div>}>
+            <AdminPortal onBackToApp={handleExitAdmin} />
+          </Suspense>
         ) : !user ? (
           <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
             <Navbar
@@ -138,42 +165,146 @@ export default function App() {
             </main>
             <MedicalDisclaimer compact />
           </div>
+        ) : isDoctorPendingOrSuspended ? (
+          <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'var(--bg-page)' }}>
+            <div className="theme-card" style={{ maxWidth: '500px', width: '100%', background: '#FFFFFF', borderRadius: '18px', border: '1px solid var(--border-light)', padding: '28px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <ShieldAlert size={42} color={user.doctorProfile?.verificationStatus === 'suspended' ? '#DC2626' : '#D97706'} style={{ margin: '0 auto' }} />
+              <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800 }}>
+                {user.doctorProfile?.verificationStatus === 'suspended'
+                  ? 'Clinical Account Suspended'
+                  : 'Doctor Account Awaiting Verification'}
+              </h2>
+              <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                {user.doctorProfile?.verificationStatus === 'suspended'
+                  ? 'Your practitioner access has been temporarily suspended by an Administrator. Please contact your clinic administrator for assistance.'
+                  : 'Thank you for signing in. Your medical registration credentials are currently awaiting Administrator verification before clinical tools and patient records can be unlocked.'}
+              </p>
+              <div style={{ padding: '12px', borderRadius: '10px', background: 'var(--bg-page)', fontSize: '0.8rem', textAlign: 'left' }}>
+                <div><strong>Name:</strong> {user.fullName || 'Clinician'}</div>
+                <div><strong>Email:</strong> {user.email || '—'}</div>
+                <div><strong>Registration No:</strong> {user.doctorProfile?.registrationNo || 'Pending review'}</div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', marginTop: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => refreshMe()}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 16px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  <RefreshCw size={14} /> Check Approval Status
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#0B2D3E', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  <LogOut size={14} /> Sign Out
+                </button>
+              </div>
+            </div>
+          </div>
         ) : (
-          <div style={{ minHeight: '100vh', display: 'flex' }}>
-            <div className="hide-on-mobile">
+          <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ flex: 1, display: 'flex' }} className="doctor-shell">
               <ClinicalSidebar
                 user={user}
                 activeTab={activeTab}
-                onSelectTab={setActiveTab}
+                onSelectTab={(tab) => {
+                  setActiveTab(tab);
+                  if (tab !== 'patients' && tab !== 'history') setTargetPatientId(null);
+                  if (tab !== 'consultations') setTargetConsultationId(null);
+                }}
                 onLogout={handleLogout}
                 onLanguageChange={(lang) => setCurrentLang(lang)}
               />
-            </div>
 
-            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-              <div className="hide-on-desktop">
-                <Navbar
-                  user={user}
-                  currentLang={currentLang}
-                  onLanguageChange={(lang) => setCurrentLang(lang)}
-                  onLogout={handleLogout}
-                  activeTab={activeTab === 'verify_kb' ? 'dashboard' : activeTab}
-                  onTabChange={(tab) => setActiveTab(tab)}
-                />
+              <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                <main style={{ flex: 1, padding: '20px' }}>
+                  <Suspense fallback={<div style={{ padding: 28, color: '#0B2D3E', fontWeight: 600 }}>Loading section...</div>}>
+                    {activeTab === 'overview' && (
+                      <DoctorDashboard
+                        user={user}
+                        onNavigateTab={(tab) => setActiveTab(tab)}
+                        onOpenPatientProfile={(pid) => {
+                          setTargetPatientId(pid);
+                          setActiveTab('patients');
+                        }}
+                        onOpenConsultationId={(cid) => {
+                          setTargetConsultationId(cid);
+                          setActiveTab('consultations');
+                        }}
+                        onOpenAiConversation={(convId, pid, cid) => {
+                          setTargetAiConvId(convId);
+                          setTargetPatientId(pid || null);
+                          setTargetConsultationId(cid || null);
+                          setActiveTab('ai_assistant');
+                        }}
+                      />
+                    )}
+                    {activeTab === 'ai_assistant' && (
+                      <DoctorAiAssistantPage
+                        initialConversationId={targetAiConvId}
+                        initialPatientId={targetPatientId}
+                        initialConsultationId={targetConsultationId}
+                        onClearInitial={() => {
+                          setTargetAiConvId(null);
+                          setTargetConsultationId(null);
+                        }}
+                      />
+                    )}
+                    {activeTab === 'patients' && (
+                      <DoctorPatientsDirectory
+                        initialPatientId={targetPatientId}
+                        onClearInitial={() => setTargetPatientId(null)}
+                        onAskAiAboutPatient={(pid, cid) => {
+                          setTargetPatientId(pid);
+                          setTargetConsultationId(cid || null);
+                          setTargetAiConvId(null);
+                          setActiveTab('ai_assistant');
+                        }}
+                      />
+                    )}
+                    {activeTab === 'consultations' && (
+                      <DoctorConsultationsPage
+                        initialConsultationId={targetConsultationId}
+                        onClearInitial={() => setTargetConsultationId(null)}
+                      />
+                    )}
+                    {activeTab === 'history' && (
+                      <DoctorPatientHistoryPage
+                        initialPatientId={targetPatientId}
+                        onOpenPatientProfile={(pid) => {
+                          setTargetPatientId(pid);
+                          setActiveTab('patients');
+                        }}
+                        onOpenConsultation={(cid) => {
+                          setTargetConsultationId(cid);
+                          setActiveTab('consultations');
+                        }}
+                      />
+                    )}
+                    {activeTab === 'appointments' && (
+                      <DoctorAppointmentsPage
+                        onOpenConsultation={(cid) => {
+                          setTargetConsultationId(cid);
+                          setActiveTab('consultations');
+                        }}
+                      />
+                    )}
+                    {activeTab === 'library' && <DoctorMedicalLibraryPage />}
+                    {activeTab === 'settings' && (
+                      <DoctorSettingsPage
+                        user={user}
+                        onUserUpdated={(updated) => {
+                          setUser(updated);
+                          setCurrentLang(updated.preferredLang || 'en');
+                        }}
+                      />
+                    )}
+                  </Suspense>
+                </main>
+
+                <MedicalDisclaimer compact />
               </div>
-
-              <main style={{ flex: 1, padding: '20px' }}>
-                <Suspense fallback={<div style={{ padding: 24, color: '#0F4C81' }}>Loading Clinical Module...</div>}>
-                  {activeTab === 'dashboard' && (
-                    <DoctorDashboard onOpenPatientsDirectory={() => setActiveTab('patients')} />
-                  )}
-                  {activeTab === 'patients' && <DoctorPatientsDirectory />}
-                  {activeTab === 'copilot' && <ClinicalCopilotPanel mode="general_knowledge" />}
-                  {activeTab === 'verify_kb' && <DoctorKnowledgeVerifyView />}
-                </Suspense>
-              </main>
-
-              <MedicalDisclaimer compact />
             </div>
           </div>
         )}

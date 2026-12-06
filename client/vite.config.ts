@@ -3,6 +3,8 @@ import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
+const apiProxyTarget = process.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:5000';
+
 export default defineConfig({
   plugins: [
     react(),
@@ -13,23 +15,27 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: apiProxyTarget,
         changeOrigin: true
       },
       '/auth': {
-        target: 'http://localhost:5000',
+        target: apiProxyTarget,
+        changeOrigin: true
+      },
+      '/doctor': {
+        target: apiProxyTarget,
         changeOrigin: true
       },
       '/patients': {
-        target: 'http://localhost:5000',
+        target: apiProxyTarget,
         changeOrigin: true
       },
       '/conversations': {
-        target: 'http://localhost:5000',
+        target: apiProxyTarget,
         changeOrigin: true
       },
       '/admin': {
-        target: 'http://localhost:5000',
+        target: apiProxyTarget,
         changeOrigin: true
       }
     }

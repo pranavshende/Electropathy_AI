@@ -978,7 +978,10 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
       {reportData && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px' }}>
           <div style={{ background: '#FFFFFF', color: '#0F172A', borderRadius: '16px', maxWidth: '680px', width: '100%', padding: '24px', maxHeight: '88vh', overflowY: 'auto' }}>
-            <h3 style={{ marginTop: 0 }}>{reportData.clinic.clinicName} — Consultation Summary</h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+              <img src="/logo-mark.png" alt="Electropathy AI" style={{ width: '30px', height: '30px', borderRadius: '7px', objectFit: 'cover', backgroundColor: '#08142E' }} />
+              <h3 style={{ margin: 0 }}>{reportData.clinic.clinicName} — Consultation Summary</h3>
+            </div>
             <p style={{ fontSize: '0.82rem', color: '#475569' }}>
               <strong>Doctor:</strong> {reportData.clinic.doctorName} | <strong>Patient:</strong> {reportData.patient.fullName} ({reportData.patient.patientCode})
             </p>

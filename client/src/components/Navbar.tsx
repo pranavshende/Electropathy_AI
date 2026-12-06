@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Stethoscope, Sun, Moon } from 'lucide-react';
+import { Stethoscope, Sun, Moon } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { Language } from '../i18n/translations';
 import { useTheme } from './ThemeContext';
@@ -26,7 +26,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentLang, onLanguageChange })
         {/* Classic Brand Wordmark */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0, userSelect: 'none' }}>
           <div className="nav-logo-icon">
-            <Activity size={17} />
+            <img src="/logo-mark.png" alt="Electropathy AI Logo" />
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

@@ -569,9 +569,24 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
         </button>
 
         <div className="theme-card" style={{ backgroundColor: '#FFFFFF', borderRadius: '20px', border: '1px solid #E2E8F0', padding: '28px', boxShadow: '0 20px 40px -15px rgba(15, 23, 42, 0.1)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
-            <ShieldCheck size={24} color="#0F766E" />
-            <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800 }}>Admin Dashboard Sign-In</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
+            <div
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '10px',
+                background: '#08142E',
+                border: '1px solid rgba(15, 76, 92, 0.2)',
+                overflow: 'hidden',
+                flexShrink: 0,
+              }}
+            >
+              <img src="/logo-mark.png" alt="Electropathy AI Logo" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+            </div>
+            <div>
+              <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.3rem', fontWeight: 600 }}>Admin Dashboard Sign-In</h2>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Electropathy AI Governance Portal</div>
+            </div>
           </div>
           <p style={{ fontSize: '0.82rem', color: '#64748B', marginBottom: '18px' }}>
             Sign in with administrator credentials and 2-step mobile verification.
@@ -672,8 +687,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', padding: '18px 12px', color: '#E2E8F0', position: 'relative' }}>
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '4px 6px', marginBottom: '22px' }}>
-          <div style={{ width: '34px', height: '34px', borderRadius: '9px', background: '#0F4C5C', border: '1px solid rgba(255,255,255,0.14)', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <ShieldCheck size={17} />
+          <div style={{ width: '36px', height: '36px', borderRadius: '9px', background: '#08142E', border: '1px solid rgba(255,255,255,0.16)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <img src="/logo-mark.png" alt="Electropathy AI Logo" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
           </div>
           <div>
             <div className="font-editorial" style={{ fontWeight: 600, fontSize: '1.05rem', color: '#F8FAFC' }}>{brandingPrefs.platformName || 'Electropathy AI'}</div>
@@ -796,7 +811,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
         <button type="button" onClick={() => setMobileMenuOpen(true)} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '8px', padding: '6px', color: '#FFF', display: 'flex' }}>
           <Menu size={20} />
         </button>
-        <span className="font-editorial" style={{ fontWeight: 600, fontSize: '1rem' }}>Admin Portal</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <img
+            src="/logo-mark.png"
+            alt="Electropathy AI"
+            style={{ width: '28px', height: '28px', borderRadius: '7px', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.16)' }}
+          />
+          <span className="font-editorial" style={{ fontWeight: 600, fontSize: '1rem', color: '#F8FAFC' }}>Admin Portal</span>
+        </div>
         <button type="button" onClick={() => openProfileSettings('profile')} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '8px', padding: '6px 10px', color: '#FFF', fontSize: '0.76rem', fontWeight: 600 }}>
           Settings
         </button>

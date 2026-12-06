@@ -147,8 +147,13 @@ export default function App() {
 
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ color: '#0B2D3E', fontWeight: 700 }}>Loading Electropathy AI Workspace...</div>
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '14px', background: 'var(--bg-page)' }}>
+        <img
+          src="/logo.png"
+          alt="Electropathy AI"
+          style={{ width: '96px', height: '91px', padding: '6px', borderRadius: '18px', objectFit: 'contain', backgroundColor: '#08142E', boxShadow: '0 8px 24px rgba(8, 20, 46, 0.16)' }}
+        />
+        <div className="font-editorial" style={{ color: 'var(--primary)', fontWeight: 600, fontSize: '1.05rem' }}>Loading Electropathy AI Workspace...</div>
       </div>
     );
   }
@@ -176,8 +181,13 @@ export default function App() {
           </div>
         ) : isDoctorPendingOrSuspended ? (
           <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'var(--bg-page)' }}>
-            <div className="theme-card" style={{ maxWidth: '500px', width: '100%', background: '#FFFFFF', borderRadius: '18px', border: '1px solid var(--border-light)', padding: '28px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <ShieldAlert size={42} color={user.doctorProfile?.verificationStatus === 'suspended' ? '#DC2626' : '#D97706'} style={{ margin: '0 auto' }} />
+            <div className="theme-card" style={{ maxWidth: '500px', width: '100%', background: 'var(--bg-surface)', borderRadius: '18px', border: '1px solid var(--border-light)', padding: '28px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <img
+                src="/logo.png"
+                alt="Electropathy AI"
+                style={{ width: '76px', height: '72px', padding: '4px', borderRadius: '14px', objectFit: 'contain', backgroundColor: '#08142E', margin: '0 auto 2px' }}
+              />
+              <ShieldAlert size={34} color={user.doctorProfile?.verificationStatus === 'suspended' ? '#DC2626' : '#D97706'} style={{ margin: '0 auto' }} />
               <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800 }}>
                 {user.doctorProfile?.verificationStatus === 'suspended'
                   ? 'Clinical Account Suspended'

@@ -19,7 +19,6 @@ import {
   ChevronUp,
   Menu,
   X,
-  Activity,
 } from 'lucide-react';
 import { User } from '../types';
 import { useTheme } from './ThemeContext';
@@ -279,19 +278,19 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
             <div
               style={{
-                width: '34px',
-                height: '34px',
+                width: '36px',
+                height: '36px',
                 borderRadius: '9px',
-                background: '#0F4C5C',
-                border: '1px solid rgba(255,255,255,0.14)',
-                color: '#FFFFFF',
+                background: '#08142E',
+                border: '1px solid rgba(255,255,255,0.16)',
+                overflow: 'hidden',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
               }}
             >
-              <Activity size={17} />
+              <img src="/logo-mark.png" alt="Electropathy AI Logo" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
             </div>
             {(!collapsed || isMobileDrawer) && (
               <div style={{ overflow: 'hidden' }}>
@@ -496,7 +495,14 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
           >
             <Menu size={20} />
           </button>
-          <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>Electropathy AI</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <img
+              src="/logo-mark.png"
+              alt="Electropathy AI"
+              style={{ width: '28px', height: '28px', borderRadius: '7px', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.16)' }}
+            />
+            <div className="font-editorial" style={{ fontWeight: 700, fontSize: '1rem', color: '#F8FAFC' }}>Electropathy AI</div>
+          </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <button

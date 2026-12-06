@@ -202,9 +202,35 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       <div className="hero-grid-responsive">
         {/* LEFT COLUMN: CLASSIC EDITORIAL CLINICAL BRIEFING */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '22px', paddingTop: '8px' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--primary)' }}>
-            <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#2A6F68' }} />
-            <span>Doctor &amp; Clinic Clinical Workspace</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <div
+              style={{
+                width: '76px',
+                height: '72px',
+                padding: '4px',
+                borderRadius: '14px',
+                backgroundColor: '#08142E',
+                border: '1px solid rgba(15, 76, 92, 0.25)',
+                overflow: 'hidden',
+                boxShadow: '0 6px 16px rgba(8, 20, 46, 0.14)',
+                flexShrink: 0,
+              }}
+            >
+              <img
+                src="/logo.png"
+                alt="Electropathy AI Logo"
+                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+              />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--primary)' }}>
+                <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#2A6F68' }} />
+                <span>Doctor &amp; Clinic Clinical Workspace</span>
+              </div>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500 }}>
+                Electropathy Clinical Decision Support Platform
+              </span>
+            </div>
           </div>
 
           <div>
@@ -336,6 +362,24 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </div>
 
           <div style={{ textAlign: 'center', marginBottom: '18px' }}>
+            <div
+              style={{
+                width: '48px',
+                height: '48px',
+                margin: '0 auto 10px',
+                borderRadius: '12px',
+                backgroundColor: '#08142E',
+                border: '1px solid var(--border-medium)',
+                overflow: 'hidden',
+                boxShadow: '0 4px 12px rgba(8, 20, 46, 0.12)',
+              }}
+            >
+              <img
+                src="/logo-mark.png"
+                alt="Electropathy AI"
+                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              />
+            </div>
             <h2 className="font-editorial" style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px' }}>
               {step === 'recovery'
                 ? 'Set New Password'

@@ -24,6 +24,8 @@ router.get('/overview', (req, res) => adminController.getOverview(req, res));
 router.get('/doctors', (req, res) => adminController.getDoctors(req, res));
 router.post('/doctors', (req, res) => adminController.createDoctor(req, res));
 router.patch('/doctors/:id/verify', (req, res) => adminController.verifyDoctor(req, res));
+router.patch('/doctors/:id/reviewer', (req, res) => adminController.setReviewerPermission(req, res));
+router.get('/doctors/:id/activity', (req, res) => adminController.getDoctorActivity(req, res));
 router.post('/doctors/:id/reset-password', (req, res) => adminController.resetDoctorPassword(req, res));
 
 // User Account Status & Operational Audit Logs
@@ -35,11 +37,18 @@ router.get('/audit-logs', (req, res) => adminController.getAuditLogs(req, res));
 // Knowledge Base, Multi-Format Dataset Ingestion, Prompts, Health & Anonymized Outcome Governance
 router.get('/health', (req, res) => adminController.getSystemHealth(req, res));
 router.get('/analytics/outcomes', (req, res) => adminController.getOutcomeAnalytics(req, res));
+router.get('/analytics/export', (req, res) => adminController.exportOutcomeAnalyticsCsv(req, res));
 router.get('/datasets', (req, res) => adminController.listDatasets(req, res));
+router.get('/datasets/:docId/versions', (req, res) => adminController.getDatasetVersions(req, res));
 router.post('/datasets/upload', datasetUpload.single('file'), (req, res) => adminController.uploadDataset(req, res));
 router.post('/datasets/:docId/rollback', (req, res) => adminController.rollbackDataset(req, res));
 router.patch('/datasets/:docId/archive', (req, res) => adminController.archiveOrRestoreDataset(req, res));
 router.get('/ai/feedback', (req, res) => adminController.getFeedbackReports(req, res));
+router.patch('/ai/feedback/:id', (req, res) => adminController.resolveFeedback(req, res));
+router.get('/knowledge-requests', (req, res) => adminController.listKnowledgeRequests(req, res));
+router.patch('/knowledge-requests/:id', (req, res) => adminController.resolveKnowledgeRequest(req, res));
+router.get('/settings', (req, res) => adminController.getPlatformSettings(req, res));
+router.put('/settings', (req, res) => adminController.updatePlatformSettings(req, res));
 router.post('/datasets/seed-collections', (req, res) => adminController.seedCollections(req, res));
 router.get('/prompts', (req, res) => adminController.getPrompts(req, res));
 router.put('/prompts', (req, res) => adminController.updatePrompt(req, res));

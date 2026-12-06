@@ -54,6 +54,10 @@ export class RagService {
   private queryEmbeddingCache: Map<string, number[]> = new Map();
   private readonly MAX_EMBED_CACHE = 500;
 
+  invalidateCache(): void {
+    this.queryEmbeddingCache.clear();
+  }
+
   /**
    * Generates a 768-dim embedding via Gemini embedding API with cache, fast circuit-breaker + deterministic fallback.
    */

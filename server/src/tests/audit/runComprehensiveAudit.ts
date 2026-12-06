@@ -156,6 +156,7 @@ async function runAudit() {
         mobileNumber: `9805${suffix}`,
         password: 'ProvPassword#2026',
         registrationNo: `REG-${suffix}`,
+        autoVerify: true,
       },
       { headers: { Authorization: `Bearer ${adminToken}` } }
     );

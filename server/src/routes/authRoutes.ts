@@ -10,6 +10,7 @@ router.post('/login', loginLimiter, (req, res) => authController.loginWithPasswo
 router.post('/verify-2fa', otpVerifyLimiter, (req, res) => authController.verify2fa(req, res));
 router.post('/resend-2fa', otpRequestLimiter, (req, res) => authController.resend2fa(req, res));
 router.post('/refresh', (req, res) => authController.refresh(req, res));
+router.post('/complete-password-reset', otpVerifyLimiter, (req, res) => authController.completePasswordReset(req, res));
 
 // Discontinued public patient OTP registration & patient password reset routes (410 Gone)
 router.post('/send-otp', (req, res) => authController.discontinuedPatientEndpoint(req, res));

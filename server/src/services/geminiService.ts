@@ -1,6 +1,7 @@
 import axios from 'axios';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
+import { prisma } from '../db/prisma.js';
 import { piiRedactionService, KnownPatientPII } from './piiRedactionService.js';
 
 dotenv.config();
@@ -30,6 +31,17 @@ interface DailyBudgetBucket {
   requests: number;
 }
 
+const MODEL_PRICING_PER_1M: Record<string, { input: number; output: number }> = {
+  'gemini-2.5-flash': { input: 0.3, output: 2.5 },
+  'gemini-2.0-flash': { input: 0.1, output: 0.4 },
+  'gemini-robotics-er-2-preview': { input: 0.3, output: 2.5 },
+};
+
+function estimateRequestCostUsd(model: string, promptTokens: number, outputTokens: number, cacheHit: boolean): number {
+  if (cacheHit) return 0;
+  const pricing = MODEL_PRICING_PER_1M[model] || MODEL_PRICING_PER_1M['gemini-2.5-flash']!;
+  return Number((((promptTokens * pricing.input) + (outputTokens * pricing.output)) / 1_000_000).toFixed(6));
+}
 interface CacheEntry {
   response: GeminiResponse;
   expiresAt: number;
@@ -39,6 +51,10 @@ class GeminiService {
   // Zero-PHI cache strictly for general-knowledge / educational queries (NEVER patient-specific queries)
   private generalKnowledgeCache: Map<string, CacheEntry> = new Map();
   private inFlightDedupe: Map<string, Promise<GeminiResponse>> = new Map();
+
+  invalidateGeneralCache(): void {
+    this.generalKnowledgeCache.clear();
+  }
   private doctorDailyBudgets: Map<string, DailyBudgetBucket> = new Map();
   private readonly MAX_DOCTOR_DAILY_TOKENS = Number(process.env.MAX_DOCTOR_DAILY_TOKENS || 250_000);
   private readonly CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
@@ -209,6 +225,26 @@ class GeminiService {
 
           this.recordTokenUsage(options?.doctorId, totalTokens);
 
+          if (options?.doctorId) {
+            prisma.aITelemetryLog
+              .create({
+                data: {
+                  doctorId: options.doctorId,
+                  mode: options?.responseMimeType === 'application/json' ? 'patient_consultation' : 'general_knowledge',
+                  model,
+                  promptTokens,
+                  outputTokens,
+                  totalTokens,
+                  cachedTokens: Number(meta.cachedContentTokenCount ?? 0),
+                  latencyMs: Date.now() - startTime,
+                  estimatedCostUsd: estimateRequestCostUsd(model, promptTokens, outputTokens, false),
+                  cacheHit: false,
+                  aborted: false,
+                },
+              })
+              .catch(() => {});
+          }
+
           const result: GeminiResponse = {
             text,
             model,
@@ -278,6 +314,284 @@ class GeminiService {
       model: res.model,
       latencyMs: res.latencyMs,
       usage: res.usage,
+    };
+  }
+
+  /**
+   * True SSE Token Streaming against Gemini streamGenerateContent with AbortSignal propagation & TTFT measurement.
+   */
+  async streamText(
+    prompt: string,
+    systemInstruction: string,
+    callbacks: {
+      onToken: (chunk: string) => void;
+      signal?: AbortSignal;
+    },
+    options?: {
+      temperature?: number;
+      maxOutputTokens?: number;
+      model?: string;
+      knownPii?: KnownPatientPII;
+      doctorId?: string;
+      allowZeroPhiCache?: boolean;
+    }
+  ): Promise<GeminiResponse & { ttftMs: number; aborted: boolean }> {
+    const apiKey = this.getApiKey();
+    const startTime = Date.now();
+    let ttftMs = 0;
+    const primaryModel = options?.model || 'gemini-2.5-flash';
+    const fallbackModels = ['gemini-2.0-flash'];
+
+    const safePrompt = piiRedactionService.redact(prompt, options?.knownPii);
+    const safeSystem = piiRedactionService.redact(systemInstruction, options?.knownPii);
+    const estPromptTokens = Math.ceil((safePrompt.length + safeSystem.length) / 4);
+    this.checkAndReserveBudget(options?.doctorId, estPromptTokens);
+
+    const canUseCache = Boolean(options?.allowZeroPhiCache && !options?.knownPii);
+    const cacheKey = canUseCache
+      ? crypto.createHash('sha256').update(`${primaryModel}|stream|${safeSystem}|${safePrompt}`).digest('hex')
+      : null;
+
+    if (cacheKey) {
+      const cached = this.generalKnowledgeCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        // Emit cached tokens cleanly in word chunks for instant responsive UX
+        const parts = cached.response.text.match(/.{1,64}(\s|$)/g) || [cached.response.text];
+        for (const p of parts) {
+          if (callbacks.signal?.aborted) break;
+          if (!ttftMs) ttftMs = Math.max(1, Date.now() - startTime);
+          callbacks.onToken(p);
+        }
+        return {
+          ...cached.response,
+          latencyMs: Date.now() - startTime,
+          ttftMs: ttftMs || 1,
+          aborted: Boolean(callbacks.signal?.aborted),
+          usage: { ...cached.response.usage, cacheHit: true },
+        };
+      }
+    }
+
+    const modelsToTry = [primaryModel, ...fallbackModels.filter((m) => m !== primaryModel)];
+    let lastError: any = null;
+
+    for (const model of modelsToTry) {
+      if (callbacks.signal?.aborted) {
+        return {
+          text: '',
+          model,
+          latencyMs: Date.now() - startTime,
+          ttftMs: 0,
+          aborted: true,
+          usage: { promptTokens: estPromptTokens, outputTokens: 0, totalTokens: estPromptTokens, cacheHit: false },
+        };
+      }
+
+      const timeoutCtrl = new AbortController();
+      const timeoutTimer = setTimeout(() => timeoutCtrl.abort(), 35_000);
+      const onParentAbort = () => timeoutCtrl.abort();
+      callbacks.signal?.addEventListener('abort', onParentAbort, { once: true });
+
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${apiKey}`;
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: timeoutCtrl.signal,
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: safePrompt }] }],
+            systemInstruction: { parts: [{ text: safeSystem }] },
+            generationConfig: {
+              temperature: options?.temperature ?? 0.2,
+              maxOutputTokens: options?.maxOutputTokens || 1536,
+            },
+          }),
+        });
+
+        if (!response.ok || !response.body) {
+          throw new Error(`Gemini stream failed (${response.status})`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let fullText = '';
+        let promptTokens = estPromptTokens;
+        let outputTokens = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line.startsWith('data:')) continue;
+            const jsonStr = line.slice(5).trim();
+            if (!jsonStr || jsonStr === '[DONE]') continue;
+            try {
+              const parsed = JSON.parse(jsonStr);
+              const chunkText = parsed?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+              if (chunkText) {
+                if (!ttftMs) ttftMs = Date.now() - startTime;
+                fullText += chunkText;
+                callbacks.onToken(chunkText);
+              }
+              if (parsed?.usageMetadata) {
+                promptTokens = Number(parsed.usageMetadata.promptTokenCount ?? promptTokens);
+                outputTokens = Number(parsed.usageMetadata.candidatesTokenCount ?? Math.ceil(fullText.length / 4));
+              }
+            } catch {
+              // Ignore partial SSE JSON fragments
+            }
+          }
+        }
+
+        const totalTokens = promptTokens + (outputTokens || Math.ceil(fullText.length / 4));
+        const outTokens = outputTokens || Math.ceil(fullText.length / 4);
+        this.recordTokenUsage(options?.doctorId, totalTokens);
+
+        const result: GeminiResponse = {
+          text: fullText,
+          model,
+          latencyMs: Date.now() - startTime,
+          usage: { promptTokens, outputTokens: outTokens, totalTokens, cacheHit: false },
+        };
+
+        if (options?.doctorId) {
+          prisma.aITelemetryLog
+            .create({
+              data: {
+                doctorId: options.doctorId,
+                mode: options?.knownPii ? 'patient_consultation' : 'general_knowledge',
+                model,
+                promptTokens,
+                outputTokens: outTokens,
+                totalTokens,
+                latencyMs: result.latencyMs,
+                ttftMs: ttftMs || result.latencyMs,
+                estimatedCostUsd: estimateRequestCostUsd(model, promptTokens, outTokens, false),
+                cacheHit: false,
+                aborted: Boolean(callbacks.signal?.aborted),
+              },
+            })
+            .catch(() => {});
+        }
+
+        if (cacheKey && fullText && !callbacks.signal?.aborted) {
+          this.generalKnowledgeCache.set(cacheKey, {
+            response: result,
+            expiresAt: Date.now() + this.CACHE_TTL_MS,
+          });
+        }
+
+        return {
+          ...result,
+          ttftMs: ttftMs || result.latencyMs,
+          aborted: Boolean(callbacks.signal?.aborted),
+        };
+      } catch (err: any) {
+        lastError = err;
+        if (callbacks.signal?.aborted) {
+          return {
+            text: '',
+            model,
+            latencyMs: Date.now() - startTime,
+            ttftMs,
+            aborted: true,
+            usage: { promptTokens: estPromptTokens, outputTokens: 0, totalTokens: estPromptTokens, cacheHit: false },
+          };
+        }
+      } finally {
+        clearTimeout(timeoutTimer);
+        callbacks.signal?.removeEventListener('abort', onParentAbort);
+      }
+    }
+
+    throw new Error(`AI Stream unavailable: ${lastError?.message || 'Unknown error'}`);
+  }
+
+  /**
+   * Multimodal document analysis (PDF/PNG/JPEG/WEBP) with strict PII & anti-injection guardrails.
+   */
+  async analyzeInlineDocument<T>(params: {
+    buffer: Buffer;
+    mimeType: string;
+    prompt: string;
+    systemInstruction: string;
+    knownPii?: KnownPatientPII;
+    doctorId?: string;
+  }): Promise<{ data: T; model: string; latencyMs: number }> {
+    const apiKey = this.getApiKey();
+    const startTime = Date.now();
+    const safePrompt = piiRedactionService.redact(params.prompt, params.knownPii);
+    const safeSystem = piiRedactionService.redact(params.systemInstruction, params.knownPii);
+    this.checkAndReserveBudget(params.doctorId, 1200);
+
+    const model = 'gemini-2.5-flash';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+    const response = await axios.post(
+      url,
+      {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: safePrompt },
+              {
+                inlineData: {
+                  mimeType: params.mimeType,
+                  data: params.buffer.toString('base64'),
+                },
+              },
+            ],
+          },
+        ],
+        systemInstruction: { parts: [{ text: safeSystem }] },
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: 2048,
+          responseMimeType: 'application/json',
+        },
+      },
+      { timeout: 25_000 }
+    );
+
+    const text = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('Empty response from document analysis model.');
+
+    const meta = response.data?.usageMetadata || {};
+    const promptTokens = Number(meta.promptTokenCount ?? 1000);
+    const outputTokens = Number(meta.candidatesTokenCount ?? Math.ceil(text.length / 4));
+    this.recordTokenUsage(params.doctorId, promptTokens + outputTokens);
+
+    if (params.doctorId) {
+      prisma.aITelemetryLog
+        .create({
+          data: {
+            doctorId: params.doctorId,
+            mode: 'report_analysis',
+            model,
+            promptTokens,
+            outputTokens,
+            totalTokens: promptTokens + outputTokens,
+            latencyMs: Date.now() - startTime,
+            estimatedCostUsd: estimateRequestCostUsd(model, promptTokens, outputTokens, false),
+            cacheHit: false,
+            aborted: false,
+          },
+        })
+        .catch(() => {});
+    }
+
+    const cleaned = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+    return {
+      data: JSON.parse(cleaned) as T,
+      model,
+      latencyMs: Date.now() - startTime,
     };
   }
 }

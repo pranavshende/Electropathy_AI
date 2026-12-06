@@ -14,6 +14,7 @@ export interface DoctorProfile {
   clinicName?: string;
   signatureUrl?: string;
   verifiedAt?: Date;
+  canVerifyReferences?: boolean;
 }
 
 export interface User {
@@ -28,6 +29,7 @@ export interface User {
   isActive: boolean;
   profilePhotoUrl?: string;
   notificationPrefs?: Record<string, any>;
+  tokenVersion?: number;
   doctorProfile?: DoctorProfile;
   createdAt: Date;
   updatedAt: Date;
@@ -47,6 +49,7 @@ export interface JwtPayload {
   mobileNumber: string;
   role: LegacyUserRole;
   doctorId?: string;
+  tokenVersion?: number;
 }
 
 export interface TwoFactorChallengePayload {

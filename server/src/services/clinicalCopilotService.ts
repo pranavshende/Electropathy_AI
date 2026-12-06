@@ -9,6 +9,7 @@ import { stage3PatientAssessmentService, PatientAssessmentInput } from './stage3
 import { stage4DiseaseStateResolverService } from './stage4DiseaseStateResolverService.js';
 import { stage5ConvergenceEngine } from './stage5ConvergenceEngine.js';
 import { stage6ProtocolOptimizerService } from './stage6ProtocolOptimizerService.js';
+import { documentAnalysisService } from './documentAnalysisService.js';
 
 export interface StructuredDifferentialItem {
   conditionName: string;
@@ -266,6 +267,27 @@ export class ClinicalCopilotService {
     if (consultation.confirmedDiagnoses.length) {
       contextLines.push(`Confirmed Dx: ${consultation.confirmedDiagnoses.map((d: any) => d.diagnosisName).join('; ')}`);
     }
+    if (consultation.investigations?.length) {
+      const recentInv = consultation.investigations
+        .slice(0, 4)
+        .map((inv: any) => `${inv.testName}[${inv.status}${inv.resultSummary ? `:${inv.resultSummary}` : ''}]`);
+      contextLines.push(`Investigations: ${recentInv.join('; ')}`);
+    }
+    const recentTurns = await prisma.aIConversationMessage.findMany({
+      where: { aiConversationId: aiConv.id },
+      orderBy: { createdAt: 'desc' },
+      take: 4,
+      select: { role: true, content: true },
+    });
+    if (recentTurns.length > 1) {
+      contextLines.push(
+        `Prior context: ${recentTurns
+          .reverse()
+          .slice(0, -1)
+          .map((t: any) => `${t.role === 'user' ? 'Dr' : 'AI'}: ${String(t.content).slice(0, 120)}`)
+          .join(' | ')}`
+      );
+    }
     const redactedPatientContext = piiRedactionService.redact(contextLines.join('\n'), knownPii);
 
     const chunkSliceLen = emergencyAlerts.length > 0 ? 360 : 280;
@@ -280,7 +302,7 @@ export class ClinicalCopilotService {
     const sparseInput = wordCount < 5 && !consultation.chiefComplaint && !latestVitals;
 
     const langLabel = preferredLang === 'hi' ? 'Hindi' : preferredLang === 'mr' ? 'Marathi' : 'English';
-    const systemInstruction = `Doctor-facing Electropathy & Integrative CDSS Copilot. Rules: address Doctor only (${langLabel}); ZERO percentage probabilities; cite ONLY IDs from KB or Convergence; separate Evidence-Based vs Electropathy options as AI drafts for Doctor review; output strict compact JSON.`;
+    const systemInstruction = `Doctor-facing Electropathy & Integrative Clinical Assistant. Rules: address Doctor only (${langLabel}); ZERO percentage probabilities; cite ONLY IDs from KB or Convergence; distinguish standard clinical evidence from Electropathy references; output strict compact JSON.`;
 
     const prompt = `PATIENT:${redactedPatientContext}
 QUERY:${piiRedactionService.redact(cleanQuery, knownPii)}
@@ -289,11 +311,21 @@ KB:${knowledgeContext}
 CONVERGENCE:${resolution.primaryDiseaseState.stateName}|OptA:${dualProtocol.optionA?.bottles?.map((b: any) => `${b.remedyCode}(${b.dilution})`).join(',') || 'Evaluate'}
 JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],"differentials":[{"conditionName":str,"supportingFindings":[str],"opposingFindings":[str],"missingInfo":[str],"followUpQuestions":[str],"suggestedInvestigations":[str],"clinicalUrgency":"routine|priority|urgent|emergency","citations":[str],"limitations":str}],"treatmentDraft":{"status":"ai_draft","assessmentSummary":str,"evidenceBasedOptions":[{"name":str,"rationale":str,"evidenceLevel":str}],"electropathyOptions":[{"remedyCode":str,"name":str,"dilution":str,"rationale":str,"evidenceClass":str}],"supportingRationale":str,"electropathyRemedyDetails":str,"evidenceQualityAndCitations":[str],"risksAndContraindications":[str],"potentialInteractions":[str],"monitoringConsiderations":[str],"followUpRecommendations":str,"doctorVerificationChecklist":[str]},"extractedFacts":[{"entityType":"symptom|medical_history|medication|allergy|vital_observation","extractedData":{},"originalStatement":str}]}`;
 
+    // Verify patient consent before sending clinical context externally
+    const aiConsent = await prisma.consentRecord.findFirst({
+      where: { patientId: patient.id, consentType: 'ai_assisted_analysis' },
+      orderBy: { recordedAt: 'desc' },
+    });
+    const externalAiBlocked = aiConsent && aiConsent.granted === false;
+
     let structured: CopilotStructuredOutput;
     let modelUsed = 'deterministic-cdss-fallback';
     let latencyMs = 0;
 
     try {
+      if (externalAiBlocked) {
+        throw new Error('External AI processing permission not granted for this patient.');
+      }
       const llmRes = await geminiService.generateStructuredJson<CopilotStructuredOutput>(
         prompt,
         systemInstruction,
@@ -821,6 +853,21 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     if (!conv || conv.doctorId !== doctorId) {
       throw new ForbiddenPatientAccessError('Conversation not found or unauthorized.');
     }
+    if (conv.mode === 'patient_consultation' && conv.consultationId) {
+      const [dxCount, planCount] = await Promise.all([
+        prisma.confirmedDiagnosis.count({ where: { consultationId: conv.consultationId } }),
+        prisma.treatmentPlan.count({
+          where: { consultationId: conv.consultationId, approvalStatus: { in: ['doctor_approved', 'doctor_modified'] } },
+        }),
+      ]);
+      if (dxCount > 0 || planCount > 0) {
+        const err: any = new Error(
+          'Conversations linked to confirmed diagnoses or approved treatment plans are retained under clinical documentation policy.'
+        );
+        err.statusCode = 409;
+        throw err;
+      }
+    }
     await prisma.aIConversation.delete({ where: { id: convId } });
     return { deleted: true };
   }
@@ -888,7 +935,8 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     doctorId: string,
     recId: string,
     doctorFeedback: string,
-    feedbackReason?: string
+    feedbackReason?: string,
+    feedbackCategory?: string
   ) {
     const rec = await prisma.aIRecommendation.findUnique({ where: { id: recId } });
     if (!rec || rec.doctorId !== doctorId) {
@@ -896,7 +944,327 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     }
     return prisma.aIRecommendation.update({
       where: { id: recId },
-      data: { doctorFeedback, feedbackReason: feedbackReason || null },
+      data: {
+        doctorFeedback,
+        feedbackCategory: feedbackCategory || doctorFeedback,
+        feedbackReason: feedbackReason?.trim() || null,
+      },
+    });
+  }
+
+  /**
+   * Idempotent feedback submission from chat message ID or recommendation ID.
+   * Prevents duplicate conflicting records while letting doctors update their feedback.
+   */
+  async submitMessageFeedback(
+    doctorId: string,
+    params: {
+      aiConversationId: string;
+      messageId?: string;
+      recommendationId?: string;
+      category: string;
+      reason?: string;
+    }
+  ) {
+    const conv = await prisma.aIConversation.findUnique({ where: { id: params.aiConversationId } });
+    if (!conv || conv.doctorId !== doctorId) {
+      throw new ForbiddenPatientAccessError('AI conversation not found or unauthorized.');
+    }
+
+    const allowedCategories = new Set([
+      'useful',
+      'not_helpful',
+      'incorrect_information',
+      'missing_reference',
+      'incomplete_response',
+      'safety_concern',
+      'other',
+    ]);
+    const safeCat = allowedCategories.has(params.category) ? params.category : 'other';
+    const mappedFeedback = safeCat === 'useful' ? 'helpful' : safeCat === 'not_helpful' ? 'not_helpful' : safeCat;
+
+    if (params.recommendationId) {
+      return this.submitRecommendationFeedback(doctorId, params.recommendationId, mappedFeedback, params.reason, safeCat);
+    }
+
+    const existing = await prisma.aIRecommendation.findFirst({
+      where: {
+        aiConversationId: conv.id,
+        doctorId,
+        recommendationType: params.messageId ? `msg:${params.messageId}` : 'general_feedback',
+      },
+    });
+
+    if (existing) {
+      return prisma.aIRecommendation.update({
+        where: { id: existing.id },
+        data: {
+          doctorFeedback: mappedFeedback,
+          feedbackCategory: safeCat,
+          feedbackReason: params.reason?.trim() || null,
+        },
+      });
+    }
+
+    return prisma.aIRecommendation.create({
+      data: {
+        aiConversationId: conv.id,
+        consultationId: conv.consultationId,
+        patientId: conv.patientId,
+        doctorId,
+        recommendationType: params.messageId ? `msg:${params.messageId}` : 'general_feedback',
+        payload: { messageId: params.messageId || null, mode: conv.mode } as any,
+        doctorFeedback: mappedFeedback,
+        feedbackCategory: safeCat,
+        feedbackReason: params.reason?.trim() || null,
+      },
+    });
+  }
+
+  async createImprovementRequest(
+    doctorId: string,
+    payload: { category: string; topic: string; details: string }
+  ) {
+    if (!payload.topic?.trim() || !payload.details?.trim()) {
+      throw new Error('Topic and details are required to submit a knowledge improvement request.');
+    }
+    const validCategories = new Set(['missing_topic', 'missing_reference', 'outdated_info', 'incorrect_content', 'clinical_guideline']);
+    return prisma.knowledgeImprovementRequest.create({
+      data: {
+        doctorId,
+        category: validCategories.has(payload.category) ? payload.category : 'missing_topic',
+        topic: payload.topic.trim().slice(0, 180),
+        details: payload.details.trim().slice(0, 2000),
+      },
+    });
+  }
+
+  async listDoctorImprovementRequests(doctorId: string) {
+    return prisma.knowledgeImprovementRequest.findMany({
+      where: { doctorId },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+    });
+  }
+
+  private async getStructuredAiQualityPrefs(): Promise<{ detailLevel: string }> {
+    try {
+      const setting = await prisma.platformSetting.findUnique({ where: { key: 'ai_quality_preferences' } });
+      const val = (setting?.value as any) || {};
+      return { detailLevel: val.detailLevel || 'standard' };
+    } catch {
+      return { detailLevel: 'standard' };
+    }
+  }
+
+  /**
+   * Streaming SSE General Knowledge Query (Zero PHI, Stop/Cancel safe, TTFT measured)
+   */
+  async streamGeneralKnowledgeQuery(
+    doctorId: string,
+    rawQuery: string,
+    preferredLang: 'en' | 'hi' | 'mr' = 'en',
+    aiConversationId: string | undefined,
+    hooks: {
+      signal?: AbortSignal;
+      emit: (event: string, data: any) => void;
+    }
+  ) {
+    const cleanQuery = geminiService.sanitizeInput(rawQuery);
+    if (!cleanQuery) throw new Error('Query cannot be empty.');
+
+    let aiConv = aiConversationId
+      ? await prisma.aIConversation.findFirst({ where: { id: aiConversationId, doctorId, mode: 'general_knowledge' } })
+      : null;
+
+    if (!aiConv) {
+      aiConv = await prisma.aIConversation.create({
+        data: {
+          doctorId,
+          patientId: null,
+          consultationId: null,
+          mode: 'general_knowledge',
+          title: cleanQuery.slice(0, 60),
+          language: preferredLang,
+        },
+      });
+    }
+
+    hooks.emit('started', { aiConversationId: aiConv.id, mode: 'general_knowledge' });
+
+    await prisma.aIConversationMessage.create({
+      data: { aiConversationId: aiConv.id, role: 'user', content: cleanQuery },
+    });
+
+    const [hybridRes, qualityPrefs] = await Promise.all([
+      ragService.hybridSearch(cleanQuery, { limit: 5 }).catch(() => ({
+        chunks: [],
+        abstained: true,
+        abstentionReason: 'Insufficient verified knowledge base evidence.',
+      })),
+      this.getStructuredAiQualityPrefs(),
+    ]);
+
+    const knowledgeMatches =
+      hybridRes.chunks.length > 0
+        ? hybridRes.chunks.map((c) => ({
+            id: c.id,
+            category: c.collectionType,
+            citation: c.citation,
+            content: c.content,
+            metadata: c.metadata,
+          }))
+        : await knowledgeService.findMatchingKnowledge(cleanQuery, { limit: 5 });
+
+    hooks.emit('reference', {
+      citations: knowledgeMatches.map((m) => ({ id: m.id, category: m.category, citation: m.citation })),
+    });
+
+    const kbText = knowledgeMatches
+      .map((m, i) => `[${i + 1}] (${m.category} | ${m.citation || m.id}): ${m.content.slice(0, 320)}`)
+      .join('\n');
+
+    const langName = preferredLang === 'hi' ? 'Hindi' : preferredLang === 'mr' ? 'Marathi' : 'English';
+    const verbosityRule =
+      qualityPrefs.detailLevel === 'concise'
+        ? 'Keep answers brief and concise.'
+        : qualityPrefs.detailLevel === 'detailed'
+          ? 'Provide thorough structured clinical reference explanations.'
+          : 'Provide balanced, practical clinical explanations.';
+
+    const systemInstruction = `Clinical & Electropathy Reference Assistant for verified Doctors (zero patient PHI). Language: ${langName}. ${verbosityRule} Distinguish established clinical guidelines from Count Cesare Mattei Electropathy literature. Never fabricate citations.`;
+    const prompt = `QUERY: ${cleanQuery}\nVERIFIED REFERENCES:\n${kbText || 'None matched.'}`;
+
+    let answerText = '';
+    let modelUsed = 'knowledge-base-synthesis';
+    let latencyMs = 0;
+    let ttftMs = 0;
+    let aborted = false;
+
+    try {
+      const streamRes = await geminiService.streamText(
+        prompt,
+        systemInstruction,
+        {
+          signal: hooks.signal,
+          onToken: (chunk) => hooks.emit('content', { chunk }),
+        },
+        {
+          temperature: 0.2,
+          maxOutputTokens: 1536,
+          doctorId,
+          allowZeroPhiCache: true,
+        }
+      );
+      answerText = streamRes.text;
+      modelUsed = streamRes.model;
+      latencyMs = streamRes.latencyMs;
+      ttftMs = streamRes.ttftMs;
+      aborted = streamRes.aborted;
+    } catch {
+      answerText =
+        knowledgeMatches.length > 0
+          ? `### Verified Clinical & Electropathy References\n\n${knowledgeMatches
+              .map((m, i) => `**${i + 1}. ${m.category || 'Reference'}** (${m.citation || m.id})\n${m.content}`)
+              .join('\n\n')}`
+          : 'No matching verified references found. Ask a more specific clinical or Electropathy question.';
+      for (const part of answerText.match(/.{1,72}(\s|$)/g) || [answerText]) {
+        hooks.emit('content', { chunk: part });
+      }
+    }
+
+    if (aborted) {
+      if (answerText.trim()) {
+        await prisma.aIConversationMessage.create({
+          data: {
+            aiConversationId: aiConv.id,
+            role: 'assistant',
+            content: `${answerText}\n\n*[Generation stopped by clinician — partial response]*`,
+            structuredPayload: { mode: 'general_knowledge', incomplete: true } as any,
+            model: modelUsed,
+            latencyMs,
+          },
+        });
+      }
+      hooks.emit('cancelled', { aiConversationId: aiConv.id, message: 'Response generation stopped.' });
+      return;
+    }
+
+    const assistantMsg = await prisma.aIConversationMessage.create({
+      data: {
+        aiConversationId: aiConv.id,
+        role: 'assistant',
+        content: answerText,
+        structuredPayload: {
+          mode: 'general_knowledge',
+          citations: knowledgeMatches.map((m) => ({ id: m.id, category: m.category, citation: m.citation })),
+        } as any,
+        model: modelUsed,
+        latencyMs,
+      },
+    });
+
+    hooks.emit('completed', {
+      aiConversationId: aiConv.id,
+      mode: 'general_knowledge',
+      message: assistantMsg,
+      citations: knowledgeMatches,
+      ttftMs,
+    });
+  }
+
+  /**
+   * Streaming SSE Consultation Message (supports optional attached MedicalDocument analysis)
+   */
+  async streamConsultationMessage(
+    doctorId: string,
+    consultationId: string,
+    rawQuery: string,
+    preferredLang: 'en' | 'hi' | 'mr' = 'en',
+    hooks: {
+      signal?: AbortSignal;
+      emit: (event: string, data: any) => void;
+    },
+    attachedDocumentId?: string
+  ) {
+    let reportAnalysis: any = null;
+    let queryForClinical = geminiService.sanitizeInput(rawQuery);
+    if (!queryForClinical && attachedDocumentId) {
+      queryForClinical = 'Please analyze the attached clinical report and summarize abnormal findings, missing information, and suggested investigations.';
+    }
+
+    if (attachedDocumentId) {
+      const analysisRes = await documentAnalysisService.analyzePatientDocument(doctorId, attachedDocumentId, queryForClinical);
+      reportAnalysis = analysisRes.analysis;
+      queryForClinical = `${queryForClinical}\n[Attached Report Summary (${reportAnalysis.reportType}): ${reportAnalysis.summary}; Flagged: ${(reportAnalysis.flaggedValues || []).join('; ') || 'None'}]`;
+    }
+
+    hooks.emit('started', { mode: 'patient_consultation', consultationId, reportAttached: Boolean(attachedDocumentId) });
+
+    if (hooks.signal?.aborted) {
+      hooks.emit('cancelled', { message: 'Request cancelled.' });
+      return;
+    }
+
+    const startMs = Date.now();
+    const res = await this.processConsultationMessage(doctorId, consultationId, queryForClinical, preferredLang);
+    const brief = res.message?.content || 'Clinical assessment ready.';
+    const chunks = brief.match(/.{1,60}(\s|$)/g) || [brief];
+    let ttftMs = 0;
+
+    for (const chunk of chunks) {
+      if (hooks.signal?.aborted) {
+        hooks.emit('cancelled', { message: 'Stream stopped by clinician.' });
+        return;
+      }
+      if (!ttftMs) ttftMs = Math.max(1, Date.now() - startMs);
+      hooks.emit('content', { chunk });
+    }
+
+    hooks.emit('completed', {
+      ...res,
+      reportAnalysis,
+      ttftMs,
     });
   }
 

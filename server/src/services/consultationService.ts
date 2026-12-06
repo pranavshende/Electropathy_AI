@@ -8,9 +8,10 @@ export class ConsultationService {
       include: {
         patient: {
           include: {
-            allergies: { orderBy: { recordedAt: 'desc' } },
-            medicalHistory: { orderBy: { recordedAt: 'desc' } },
-            medications: { orderBy: { recordedAt: 'desc' } },
+            allergies: { where: { supersededById: null }, orderBy: { recordedAt: 'desc' } },
+            medicalHistory: { where: { supersededById: null }, orderBy: { recordedAt: 'desc' } },
+            medications: { where: { supersededById: null }, orderBy: { recordedAt: 'desc' } },
+            lifestyles: { orderBy: { recordedAt: 'desc' }, take: 1 },
             clinicalObservations: { orderBy: { recordedAt: 'desc' }, take: 5 },
             medicalDocuments: { orderBy: { uploadedAt: 'desc' } },
           },
@@ -26,7 +27,7 @@ export class ConsultationService {
           orderBy: { createdAt: 'desc' },
           include: { items: { orderBy: { createdAt: 'asc' } } },
         },
-        investigations: { orderBy: { orderedAt: 'desc' } },
+        investigations: { where: { supersededById: null }, orderBy: { orderedAt: 'desc' } },
         followUps: { orderBy: { scheduledDate: 'asc' } },
       },
     });
@@ -61,7 +62,7 @@ export class ConsultationService {
       recentAiConversations,
     ] = await Promise.all([
       prisma.doctorPatientAccess.count({
-        where: { doctorId, revokedAt: null },
+        where: { doctorId, revokedAt: null, patient: { isArchived: false } },
       }),
       prisma.consultation.count({
         where: { doctorId, visitDate: { gte: startOfToday } },
@@ -171,6 +172,7 @@ export class ConsultationService {
     payload: { chiefComplaint?: string; status?: string; clinicalNotes?: string }
   ) {
     await doctorPatientService.verifyDoctorPatientAccess(doctorId, patientId);
+    await doctorPatientService.ensurePatientNotArchived(patientId);
 
     const consultation = await prisma.$transaction(async (tx: any) => {
       const created = await tx.consultation.create({
@@ -212,12 +214,20 @@ export class ConsultationService {
       aiSummary?: string;
       outcomeStatus?: string;
       status?: string;
+      expectedVersion?: number;
+      isAutosave?: boolean;
     }
   ) {
     const existing = await this.getAuthorizedConsultation(doctorId, consultationId);
     if (!existing) throw new Error('Consultation not found.');
+    await doctorPatientService.ensurePatientNotArchived(existing.patientId);
 
-    const data: any = {};
+    const data: any = {
+      version: { increment: 1 },
+    };
+    if (updates.isAutosave) {
+      data.lastAutosavedAt = new Date();
+    }
     if (updates.chiefComplaint !== undefined) data.chiefComplaint = updates.chiefComplaint;
     if (updates.clinicalNotes !== undefined) data.clinicalNotes = updates.clinicalNotes;
     if (updates.provisionalDiagnosis !== undefined) data.provisionalDiagnosis = updates.provisionalDiagnosis;
@@ -225,17 +235,33 @@ export class ConsultationService {
     if (updates.outcomeStatus && ['ongoing', 'improved', 'resolved', 'unchanged', 'worsened'].includes(updates.outcomeStatus)) {
       data.outcomeStatus = updates.outcomeStatus;
     }
-    if (updates.status && ['draft', 'in_progress', 'completed', 'follow_up_required'].includes(updates.status)) {
+    // Autosave must NEVER automatically finalize a consultation
+    if (!updates.isAutosave && updates.status && ['draft', 'in_progress', 'completed', 'follow_up_required'].includes(updates.status)) {
       data.status = updates.status;
       if (updates.status === 'completed' && !existing.completedAt) {
         data.completedAt = new Date();
       }
     }
 
-    await prisma.consultation.update({
-      where: { id: consultationId },
-      data,
-    });
+    if (updates.expectedVersion !== undefined) {
+      const updated = await prisma.consultation.updateMany({
+        where: { id: consultationId, version: Number(updates.expectedVersion) },
+        data,
+      });
+      if (updated.count === 0) {
+        const err: any = new Error(
+          'This consultation was modified in another session or tab. Reload the latest version before overwriting.'
+        );
+        err.statusCode = 409;
+        err.code = 'CONFLICT_VERSION_MISMATCH';
+        throw err;
+      }
+    } else {
+      await prisma.consultation.update({
+        where: { id: consultationId },
+        data,
+      });
+    }
 
     return this.getAuthorizedConsultation(doctorId, consultationId);
   }
@@ -354,6 +380,7 @@ export class ConsultationService {
   ) {
     const consultation = await this.getAuthorizedConsultation(doctorId, consultationId);
     if (!consultation) throw new Error('Consultation not found.');
+    await doctorPatientService.ensurePatientNotArchived(consultation.patientId);
     if (!payload.diagnosisName?.trim()) throw new Error('diagnosisName is required.');
 
     return prisma.$transaction(async (tx: any) => {
@@ -409,11 +436,16 @@ export class ConsultationService {
   ) {
     const consultation = await this.getAuthorizedConsultation(doctorId, consultationId);
     if (!consultation) throw new Error('Consultation not found.');
-    if (!Array.isArray(payload.items) || payload.items.length === 0) {
+    await doctorPatientService.ensurePatientNotArchived(consultation.patientId);
+    const approvalStatus =
+      (payload as any).action === 'reject'
+        ? 'rejected'
+        : payload.approvalStatus || 'doctor_approved';
+
+    const items = Array.isArray(payload.items) ? payload.items : [];
+    if (approvalStatus !== 'rejected' && items.length === 0) {
       throw new Error('At least one treatment item is required.');
     }
-
-    const approvalStatus = payload.approvalStatus || 'doctor_approved';
 
     return prisma.$transaction(async (tx: any) => {
       const plan = await tx.treatmentPlan.create({
@@ -424,22 +456,26 @@ export class ConsultationService {
           approvalStatus,
           doctorModificationReason: payload.doctorModificationReason?.trim() || null,
           monitoringNotes: payload.monitoringNotes?.trim() || null,
-          approvedAt: approvalStatus === 'doctor_approved' || approvalStatus === 'doctor_modified' ? new Date() : null,
-          items: {
-            create: payload.items.map((item) => ({
-              category: item.category || 'electropathy_remedy',
-              itemName: item.itemName.trim(),
-              remedyCode: item.remedyCode?.trim() || null,
-              dilution: item.dilution?.trim() || null,
-              dosage: item.dosage?.trim() || null,
-              frequency: item.frequency?.trim() || null,
-              duration: item.duration?.trim() || null,
-              evidenceLevel: item.evidenceLevel?.trim() || null,
-              contraindications: item.contraindications?.trim() || null,
-              sourceCitation: item.sourceCitation?.trim() || null,
-              doctorAction: item.doctorAction || 'accepted',
-            })),
-          },
+          approvedAt: ['doctor_approved', 'doctor_modified', 'rejected'].includes(approvalStatus) ? new Date() : null,
+          ...(items.length > 0
+            ? {
+                items: {
+                  create: items.map((item) => ({
+                    category: item.category || 'electropathy_remedy',
+                    itemName: item.itemName.trim(),
+                    remedyCode: item.remedyCode?.trim() || null,
+                    dilution: item.dilution?.trim() || null,
+                    dosage: item.dosage?.trim() || null,
+                    frequency: item.frequency?.trim() || null,
+                    duration: item.duration?.trim() || null,
+                    evidenceLevel: item.evidenceLevel?.trim() || null,
+                    contraindications: item.contraindications?.trim() || null,
+                    sourceCitation: item.sourceCitation?.trim() || null,
+                    doctorAction: item.doctorAction || 'accepted',
+                  })),
+                },
+              }
+            : {}),
         },
         include: { items: true },
       });
@@ -460,11 +496,28 @@ export class ConsultationService {
   async addInvestigation(
     doctorId: string,
     consultationId: string,
-    payload: { testName: string; rationale?: string; urgency?: string; status?: string; resultSummary?: string }
+    payload: {
+      testName: string;
+      rationale?: string;
+      urgency?: string;
+      status?: string;
+      resultSummary?: string;
+      units?: string;
+      referenceRange?: string;
+      attachmentDocumentId?: string;
+    }
   ) {
     const consultation = await this.getAuthorizedConsultation(doctorId, consultationId);
     if (!consultation) throw new Error('Consultation not found.');
+    await doctorPatientService.ensurePatientNotArchived(consultation.patientId);
     if (!payload.testName?.trim()) throw new Error('testName is required.');
+
+    const urgency = ['routine', 'urgent', 'immediate'].includes(String(payload.urgency))
+      ? String(payload.urgency)
+      : 'routine';
+    const status = ['ordered', 'pending', 'completed', 'cancelled'].includes(String(payload.status))
+      ? String(payload.status)
+      : 'ordered';
 
     return prisma.investigation.create({
       data: {
@@ -473,10 +526,71 @@ export class ConsultationService {
         doctorId,
         testName: payload.testName.trim(),
         rationale: payload.rationale?.trim() || null,
-        urgency: payload.urgency === 'urgent' ? 'urgent' : 'routine',
-        status: payload.status || 'ordered',
+        urgency,
+        status,
         resultSummary: payload.resultSummary?.trim() || null,
-        completedAt: payload.status === 'completed' ? new Date() : null,
+        units: payload.units?.trim() || null,
+        referenceRange: payload.referenceRange?.trim() || null,
+        attachmentDocumentId: payload.attachmentDocumentId || null,
+        completedAt: status === 'completed' ? new Date() : null,
+      },
+    });
+  }
+
+  async updateInvestigation(
+    doctorId: string,
+    consultationId: string,
+    investigationId: string,
+    payload: {
+      status?: string;
+      urgency?: string;
+      resultSummary?: string;
+      units?: string;
+      referenceRange?: string;
+      attachmentDocumentId?: string;
+      amendmentReason?: string;
+    }
+  ) {
+    const consultation = await this.getAuthorizedConsultation(doctorId, consultationId);
+    if (!consultation) throw new Error('Consultation not found.');
+    await doctorPatientService.ensurePatientNotArchived(consultation.patientId);
+
+    const existing = await prisma.investigation.findFirst({
+      where: { id: investigationId, consultationId, doctorId },
+    });
+    if (!existing) throw new Error('Investigation not found.');
+
+    // Completed investigation with existing result must retain immutable amendment provenance
+    if (existing.status === 'completed' && existing.resultSummary) {
+      const reason = payload.amendmentReason?.trim() || 'Clinician updated investigation result';
+      const amended = await doctorPatientService.amendClinicalRecord(doctorId, consultation.patientId, {
+        entityType: 'investigation',
+        entityId: existing.id,
+        reason,
+        newData: payload,
+      });
+      return amended.amendedRecord;
+    }
+
+    const nextStatus =
+      payload.status && ['ordered', 'pending', 'completed', 'cancelled'].includes(payload.status)
+        ? payload.status
+        : existing.status;
+    const nextUrgency =
+      payload.urgency && ['routine', 'urgent', 'immediate'].includes(payload.urgency)
+        ? payload.urgency
+        : existing.urgency;
+
+    return prisma.investigation.update({
+      where: { id: existing.id },
+      data: {
+        status: nextStatus,
+        urgency: nextUrgency,
+        resultSummary: payload.resultSummary !== undefined ? payload.resultSummary.trim() || null : existing.resultSummary,
+        units: payload.units !== undefined ? payload.units.trim() || null : existing.units,
+        referenceRange: payload.referenceRange !== undefined ? payload.referenceRange.trim() || null : existing.referenceRange,
+        attachmentDocumentId: payload.attachmentDocumentId !== undefined ? payload.attachmentDocumentId || null : existing.attachmentDocumentId,
+        completedAt: nextStatus === 'completed' && !existing.completedAt ? new Date() : existing.completedAt,
       },
     });
   }
@@ -497,6 +611,7 @@ export class ConsultationService {
     if (Number.isNaN(scheduledDate.getTime())) {
       throw new Error('Invalid scheduledDate.');
     }
+    await doctorPatientService.ensurePatientNotArchived(consultation.patientId);
 
     return prisma.$transaction(async (tx: any) => {
       const followUp = await tx.followUp.create({
@@ -545,10 +660,41 @@ export class ConsultationService {
     await doctorPatientService.verifyDoctorPatientAccess(doctorId, payload.patientId);
     const patient = await prisma.patient.findUnique({ where: { id: payload.patientId } });
     if (!patient) throw new Error('Patient not found.');
+    if (patient.isArchived) {
+      const err: any = new Error('Archived patients cannot receive new appointments. Restore the patient first.');
+      err.statusCode = 409;
+      err.code = 'PATIENT_ARCHIVED';
+      throw err;
+    }
 
     const scheduledDate = new Date(payload.scheduledDate);
     if (Number.isNaN(scheduledDate.getTime())) {
       throw new Error('Invalid appointment date.');
+    }
+    const cleanTime = payload.scheduledTime?.trim() || null;
+
+    if (cleanTime) {
+      const dayStart = new Date(scheduledDate);
+      dayStart.setUTCHours(0, 0, 0, 0);
+      const dayEnd = new Date(scheduledDate);
+      dayEnd.setUTCHours(23, 59, 59, 999);
+      const conflict = await prisma.followUp.findFirst({
+        where: {
+          doctorId,
+          status: 'scheduled',
+          scheduledTime: cleanTime,
+          scheduledDate: { gte: dayStart, lte: dayEnd },
+        },
+        include: { patient: { select: { fullName: true } } },
+      });
+      if (conflict) {
+        const err: any = new Error(
+          `Time slot ${cleanTime} on ${scheduledDate.toLocaleDateString()} already has an appointment${conflict.patient?.fullName ? ` with ${conflict.patient.fullName}` : ''}.`
+        );
+        err.statusCode = 409;
+        err.code = 'APPOINTMENT_CONFLICT';
+        throw err;
+      }
     }
 
     return prisma.$transaction(async (tx: any) => {
@@ -694,6 +840,8 @@ export class ConsultationService {
 
     return {
       generatedAt: new Date().toISOString(),
+      confidentialityNotice:
+        'CONFIDENTIAL CONSULTATION RECORD — AI drafts are advisory only; confirmed diagnoses and approved plans reflect clinician decisions.',
       clinic: {
         clinicName: consultation.doctor.clinicName || 'Electropathy AI Clinical Practice',
         doctorName: consultation.doctor.user?.fullName || 'Treating Doctor',
@@ -722,6 +870,7 @@ export class ConsultationService {
       treatmentPlans: consultation.treatmentPlans.filter(
         (tp: any) => tp.approvalStatus === 'doctor_approved' || tp.approvalStatus === 'doctor_modified'
       ),
+      aiDraftPlans: consultation.treatmentPlans.filter((tp: any) => tp.approvalStatus === 'ai_draft'),
       investigations: consultation.investigations,
       followUps: consultation.followUps,
     };
@@ -729,32 +878,174 @@ export class ConsultationService {
 
   /**
    * Anonymized clinical outcome aggregates for Operational Admin (ADMIN-08: zero PII)
+   * Supports range ('today'|'7d'|'30d'|'90d'|'custom'|'all') and dateFrom/dateTo filters.
    */
-  async getAnonymizedOutcomeStats() {
-    const [grouped, convByMode, feedbackGroups, kbGroups, activeDoctors] = await Promise.all([
+  async getAnonymizedOutcomeStats(options?: {
+    range?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  }) {
+    const range = (options?.range || 'all').toLowerCase();
+    const now = new Date();
+    let startDate: Date | null = null;
+    let endDate: Date | null = null;
+
+    if (range === 'today') {
+      startDate = new Date(now);
+      startDate.setUTCHours(0, 0, 0, 0);
+      endDate = new Date(now);
+      endDate.setUTCHours(23, 59, 59, 999);
+    } else if (range === '7d') {
+      startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      endDate = now;
+    } else if (range === '30d') {
+      startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+      endDate = now;
+    } else if (range === '90d') {
+      startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+      endDate = now;
+    } else if (range === 'custom' || options?.dateFrom || options?.dateTo) {
+      if (options?.dateFrom) {
+        const d = new Date(options.dateFrom);
+        if (!Number.isNaN(d.getTime())) startDate = d;
+      }
+      if (options?.dateTo) {
+        const d = new Date(options.dateTo);
+        if (!Number.isNaN(d.getTime())) {
+          d.setUTCHours(23, 59, 59, 999);
+          endDate = d;
+        }
+      }
+    }
+
+    const createdFilter =
+      startDate || endDate
+        ? {
+            ...(startDate ? { gte: startDate } : {}),
+            ...(endDate ? { lte: endDate } : {}),
+          }
+        : undefined;
+
+    const consultWhere = createdFilter ? { visitDate: createdFilter } : {};
+    const convWhere = createdFilter ? { createdAt: createdFilter } : {};
+    const recWhere = createdFilter ? { createdAt: createdFilter } : {};
+    const docWhere = createdFilter ? { createdAt: createdFilter } : {};
+
+    const [
+      grouped,
+      convByMode,
+      feedbackGroups,
+      kbGroups,
+      activeDoctors,
+      pendingDoctors,
+      suspendedDoctors,
+      consultDates,
+      convDates,
+      doctorProfiles,
+      improvementGroups,
+    ] = await Promise.all([
       prisma.consultation.groupBy({
         by: ['outcomeStatus'],
+        where: consultWhere,
         _count: { id: true },
       }),
       prisma.aIConversation.groupBy({
         by: ['mode'],
+        where: convWhere,
         _count: { id: true },
       }),
       prisma.aIRecommendation.groupBy({
         by: ['doctorFeedback'],
+        where: recWhere,
         _count: { id: true },
       }),
       prisma.knowledgeDocument.groupBy({
         by: ['reviewStatus'],
+        where: docWhere,
         _count: { id: true },
       }),
       prisma.doctor.count({ where: { verificationStatus: 'verified' } }),
+      prisma.doctor.count({ where: { verificationStatus: 'pending' } }),
+      prisma.doctor.count({ where: { verificationStatus: 'suspended' } }),
+      prisma.consultation.findMany({
+        where: consultWhere,
+        select: { visitDate: true, doctorId: true, status: true },
+        orderBy: { visitDate: 'asc' },
+        take: 1500,
+      }),
+      prisma.aIConversation.findMany({
+        where: convWhere,
+        select: { createdAt: true, doctorId: true },
+        orderBy: { createdAt: 'asc' },
+        take: 1500,
+      }),
+      prisma.doctor.findMany({
+        select: {
+          id: true,
+          verificationStatus: true,
+          canVerifyReferences: true,
+          user: { select: { fullName: true } },
+          _count: { select: { registeredPatients: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      prisma.knowledgeImprovementRequest.groupBy({
+        by: ['status'],
+        _count: { id: true },
+      }),
     ]);
+
+    const dayMap = new Map<string, { date: string; consultations: number; aiConversations: number }>();
+    for (const c of consultDates) {
+      const key = new Date(c.visitDate).toISOString().slice(0, 10);
+      const entry = dayMap.get(key) || { date: key, consultations: 0, aiConversations: 0 };
+      entry.consultations += 1;
+      dayMap.set(key, entry);
+    }
+    for (const conv of convDates) {
+      const key = new Date(conv.createdAt).toISOString().slice(0, 10);
+      const entry = dayMap.get(key) || { date: key, consultations: 0, aiConversations: 0 };
+      entry.aiConversations += 1;
+      dayMap.set(key, entry);
+    }
+    const dailyTrends = Array.from(dayMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+
+    const consultByDoc = new Map<string, number>();
+    for (const c of consultDates) {
+      consultByDoc.set(c.doctorId, (consultByDoc.get(c.doctorId) || 0) + 1);
+    }
+    const aiByDoc = new Map<string, number>();
+    for (const conv of convDates) {
+      aiByDoc.set(conv.doctorId, (aiByDoc.get(conv.doctorId) || 0) + 1);
+    }
+
+    const doctorActivity = doctorProfiles
+      .map((d: any) => ({
+        doctorId: d.id,
+        doctorName: d.user?.fullName || 'Doctor',
+        verificationStatus: d.verificationStatus,
+        canVerifyReferences: Boolean(d.canVerifyReferences),
+        totalPatientsManaged: d._count?.registeredPatients || 0,
+        consultationsInRange: consultByDoc.get(d.id) || 0,
+        aiChatsInRange: aiByDoc.get(d.id) || 0,
+      }))
+      .sort((a: any, b: any) => b.consultationsInRange + b.aiChatsInRange - (a.consultationsInRange + a.aiChatsInRange));
 
     const totalConsultations = grouped.reduce((sum: number, g: any) => sum + g._count.id, 0);
     return {
+      filter: {
+        range,
+        dateFrom: startDate ? startDate.toISOString() : null,
+        dateTo: endDate ? endDate.toISOString() : null,
+      },
       totalConsultations,
       verifiedDoctors: activeDoctors,
+      doctorStatusSummary: {
+        verified: activeDoctors,
+        pending: pendingDoctors,
+        suspended: suspendedDoctors,
+      },
       byOutcome: grouped.reduce((acc: Record<string, number>, g: any) => {
         acc[g.outcomeStatus] = g._count.id;
         return acc;
@@ -771,6 +1062,12 @@ export class ConsultationService {
         acc[g.reviewStatus] = g._count.id;
         return acc;
       }, {}),
+      knowledgeRequestsSummary: improvementGroups.reduce((acc: Record<string, number>, g: any) => {
+        acc[g.status] = g._count.id;
+        return acc;
+      }, {}),
+      dailyTrends,
+      doctorActivity,
     };
   }
 }

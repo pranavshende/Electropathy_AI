@@ -26,6 +26,7 @@ model User {
   isActive         Boolean         @default(true)
   profilePhotoUrl  String?
   notificationPrefs Json?
+  tokenVersion     Int             @default(1)
   createdAt        DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
@@ -53,6 +54,7 @@ model Doctor {
   signatureUrl        String?
   verifiedAt          DateTime?
   verifiedByAdminId   String?
+  canVerifyReferences Boolean               @default(false)
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
 
@@ -87,6 +89,10 @@ model Patient {
   registeredByDoctorId String?
   registeredByDoctor   Doctor?               @relation(fields: [registeredByDoctorId], references: [id], onDelete: SetNull)
   legacyProfileId      String?               @unique
+  isArchived           Boolean               @default(false)
+  archivedAt           DateTime?
+  archivedByDoctorId   String?
+  archiveReason        String?
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
 
@@ -113,6 +119,7 @@ model Patient {
 
   @@index([fullName])
   @@index([phone])
+  @@index([isArchived])
   @@map("patients")
 }
 
@@ -130,6 +137,8 @@ model Consultation {
   outcomeStatus        String                @default("ongoing") // 'ongoing', 'improved', 'resolved', 'unchanged', 'worsened'
   visitDate            DateTime              @default(now())
   completedAt          DateTime?
+  version              Int                   @default(1)
+  lastAutosavedAt      DateTime?
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
 
@@ -197,8 +206,13 @@ model AIRecommendation {
   recommendationType String         // 'differential_diagnosis', 'treatment_draft'
   payload            Json
   doctorFeedback     String?        // 'accurate', 'partially_accurate', 'inaccurate', 'helpful', 'not_helpful'
+  feedbackCategory   String?        // 'useful', 'not_helpful', 'incorrect_information', 'missing_reference', 'incomplete_response', 'safety_concern', 'other'
   feedbackReason     String?
+  resolvedByAdminId  String?
+  resolutionStatus   String         @default("open") // 'open', 'under_review', 'resolved', 'dismissed'
+  resolutionNotes    String?
   createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @default(now()) @updatedAt
 
   @@index([consultationId])
   @@index([doctorId, createdAt(sort: Desc)])
@@ -322,10 +336,15 @@ model Investigation {
   doctor         Doctor       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
   testName       String
   rationale      String?
-  urgency        String       @default("routine") // 'routine', 'urgent'
-  status         String       @default("ordered") // 'ordered', 'completed', 'cancelled'
-  resultSummary  String?
-  orderedAt      DateTime     @default(now())
+  urgency              String       @default("routine") // 'routine', 'urgent', 'immediate'
+  status               String       @default("ordered") // 'ordered', 'pending', 'completed', 'cancelled'
+  resultSummary        String?
+  units                String?
+  referenceRange       String?
+  attachmentDocumentId String?
+  supersededById       String?
+  amendedAt            DateTime?
+  orderedAt            DateTime     @default(now())
   completedAt    DateTime?
 
   @@index([consultationId])
@@ -412,8 +431,12 @@ model MedicalDocument {
   encryptionIv       String
   documentType       String   @default("lab_report") // 'lab_report', 'xray', 'prescription', 'discharge_summary', 'other'
   notes              String?
-  doctorVerified     Boolean  @default(true)
-  uploadedAt         DateTime @default(now())
+  doctorVerified       Boolean   @default(true)
+  aiAnalysisStatus     String?   // 'none', 'analyzed', 'failed'
+  aiAnalysisResult     Json?
+  aiAnalyzedAt         DateTime?
+  aiAnalyzedByDoctorId String?
+  uploadedAt           DateTime  @default(now())
 
   @@index([patientId, uploadedAt(sort: Desc)])
   @@index([consultationId])
@@ -441,11 +464,13 @@ model ConsentRecord {
   patientId          String
   patient            Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
   consentType        String   // 'clinical_treatment', 'data_storage', 'ai_assisted_analysis'
-  granted            Boolean  @default(true)
+  granted            Boolean   @default(true)
+  consentVersion     String?   @default("v1.0")
   recordedByDoctorId String?
-  recordedByDoctor   Doctor?  @relation(fields: [recordedByDoctorId], references: [id], onDelete: SetNull)
+  recordedByDoctor   Doctor?   @relation(fields: [recordedByDoctorId], references: [id], onDelete: SetNull)
   notes              String?
-  recordedAt         DateTime @default(now())
+  revokedAt          DateTime?
+  recordedAt         DateTime  @default(now())
 
   @@index([patientId, recordedAt(sort: Desc)])
   @@map("consent_records")
@@ -579,11 +604,14 @@ model KnowledgeDocument {
   evidenceClass      String            @default("Class_II_A_Doctor_Curated") // Class_I_Clinical_Reference | Class_I_Evidence_Based | Class_I_Mandatory_Safety | Class_II_A_Doctor_Curated | Class_II_B_Traditional_Unvalidated
   sourceName         String?
   publicationDate    String?
+  documentType       String?           // 'guideline', 'textbook', 'formulary', 'case_series', 'clinical_protocol', 'other'
   licenseInfo        String?
   contentHash        String?
   version            Int               @default(1)
   previousVersionId  String?
   reviewStatus       String            @default("pending_review") // 'pending_review', 'verified', 'deprecated'
+  reviewComments     String?
+  reviewedByDoctorId String?
   verifiedByDoctorId String?
   verifiedAt         DateTime?
   uploadedByAdminId  String?
@@ -991,4 +1019,88 @@ model PatientProfileHistory {
   @@index([patientId, createdAt(sort: Desc)])
   @@index([clinicalPatientId, createdAt(sort: Desc)])
   @@map("patient_profile_history")
+}
+
+// ---------------------------------------------
+// 8. Clinical Amendments, Governance & Telemetry (2026 Upgrade)
+// ---------------------------------------------
+
+model ClinicalAmendment {
+  id                 String   @id @default(uuid())
+  entityType         String   // 'demographics', 'symptom', 'medical_history', 'allergy', 'medication', 'vital_observation', 'investigation', 'confirmed_diagnosis', 'treatment_plan', 'clinical_note'
+  entityId           String
+  patientId          String
+  consultationId     String?
+  doctorId           String
+  reason             String
+  previousData       Json
+  newData            Json
+  version            Int      @default(1)
+  supersededRecordId String?
+  createdAt          DateTime @default(now())
+
+  @@index([patientId, createdAt(sort: Desc)])
+  @@index([entityType, entityId])
+  @@map("clinical_amendments")
+}
+
+model KnowledgeImprovementRequest {
+  id                String   @id @default(uuid())
+  doctorId          String
+  category          String   // 'missing_topic', 'missing_reference', 'outdated_info', 'incorrect_content', 'clinical_guideline'
+  topic             String
+  details           String
+  status            String   @default("submitted") // 'submitted', 'under_review', 'resolved', 'rejected'
+  adminNotes        String?
+  reviewedByAdminId String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([doctorId, createdAt(sort: Desc)])
+  @@map("knowledge_improvement_requests")
+}
+
+model PlatformSetting {
+  id               String   @id @default(uuid())
+  key              String   @unique // 'ai_quality_preferences', 'branding', 'supported_languages', 'admin_notifications'
+  value            Json
+  updatedByAdminId String?
+  updatedAt        DateTime @updatedAt
+
+  @@map("platform_settings")
+}
+
+model PasswordResetToken {
+  id               String    @id @default(uuid())
+  userId           String
+  tokenHash        String    @unique
+  expiresAt        DateTime
+  usedAt           DateTime?
+  createdByAdminId String?
+  createdAt        DateTime  @default(now())
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model AITelemetryLog {
+  id               String   @id @default(uuid())
+  doctorId         String
+  mode             String   // 'general_knowledge', 'patient_consultation', 'report_analysis'
+  model            String
+  promptTokens     Int      @default(0)
+  outputTokens     Int      @default(0)
+  totalTokens      Int      @default(0)
+  cachedTokens     Int      @default(0)
+  latencyMs        Int      @default(0)
+  ttftMs           Int?
+  estimatedCostUsd Float    @default(0)
+  cacheHit         Boolean  @default(false)
+  aborted          Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt(sort: Desc)])
+  @@index([doctorId, createdAt(sort: Desc)])
+  @@map("ai_telemetry_logs")
 }

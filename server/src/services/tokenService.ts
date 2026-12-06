@@ -63,6 +63,7 @@ export class TokenService {
       mobileNumber: user.mobileNumber,
       role: activeRole,
       doctorId: user.doctorProfile?.id,
+      tokenVersion: user.tokenVersion ?? 1,
     };
 
     // 15-minute Access Token
@@ -96,10 +97,16 @@ export class TokenService {
   }
 
   async revokeUserTokens(userId: string): Promise<void> {
-    await prisma.refreshToken.updateMany({
-      where: { userId, isRevoked: false },
-      data: { isRevoked: true },
-    });
+    await prisma.$transaction([
+      prisma.refreshToken.updateMany({
+        where: { userId, isRevoked: false },
+        data: { isRevoked: true },
+      }),
+      prisma.user.update({
+        where: { id: userId },
+        data: { tokenVersion: { increment: 1 } },
+      }),
+    ]);
   }
 
   async verifyAndRotateRefreshToken(
@@ -155,6 +162,7 @@ export class TokenService {
         role: this.normalizeActiveRole(user.role)!,
         accountStatus: (user.accountStatus || 'active') as any,
         isActive: user.isActive,
+        tokenVersion: user.tokenVersion ?? 1,
         doctorProfile: user.doctorProfile
           ? {
               id: user.doctorProfile.id,
@@ -166,6 +174,7 @@ export class TokenService {
               clinicName: user.doctorProfile.clinicName || undefined,
               signatureUrl: user.doctorProfile.signatureUrl || undefined,
               verifiedAt: user.doctorProfile.verifiedAt || undefined,
+              canVerifyReferences: Boolean(user.doctorProfile.canVerifyReferences),
             }
           : undefined,
         createdAt: user.createdAt,

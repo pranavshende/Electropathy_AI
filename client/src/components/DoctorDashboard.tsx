@@ -9,7 +9,6 @@ import {
   UserPlus,
   Stethoscope,
   MessageSquareHeart,
-  History,
   CalendarClock,
   ChevronRight,
   Bell,
@@ -157,14 +156,20 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
       {/* 4 Clean KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px' }}>
         {[
-          { label: 'Total patients', value: loading ? '—' : data?.kpis?.totalPatients ?? 0, onClick: () => onNavigateTab('patients') },
-          { label: "Today's visits", value: loading ? '—' : data?.kpis?.todaysConsultations ?? 0, onClick: () => onNavigateTab('consultations') },
-          { label: 'Follow-ups', value: loading ? '—' : data?.kpis?.upcomingFollowUps ?? 0, onClick: () => onNavigateTab('appointments') },
-          {
-            label: 'Pending reviews',
-            value: loading ? '—' : (data?.kpis?.pendingDrafts ?? 0) + (data?.kpis?.pendingLibraryReviews ?? 0),
-            onClick: () => onNavigateTab('consultations'),
-          },
+          { label: 'Total active patients', value: loading ? '—' : data?.kpis?.totalPatients ?? 0, onClick: () => onNavigateTab('patients') },
+          { label: "Today's consultations", value: loading ? '—' : data?.kpis?.todaysConsultations ?? 0, onClick: () => onNavigateTab('consultations') },
+          { label: 'Pending follow-ups', value: loading ? '—' : data?.kpis?.upcomingFollowUps ?? 0, onClick: () => onNavigateTab('appointments') },
+          user.doctorProfile?.canVerifyReferences
+            ? {
+                label: 'Reference reviews',
+                value: loading ? '—' : data?.kpis?.pendingLibraryReviews ?? 0,
+                onClick: () => onNavigateTab('library'),
+              }
+            : {
+                label: 'Draft consultations',
+                value: loading ? '—' : data?.kpis?.pendingDrafts ?? 0,
+                onClick: () => onNavigateTab('consultations'),
+              },
         ].map((card, i) => (
           <div
             key={i}
@@ -244,26 +249,6 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
             }}
           >
             <MessageSquareHeart size={16} /> Ask AI Assistant
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('history')}
-            className="theme-card"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '7px',
-              padding: '10px 16px',
-              borderRadius: '10px',
-              border: '1px solid var(--border-medium)',
-              background: '#FFFFFF',
-              color: 'var(--text-main)',
-              fontWeight: 700,
-              fontSize: '0.84rem',
-              cursor: 'pointer',
-            }}
-          >
-            <History size={16} color="#0F766E" /> View Patient History
           </button>
           <button
             type="button"

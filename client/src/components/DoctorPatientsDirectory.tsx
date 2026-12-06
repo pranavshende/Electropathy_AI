@@ -17,12 +17,14 @@ import {
 
 interface DoctorPatientsDirectoryProps {
   initialPatientId?: string | null;
+  initialProfileTab?: string;
   onClearInitial?: () => void;
   onAskAiAboutPatient?: (patientId: string, consultationId?: string | null) => void;
 }
 
 export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = ({
   initialPatientId,
+  initialProfileTab,
   onClearInitial,
   onAskAiAboutPatient,
 }) => {
@@ -30,6 +32,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [gender, setGender] = useState('all');
+  const [archivedFilter, setArchivedFilter] = useState<'active' | 'archived'>('active');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -42,7 +45,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
   const loadPatients = async () => {
     setLoading(true);
     try {
-      const res = await api.getDoctorPatients({ search, gender, page, limit: 15 });
+      const res = await api.getDoctorPatients({ search, gender, archived: archivedFilter, page, limit: 15 });
       if (res.success) {
         setPatients(res.patients || []);
         setTotal(res.total || res.pagination?.total || 0);
@@ -55,7 +58,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
 
   useEffect(() => {
     loadPatients();
-  }, [gender, page]);
+  }, [gender, archivedFilter, page]);
 
   useEffect(() => {
     if (initialPatientId) {
@@ -89,6 +92,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
     return (
       <PatientClinicalProfile
         patient={selectedProfile}
+        initialTab={initialProfileTab as any}
         justRegistered={justRegistered}
         onBack={() => {
           setSelectedProfile(null);
@@ -204,13 +208,38 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
             setGender(e.target.value);
             setPage(1);
           }}
-          style={{ width: '150px', padding: '9px 10px', borderRadius: '10px' }}
+          style={{ width: '140px', padding: '9px 10px', borderRadius: '10px' }}
         >
           <option value="all">All Genders</option>
           <option value="male">Male</option>
           <option value="female">Female</option>
           <option value="other">Other</option>
         </select>
+
+        <div style={{ display: 'flex', background: 'var(--bg-page)', padding: '3px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
+          {(['active', 'archived'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => {
+                setArchivedFilter(mode);
+                setPage(1);
+              }}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: 'none',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: archivedFilter === mode ? '#0B2D3E' : 'transparent',
+                color: archivedFilter === mode ? '#FFFFFF' : 'var(--text-muted)',
+              }}
+            >
+              {mode === 'active' ? 'Active' : 'Archived'}
+            </button>
+          ))}
+        </div>
 
         <button
           type="submit"

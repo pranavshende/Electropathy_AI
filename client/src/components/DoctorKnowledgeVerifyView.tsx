@@ -7,12 +7,19 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [commentsMap, setCommentsMap] = useState<Record<string, string>>({});
 
   const loadPending = async () => {
     setLoading(true);
+    setErrorMsg(null);
     try {
       const res = await api.doctorListPendingDatasets();
-      if (res.success) setDocuments(res.documents || []);
+      if (res.success) {
+        setDocuments(res.documents || []);
+      } else {
+        setErrorMsg(res.message || 'Unable to load reference queue.');
+      }
     } finally {
       setLoading(false);
     }
@@ -25,15 +32,18 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
   const handleAction = async (docId: string, action: 'verify' | 'reject') => {
     setProcessingId(docId);
     setFeedback(null);
+    setErrorMsg(null);
     try {
-      const res = await api.doctorVerifyDataset(docId, action);
+      const res = await api.doctorVerifyDataset(docId, action, commentsMap[docId]);
       if (res.success) {
         setFeedback(
           action === 'verify'
             ? 'Medical reference approved and published to the live clinical library.'
-            : 'Medical reference rejected.'
+            : 'Medical reference rejected with review comment recorded.'
         );
         await loadPending();
+      } else {
+        setErrorMsg(res.message || 'Verification action failed.');
       }
     } finally {
       setProcessingId(null);
@@ -72,6 +82,12 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
         </button>
       </div>
 
+      {errorMsg && (
+        <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#FEE2E2', color: '#991B1B', marginBottom: '14px', fontSize: '0.82rem' }}>
+          {errorMsg}
+        </div>
+      )}
+
       {feedback && (
         <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#DEF7EC', color: '#03543F', marginBottom: '14px', fontSize: '0.82rem' }}>
           {feedback}
@@ -79,7 +95,7 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
       )}
 
       {loading ? (
-        <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading staged datasets...</div>
+        <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading submitted references...</div>
       ) : documents.length === 0 ? (
         <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0', padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
           All submitted medical references have been reviewed.
@@ -107,7 +123,15 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px' }}>
                   Category: <strong style={{ textTransform: 'capitalize' }}>{String(doc.collectionType || '').replace(/_/g, ' ')}</strong> •{' '}
                   {doc.totalChunks} sections • Source: {doc.sourceName || 'Clinical Reference'}
+                  {doc.publicationDate ? ` • Published: ${doc.publicationDate}` : ''}
                 </div>
+                <input
+                  value={commentsMap[doc.id] || ''}
+                  onChange={(e) => setCommentsMap((prev) => ({ ...prev, [doc.id]: e.target.value }))}
+                  placeholder="Optional reviewer comments (rationale or correction requested)"
+                  className="input-field"
+                  style={{ marginTop: '8px', fontSize: '0.76rem', padding: '5px 8px', width: '100%', minWidth: '240px' }}
+                />
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button

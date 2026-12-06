@@ -1,14 +1,36 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../services/api';
 import { User } from '../types';
-import { Settings, ShieldCheck, Lock, Bell, Save, Camera } from 'lucide-react';
+import { DoctorProfileSection } from './ClinicalSidebar';
+import { useTheme } from './ThemeContext';
+import { Settings, ShieldCheck, Lock, Bell, Save, Camera, Sun, Moon } from 'lucide-react';
 
 interface DoctorSettingsPageProps {
   user: User;
+  initialSection?: DoctorProfileSection;
   onUserUpdated: (updated: User) => void;
 }
 
-export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({ user, onUserUpdated }) => {
+export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
+  user,
+  initialSection = 'profile',
+  onUserUpdated,
+}) => {
+  const { theme, toggleTheme } = useTheme();
+  const profileRef = useRef<HTMLFormElement | null>(null);
+  const clinicRef = useRef<HTMLDivElement | null>(null);
+  const securityRef = useRef<HTMLDivElement | null>(null);
+  const passwordRef = useRef<HTMLFormElement | null>(null);
+
+  useEffect(() => {
+    const map: Record<DoctorProfileSection, HTMLElement | null> = {
+      profile: profileRef.current,
+      clinic: clinicRef.current,
+      security: securityRef.current,
+      password: passwordRef.current,
+    };
+    map[initialSection]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [initialSection]);
   const [fullName, setFullName] = useState(user.fullName || '');
   const [email, setEmail] = useState(user.email || '');
   const [clinicName, setClinicName] = useState(user.doctorProfile?.clinicName || '');
@@ -107,26 +129,33 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({ user, on
         </div>
       </div>
 
-      {/* Verified Credentials Notice */}
-      <div className="theme-card" style={{ background: '#F0FDFA', border: '1px solid #99F6E4', borderRadius: '14px', padding: '16px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+      {/* Verified Credentials & Security Notice */}
+      <div ref={securityRef} className="theme-card" style={{ background: '#F0FDFA', border: '1px solid #99F6E4', borderRadius: '14px', padding: '16px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <ShieldCheck size={22} color="#0F766E" />
           <div>
             <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#115E59' }}>
-              Verified Clinical Account
+              Verified Clinical Account {user.doctorProfile?.canVerifyReferences ? '• Authorized Reference Reviewer' : ''}
             </div>
             <div style={{ fontSize: '0.78rem', color: '#0F766E' }}>
-              Reg No: <strong>{user.doctorProfile?.registrationNo || 'On file'}</strong> • Qualifications: <strong>{user.doctorProfile?.qualification || 'Verified'}</strong>
+              Reg No: <strong>{user.doctorProfile?.registrationNo || 'On file'}</strong> • Qualifications: <strong>{user.doctorProfile?.qualification || 'Verified'}</strong> • 2FA SMS: <strong>Enabled</strong>
             </div>
           </div>
         </div>
-        <div style={{ fontSize: '0.74rem', color: '#115E59', maxWidth: '340px' }}>
-          Changes to medical registration number or qualifications require Administrator approval.
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', border: '1px solid #5EEAD4', background: '#FFFFFF', color: '#0F766E', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+          >
+            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            <span>{theme === 'dark' ? 'Switch to Light' : 'Switch to Dark'}</span>
+          </button>
         </div>
       </div>
 
       {/* Profile & Preferences Form */}
-      <form onSubmit={handleSaveProfile} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <form ref={profileRef} onSubmit={handleSaveProfile} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <div style={{ width: '60px', height: '60px', borderRadius: '50%', background: '#0B2D3E', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '1.1rem', overflow: 'hidden' }}>
             {profilePhotoUrl ? (
@@ -157,7 +186,7 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({ user, on
             <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Registered Mobile (2FA Login)</label>
             <input value={user.displayMobile || user.mobileNumber} disabled className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)', opacity: 0.7 }} />
           </div>
-          <div>
+          <div ref={clinicRef}>
             <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Clinic / Hospital Name</label>
             <input value={clinicName} onChange={(e) => setClinicName(e.target.value)} className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
           </div>
@@ -200,7 +229,7 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({ user, on
       </form>
 
       {/* Password & Account Security */}
-      <form onSubmit={handleChangePassword} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <form ref={passwordRef} onSubmit={handleChangePassword} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div style={{ fontSize: '0.95rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Lock size={16} color="#0F4C81" /> Password & Account Security
         </div>

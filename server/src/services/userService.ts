@@ -17,6 +17,7 @@ function mapUserRecord(user: any): User {
     isActive: user.isActive,
     profilePhotoUrl: user.profilePhotoUrl || undefined,
     notificationPrefs: user.notificationPrefs || undefined,
+    tokenVersion: user.tokenVersion ?? 1,
     doctorProfile: user.doctorProfile
       ? {
           id: user.doctorProfile.id,
@@ -28,6 +29,7 @@ function mapUserRecord(user: any): User {
           clinicName: user.doctorProfile.clinicName || undefined,
           signatureUrl: user.doctorProfile.signatureUrl || undefined,
           verifiedAt: user.doctorProfile.verifiedAt || undefined,
+          canVerifyReferences: Boolean(user.doctorProfile.canVerifyReferences),
         }
       : undefined,
     createdAt: user.createdAt,
@@ -163,6 +165,7 @@ class UserService {
     clinicName?: string;
     verifiedByAdminId: string;
     autoVerify?: boolean;
+    canVerifyReferences?: boolean;
   }): Promise<User> {
     const norm = normalizePhoneNumber(params.mobileNumber);
     if (!norm.isValid) {
@@ -180,7 +183,8 @@ class UserService {
     }
 
     const passwordHash = await bcrypt.hash(params.password, 12);
-    const isVerified = params.autoVerify !== false;
+    // Security default: newly provisioned doctor accounts require explicit Admin verification
+    const isVerified = params.autoVerify === true;
 
     const created = await prisma.user.create({
       data: {
@@ -202,6 +206,7 @@ class UserService {
             verificationStatus: isVerified ? 'verified' : 'pending',
             verifiedAt: isVerified ? new Date() : null,
             verifiedByAdminId: isVerified ? params.verifiedByAdminId : null,
+            canVerifyReferences: Boolean(params.canVerifyReferences),
           },
         },
       },
@@ -209,6 +214,18 @@ class UserService {
     });
 
     return mapUserRecord(created);
+  }
+
+  async setReviewerPermission(doctorId: string, canVerifyReferences: boolean) {
+    return prisma.doctor.update({
+      where: { id: doctorId },
+      data: { canVerifyReferences },
+      include: {
+        user: {
+          select: { id: true, fullName: true, email: true, role: true },
+        },
+      },
+    });
   }
 
   async verifyDoctorAccount(doctorId: string, adminId: string, status: 'verified' | 'pending' | 'suspended') {

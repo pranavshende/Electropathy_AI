@@ -1,8 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
+import { User } from '../types';
 import { DoctorKnowledgeVerifyView } from './DoctorKnowledgeVerifyView';
 import { FourBottleProtocolCard, DualProtocolOptimizationOutput } from './FourBottleProtocolCard';
 import { BookOpen, Search, ShieldCheck, FlaskConical, Loader2 } from 'lucide-react';
+
+interface DoctorMedicalLibraryPageProps {
+  user?: User;
+}
 
 const LIBRARY_CATEGORIES = [
   { id: 'all', label: 'All References' },
@@ -20,10 +25,12 @@ const FRIENDLY_CATEGORY: Record<string, string> = Object.fromEntries(
   LIBRARY_CATEGORIES.map((c) => [c.id, c.label])
 );
 
-export const DoctorMedicalLibraryPage: React.FC = () => {
+export const DoctorMedicalLibraryPage: React.FC<DoctorMedicalLibraryPageProps> = ({ user }) => {
+  const canVerify = Boolean(user?.doctorProfile?.canVerifyReferences);
   const [subTab, setSubTab] = useState<'library' | 'electropathy' | 'review'>('library');
   const [items, setItems] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [category, setCategory] = useState('all');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -41,6 +48,7 @@ export const DoctorMedicalLibraryPage: React.FC = () => {
       if (res.success) {
         setItems(res.items || []);
         setTotal(res.total || 0);
+        setTotalPages(res.pagination?.totalPages || Math.max(1, Math.ceil((res.total || 0) / 15)));
       }
     } finally {
       setLoading(false);
@@ -116,29 +124,31 @@ export const DoctorMedicalLibraryPage: React.FC = () => {
           >
             <FlaskConical size={14} /> Electropathy Treatment Reference
           </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('review')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              padding: '8px 14px',
-              borderRadius: '10px',
-              border: '1px solid var(--border-medium)',
-              background: subTab === 'review' ? '#0F4C81' : 'var(--bg-surface)',
-              color: subTab === 'review' ? '#FFFFFF' : 'var(--text-main)',
-              fontWeight: 700,
-              fontSize: '0.82rem',
-              cursor: 'pointer',
-            }}
-          >
-            <ShieldCheck size={14} /> Review Medical References
-          </button>
+          {canVerify && (
+            <button
+              type="button"
+              onClick={() => setSubTab('review')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '8px 14px',
+                borderRadius: '10px',
+                border: '1px solid var(--border-medium)',
+                background: subTab === 'review' ? '#0F4C81' : 'var(--bg-surface)',
+                color: subTab === 'review' ? '#FFFFFF' : 'var(--text-main)',
+                fontWeight: 700,
+                fontSize: '0.82rem',
+                cursor: 'pointer',
+              }}
+            >
+              <ShieldCheck size={14} /> Review Medical References
+            </button>
+          )}
         </div>
       </div>
 
-      {subTab === 'review' ? (
+      {subTab === 'review' && canVerify ? (
         <DoctorKnowledgeVerifyView />
       ) : subTab === 'electropathy' ? (
         <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -256,18 +266,46 @@ export const DoctorMedicalLibraryPage: React.FC = () => {
                           {item.document.title}
                         </span>
                       )}
+                      {item.evidenceClass && (
+                        <span style={{ fontSize: '0.68rem', padding: '2px 7px', borderRadius: '999px', background: '#F1F5F9', color: '#475569' }}>
+                          {String(item.evidenceClass).replace(/_/g, ' ')}
+                        </span>
+                      )}
                     </div>
-                    {item.document?.sourceName && (
-                      <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                        Source: {item.document.sourceName}
-                      </span>
-                    )}
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      {item.document?.sourceName ? `Source: ${item.document.sourceName}` : ''}
+                      {item.document?.publicationDate ? ` (${item.document.publicationDate})` : ''}
+                    </div>
                   </div>
                   <div style={{ fontSize: '0.84rem', lineHeight: 1.55, color: 'var(--text-main)', whiteSpace: 'pre-wrap' }}>
                     {item.content}
                   </div>
                 </div>
               ))
+            )}
+
+            {totalPages > 1 && (
+              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px', marginTop: '10px' }}>
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', cursor: page <= 1 ? 'default' : 'pointer', fontWeight: 700, fontSize: '0.8rem' }}
+                >
+                  Previous
+                </button>
+                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  Page {page} of {totalPages} ({total} references)
+                </span>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', cursor: page >= totalPages ? 'default' : 'pointer', fontWeight: 700, fontSize: '0.8rem' }}
+                >
+                  Next
+                </button>
+              </div>
             )}
           </div>
         </>

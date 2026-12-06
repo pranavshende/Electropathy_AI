@@ -31,7 +31,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const { t, language } = useTranslation();
 
   const [portal, setPortal] = useState<'doctor' | 'admin'>(initialPortal);
-  const [step, setStep] = useState<'credentials' | 'otp_2fa'>('credentials');
+  const [step, setStep] = useState<'credentials' | 'otp_2fa' | 'recovery'>(() => {
+    const p = new URLSearchParams(window.location.search);
+    return p.get('resetToken') ? 'recovery' : 'credentials';
+  });
+  const [recoveryToken, setRecoveryToken] = useState(() => new URLSearchParams(window.location.search).get('resetToken') || '');
+  const [recoveryPassword, setRecoveryPassword] = useState('');
+  const [recoveryConfirm, setRecoveryConfirm] = useState('');
 
   // Step 1: Credentials
   const [identifier, setIdentifier] = useState('');
@@ -159,6 +165,38 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     }
   };
 
+  const handleCompleteRecovery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setInfoMessage(null);
+    if (!recoveryToken.trim() || recoveryPassword.trim().length < 8) {
+      setError('Recovery token and a new password (minimum 8 characters) are required.');
+      return;
+    }
+    if (recoveryPassword !== recoveryConfirm) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await api.completePasswordReset(recoveryToken.trim(), recoveryPassword.trim());
+      if (res.success) {
+        setInfoMessage(res.message || 'Password updated. You may now sign in with your new password.');
+        setRecoveryPassword('');
+        setRecoveryConfirm('');
+        setRecoveryToken('');
+        window.history.replaceState({}, '', window.location.pathname);
+        setStep('credentials');
+      } else {
+        setError(res.message || 'Recovery link is invalid or expired.');
+      }
+    } catch {
+      setError('Unable to complete password recovery.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="hero-container-responsive">
       <div className="hero-grid-responsive">
@@ -181,7 +219,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             }}
           >
             <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#0284C7' }} />
-            <span>DOCTOR-EXCLUSIVE CLINICAL DECISION SUPPORT SYSTEM</span>
+            <span>DOCTOR &amp; CLINIC CLINICAL WORKSPACE</span>
           </div>
 
           <div>
@@ -203,7 +241,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   WebkitTextFillColor: 'transparent',
                 }}
               >
-                Clinical CDSS Portal
+                Doctor &amp; Clinic Portal
               </span>
             </h1>
             <p
@@ -215,9 +253,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 margin: 0,
               }}
             >
-              Evidence-grounded Electropathy &amp; Clinical Decision Support built exclusively for verified doctors
-              and authorized clinic administrators. Differential diagnosis assistance, longitudinal patient records,
-              and Doctor-approved protocol synthesis.
+              Evidence-grounded Electropathy &amp; clinical reference workspace built exclusively for verified doctors
+              and authorized clinic administrators. Differential support, longitudinal patient records,
+              and Doctor-approved treatment planning.
             </p>
           </div>
 
@@ -270,13 +308,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', fontSize: '0.72rem', color: '#BAE6FD' }}>
               <span style={{ padding: '5px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)' }}>
-                {language === 'hi' ? 'डॉक्टर-केवल CDSS' : language === 'mr' ? 'केवळ डॉक्टरांसाठी CDSS' : 'Doctor-Only CDSS'}
+                {language === 'hi' ? 'केवल डॉक्टरों के लिए' : language === 'mr' ? 'केवळ डॉक्टरांसाठी' : 'Doctor-Only Workspace'}
               </span>
               <span style={{ padding: '5px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)' }}>
-                BlackSMS 2FA Secured
+                SMS 2FA Protected
               </span>
               <span style={{ padding: '5px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)' }}>
-                Zero Self-Registration
+                Clinic Admin Verified
               </span>
             </div>
           </div>
@@ -357,18 +395,22 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
           <div style={{ textAlign: 'center', marginBottom: '16px' }}>
             <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0F172A', marginBottom: '4px' }}>
-              {step === 'credentials'
-                ? portal === 'doctor'
-                  ? 'Authorized Doctor Sign In'
-                  : 'System Administrator Sign In'
-                : '2FA Mobile Verification'}
+              {step === 'recovery'
+                ? 'Set New Password'
+                : step === 'credentials'
+                  ? portal === 'doctor'
+                    ? 'Authorized Doctor Sign In'
+                    : 'System Administrator Sign In'
+                  : '2FA Mobile Verification'}
             </h2>
             <p style={{ color: '#64748B', fontSize: '0.78rem', margin: 0 }}>
-              {step === 'credentials'
-                ? portal === 'doctor'
-                  ? 'Sign in with your verified clinical credentials to access patient records & CDSS.'
-                  : 'Non-clinical governance portal for Doctor verification & Knowledge Base management.'
-                : `Enter the 6-digit BlackSMS OTP sent to ${maskedMobile}.`}
+              {step === 'recovery'
+                ? 'Complete your single-use administrator-issued password recovery link.'
+                : step === 'credentials'
+                  ? portal === 'doctor'
+                    ? 'Sign in with your verified credentials to access patient records and clinical tools.'
+                    : 'Administrative portal for doctor verification, medical library, and platform settings.'
+                  : `Enter the 6-digit verification code sent to ${maskedMobile}.`}
             </p>
           </div>
 
@@ -412,7 +454,51 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </div>
           )}
 
-          {step === 'credentials' ? (
+          {step === 'recovery' ? (
+            <form onSubmit={handleCompleteRecovery} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155' }}>Recovery Token</label>
+                <input
+                  type="text"
+                  className="input-field"
+                  value={recoveryToken}
+                  onChange={(e) => setRecoveryToken(e.target.value)}
+                  required
+                  style={{ borderRadius: '8px', height: '38px', fontSize: '0.84rem' }}
+                />
+              </div>
+              <div>
+                <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155' }}>New Password (min 8 chars)</label>
+                <input
+                  type="password"
+                  className="input-field"
+                  value={recoveryPassword}
+                  onChange={(e) => setRecoveryPassword(e.target.value)}
+                  required
+                  minLength={8}
+                  style={{ borderRadius: '8px', height: '38px', fontSize: '0.84rem' }}
+                />
+              </div>
+              <div>
+                <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155' }}>Confirm New Password</label>
+                <input
+                  type="password"
+                  className="input-field"
+                  value={recoveryConfirm}
+                  onChange={(e) => setRecoveryConfirm(e.target.value)}
+                  required
+                  minLength={8}
+                  style={{ borderRadius: '8px', height: '38px', fontSize: '0.84rem' }}
+                />
+              </div>
+              <button type="submit" disabled={loading} className="btn-primary" style={{ width: '100%', height: '40px', borderRadius: '10px', fontSize: '0.88rem', fontWeight: 700 }}>
+                {loading ? 'Updating Password...' : 'Save New Password'}
+              </button>
+              <button type="button" onClick={() => resetToCredentials()} style={{ background: 'none', border: 'none', color: '#64748B', fontSize: '0.78rem', cursor: 'pointer' }}>
+                ← Back to Sign In
+              </button>
+            </form>
+          ) : step === 'credentials' ? (
             <form onSubmit={handleStep1Login} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
                 <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155' }}>

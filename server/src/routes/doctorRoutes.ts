@@ -50,10 +50,16 @@ router.get('/patients', (req, res) => doctorPatientController.listPatients(req, 
 router.post('/patients', (req, res) => doctorPatientController.registerPatient(req, res));
 router.get('/patients/:patientId', (req, res) => doctorPatientController.getPatientProfile(req, res));
 router.patch('/patients/:patientId', (req, res) => doctorPatientController.updatePatient(req, res));
+router.post('/patients/:patientId/archive', (req, res) => doctorPatientController.archivePatient(req, res));
+router.post('/patients/:patientId/restore', (req, res) => doctorPatientController.restorePatient(req, res));
 router.post('/patients/:patientId/vitals', (req, res) => doctorPatientController.recordVitals(req, res));
 router.post('/patients/:patientId/medical-history', (req, res) => doctorPatientController.addMedicalHistory(req, res));
 router.post('/patients/:patientId/allergies', (req, res) => doctorPatientController.addAllergy(req, res));
 router.post('/patients/:patientId/medications', (req, res) => doctorPatientController.addMedication(req, res));
+router.post('/patients/:patientId/lifestyle', (req, res) => doctorPatientController.updateLifestyle(req, res));
+router.post('/patients/:patientId/consents', (req, res) => doctorPatientController.recordConsent(req, res));
+router.post('/patients/:patientId/amendments', (req, res) => doctorPatientController.amendClinicalRecord(req, res));
+router.get('/patients/:patientId/report', (req, res) => doctorPatientController.downloadPatientReport(req, res));
 router.get('/patients/:patientId/timeline', (req, res) => doctorPatientController.getTimeline(req, res));
 router.post('/patients/:patientId/documents', upload.single('file'), (req, res) =>
   doctorPatientController.uploadDocument(req, res)
@@ -97,6 +103,9 @@ router.post('/consultations/:consultationId/treatment-plan', (req, res) =>
 router.post('/consultations/:consultationId/investigations', (req, res) =>
   consultationController.addInvestigation(req, res)
 );
+router.patch('/consultations/:consultationId/investigations/:invId', (req, res) =>
+  consultationController.updateInvestigation(req, res)
+);
 router.post('/consultations/:consultationId/follow-ups', (req, res) =>
   consultationController.scheduleFollowUp(req, res)
 );
@@ -104,9 +113,12 @@ router.get('/consultations/:consultationId/report', (req, res) =>
   consultationController.generateReport(req, res)
 );
 
-// Phase 4: Dual-Mode AI Clinical Decision Support Copilot & Confirmation-Gated Extraction
+// Phase 4 & 5: Dual-Mode AI Clinical Assistant, SSE Streaming, Feedback, & Confirmation-Gated Extraction
 router.post('/consultations/:consultationId/ai/message', (req, res) =>
   clinicalCopilotController.sendConsultationMessage(req, res)
+);
+router.post('/consultations/:consultationId/ai/message/stream', (req, res) =>
+  clinicalCopilotController.streamConsultationMessage(req, res)
 );
 router.get('/consultations/:consultationId/ai/history', (req, res) =>
   clinicalCopilotController.getConsultationAiHistory(req, res)
@@ -120,13 +132,20 @@ router.post('/consultations/:consultationId/ddx/:ddxId/promote', (req, res) =>
 router.post('/ai/general-knowledge', (req, res) =>
   clinicalCopilotController.sendGeneralKnowledgeQuery(req, res)
 );
+router.post('/ai/general-knowledge/stream', (req, res) =>
+  clinicalCopilotController.streamGeneralKnowledgeQuery(req, res)
+);
 router.get('/ai/conversations', (req, res) => clinicalCopilotController.listConversations(req, res));
 router.get('/ai/conversations/:convId', (req, res) => clinicalCopilotController.getConversationById(req, res));
 router.patch('/ai/conversations/:convId', (req, res) => clinicalCopilotController.renameConversation(req, res));
 router.delete('/ai/conversations/:convId', (req, res) => clinicalCopilotController.deleteConversation(req, res));
+router.post('/ai/feedback', (req, res) => clinicalCopilotController.submitMessageFeedback(req, res));
 router.post('/ai/recommendations/:recId/feedback', (req, res) =>
   clinicalCopilotController.submitFeedback(req, res)
 );
+router.post('/documents/:docId/analyze', (req, res) => clinicalCopilotController.analyzeDocument(req, res));
+router.get('/knowledge-requests', (req, res) => clinicalCopilotController.listImprovementRequests(req, res));
+router.post('/knowledge-requests', (req, res) => clinicalCopilotController.createImprovementRequest(req, res));
 
 // Medical Reference Library Search (Verified Knowledge Only) & Doctor Reference Review Gate
 router.get('/medical-library', (req, res) => clinicalCopilotController.searchMedicalLibrary(req, res));

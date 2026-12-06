@@ -76,10 +76,13 @@ async function runRedesignE2E() {
   const createdUserIds: string[] = [adminUser.id, pendingDocUser.id, docBUser.id];
   const createdPatientIds: string[] = [];
   const createdDocIds: string[] = [];
+  let createdKrId: string | null = null;
 
   // Deterministic Gemini stub to verify full E2E pipeline without external rate-limit flakiness
   const origText = geminiService.generateText.bind(geminiService);
   const origJson = geminiService.generateStructuredJson.bind(geminiService);
+  const origStream = geminiService.streamText.bind(geminiService);
+  const origAnalyzeDoc = geminiService.analyzeInlineDocument.bind(geminiService);
 
   geminiService.generateText = async (prompt: string) => ({
     text: `Clinical reference note grounded for query (${prompt.length} chars). Consult Electropathy Treatment Reference carefully.`,
@@ -133,6 +136,9 @@ async function runRedesignE2E() {
   app.use('/api/auth', authRoutes);
   app.use('/api/doctor', doctorRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Request failed' });
+  });
 
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -140,9 +146,40 @@ async function runRedesignE2E() {
   const baseUrl = `http://127.0.0.1:${addr.port}/api`;
   const client = axios.create({ validateStatus: () => true });
 
-  const adminToken = jwt.sign({ userId: adminUser.id, mobileNumber: adminUser.mobileNumber, role: 'admin' }, JWT_SECRET, { expiresIn: '15m' });
-  const pendingToken = jwt.sign({ userId: pendingDocUser.id, mobileNumber: pendingDocUser.mobileNumber, role: 'doctor', doctorId: pendingDocUser.doctorProfile!.id }, JWT_SECRET, { expiresIn: '15m' });
-  const docBToken = jwt.sign({ userId: docBUser.id, mobileNumber: docBUser.mobileNumber, role: 'doctor', doctorId: docBUser.doctorProfile!.id }, JWT_SECRET, { expiresIn: '15m' });
+  geminiService.streamText = async (_prompt: string, _sys: string, callbacks: any) => {
+    callbacks?.onToken?.('Scrofoloso 1 ');
+    callbacks?.onToken?.('supports lymphatic balance.');
+    return {
+      text: 'Scrofoloso 1 supports lymphatic balance.',
+      model: 'gemini-2.5-flash',
+      latencyMs: 18,
+      ttftMs: 5,
+      aborted: false,
+      usage: { promptTokens: 120, outputTokens: 20, totalTokens: 140, cacheHit: false },
+    };
+  };
+
+  geminiService.analyzeInlineDocument = async <T,>() => ({
+    data: {
+      reportType: 'Complete Blood Count',
+      reportDate: '2026-12-01',
+      summary: 'Mild reactive leukocytosis consistent with upper respiratory infection.',
+      measurements: [
+        { name: 'WBC', value: '12,400', units: '/uL', referenceRange: '4,000-11,000', flag: 'high', sourcePage: 'Page 1' },
+      ],
+      flaggedValues: ['WBC High (12,400 /uL)'],
+      unreadableOrMissing: [],
+      clinicalConsiderations: ['Correlate clinically with fever curve'],
+      recommendedClinicianReview: 'Review trend against prior labs',
+      uncertaintyNotice: 'Draft extraction; requires clinician review.',
+    } as unknown as T,
+    model: 'gemini-2.5-flash',
+    latencyMs: 25,
+  });
+
+  const adminToken = jwt.sign({ userId: adminUser.id, mobileNumber: adminUser.mobileNumber, role: 'admin', tokenVersion: 1 }, JWT_SECRET, { expiresIn: '15m' });
+  const pendingToken = jwt.sign({ userId: pendingDocUser.id, mobileNumber: pendingDocUser.mobileNumber, role: 'doctor', doctorId: pendingDocUser.doctorProfile!.id, tokenVersion: 1 }, JWT_SECRET, { expiresIn: '15m' });
+  const docBToken = jwt.sign({ userId: docBUser.id, mobileNumber: docBUser.mobileNumber, role: 'doctor', doctorId: docBUser.doctorProfile!.id, tokenVersion: 1 }, JWT_SECRET, { expiresIn: '15m' });
 
   try {
     // 1. Unverified pending doctor sees /auth/me verification status, blocked from doctor routes
@@ -151,7 +188,7 @@ async function runRedesignE2E() {
     assert(pendMe.status === 200 && pendMe.data.user?.doctorProfile?.verificationStatus === 'pending', 'Pending doctor receives verificationStatus=pending on /auth/me');
     assert(pendDash.status === 403, 'Pending unverified doctor blocked from clinical dashboard (403)');
 
-    // 2. Admin adds & verifies Doctor A
+    // 2. Admin provisions Doctor A (defaults to pending), then explicitly verifies Doctor A
     const createDocRes = await client.post(
       `${baseUrl}/admin/doctors`,
       {
@@ -168,13 +205,29 @@ async function runRedesignE2E() {
     const docAUserId = createDocRes.data.doctor?.id;
     const docAId = createDocRes.data.doctor?.doctorProfile?.id;
     if (docAUserId) createdUserIds.push(docAUserId);
-    assert(createDocRes.status === 201 && Boolean(docAUserId) && Boolean(docAId), 'Admin provisions verified Doctor account (201)');
+    assert(
+      createDocRes.status === 201 &&
+        Boolean(docAUserId) &&
+        Boolean(docAId) &&
+        createDocRes.data.doctor?.doctorProfile?.verificationStatus === 'pending',
+      'Admin-created Doctor defaults to pending approval (non-auto-verified, 201)'
+    );
+
+    const verifyDocARes = await client.patch(
+      `${baseUrl}/admin/doctors/${docAId}/verify`,
+      { verificationStatus: 'verified' },
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    assert(
+      verifyDocARes.status === 200 && verifyDocARes.data.doctor?.verificationStatus === 'verified',
+      'Admin explicitly verifies Doctor A account (200)'
+    );
 
     // Admin blocks clinical endpoints
     const adminBlockedDoc = await client.get(`${baseUrl}/doctor/patients`, { headers: { Authorization: `Bearer ${adminToken}` } });
     assert(adminBlockedDoc.status === 403, 'Admin blocked from patient clinical records (403)');
 
-    const docAToken = jwt.sign({ userId: docAUserId, mobileNumber: `+919804${suffix}`, role: 'doctor', doctorId: docAId }, JWT_SECRET, { expiresIn: '15m' });
+    const docAToken = jwt.sign({ userId: docAUserId, mobileNumber: `+919804${suffix}`, role: 'doctor', doctorId: docAId, tokenVersion: 1 }, JWT_SECRET, { expiresIn: '15m' });
 
     // 3. Independent General AI Medical Assistant workflow (no patient needed)
     const genRes = await client.post(
@@ -184,6 +237,20 @@ async function runRedesignE2E() {
     );
     const genConvId = genRes.data.aiConversationId;
     assert(genRes.status === 200 && Boolean(genConvId), 'General AI Medical Assistant works without registering any patient');
+
+    const genStreamRes = await fetch(`${baseUrl}/doctor/ai/general-knowledge/stream`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${docAToken}`,
+      },
+      body: JSON.stringify({ query: 'Stream Scrofoloso 1 reference', preferredLang: 'en' }),
+    });
+    const sseBody = await genStreamRes.text();
+    assert(
+      genStreamRes.status === 200 && sseBody.includes('event: content') && sseBody.includes('event: completed'),
+      'General AI SSE streaming emits content and completed events'
+    );
 
     const listGen = await client.get(`${baseUrl}/doctor/ai/conversations?mode=general_knowledge`, { headers: { Authorization: `Bearer ${docAToken}` } });
     const renameGen = await client.patch(`${baseUrl}/doctor/ai/conversations/${genConvId}`, { title: 'S1 Lymphatic Notes' }, { headers: { Authorization: `Bearer ${docAToken}` } });
@@ -203,6 +270,8 @@ async function runRedesignE2E() {
         city: 'Pune',
         chiefComplaint: 'Dry cough and mild evening fever',
         allergies: [{ allergen: 'Aspirin', severity: 'moderate' }],
+        clinicalConsentGranted: true,
+        aiConsentGranted: false,
         vitals: { heightCm: 162, weightKg: 60, bloodPressureSys: 118, bloodPressureDia: 78, heartRate: 78 },
       },
       { headers: { Authorization: `Bearer ${docAToken}` } }
@@ -236,11 +305,113 @@ async function runRedesignE2E() {
     );
     const updStatus = await client.patch(
       `${baseUrl}/doctor/consultations/${consultId}`,
-      { status: 'follow_up_required', clinicalNotes: 'Reassess chest findings in 5 days' },
+      { status: 'follow_up_required', clinicalNotes: 'Reassess chest findings in 5 days', expectedVersion: 1, isAutosave: true },
+      { headers: { Authorization: `Bearer ${docAToken}` } }
+    );
+    const staleVersionConflict = await client.patch(
+      `${baseUrl}/doctor/consultations/${consultId}`,
+      { clinicalNotes: 'Stale overwrite attempt', expectedVersion: 1 },
+      { headers: { Authorization: `Bearer ${docAToken}` } }
+    );
+    const invOrder = await client.post(
+      `${baseUrl}/doctor/consultations/${consultId}/investigations`,
+      { testName: 'CBC with ESR', urgency: 'urgent', notes: 'Rule out leukocytosis' },
+      { headers: { Authorization: `Bearer ${docAToken}` } }
+    );
+    const invId = invOrder.data.investigation?.id;
+    const invResult = await client.patch(
+      `${baseUrl}/doctor/consultations/${consultId}/investigations/${invId}`,
+      { status: 'completed', resultSummary: '12,400', units: '/uL', referenceRange: '4,000-11,000' },
+      { headers: { Authorization: `Bearer ${docAToken}` } }
+    );
+    const rejectPlan = await client.post(
+      `${baseUrl}/doctor/consultations/${consultId}/treatment-plan`,
+      {
+        approvalStatus: 'rejected',
+        doctorModificationReason: 'Patient already improving with conservative monitoring.',
+        items: [],
+      },
       { headers: { Authorization: `Bearer ${docAToken}` } }
     );
     const reportRes = await client.get(`${baseUrl}/doctor/consultations/${consultId}/report`, { headers: { Authorization: `Bearer ${docAToken}` } });
-    assert(confirmDx.status === 201 && updStatus.status === 200 && updStatus.data.consultation?.status === 'follow_up_required' && reportRes.status === 200, 'Confirm Dx, Follow-up Required status, & report generation work end-to-end');
+    const consultPdfRes = await fetch(`${baseUrl}/doctor/consultations/${consultId}/report?format=pdf`, {
+      headers: { Authorization: `Bearer ${docAToken}` },
+    });
+    const consultPdfText = await consultPdfRes.text();
+    const patientPdfRes = await fetch(`${baseUrl}/doctor/patients/${patId}/report?format=pdf`, {
+      headers: { Authorization: `Bearer ${docAToken}` },
+    });
+    const patientPdfText = await patientPdfRes.text();
+
+    assert(confirmDx.status === 201 && updStatus.status === 200 && staleVersionConflict.status === 409, 'Draft autosave optimistic lock updates version and rejects stale edits (409)');
+    assert(invOrder.status === 201 && invResult.status === 200 && invResult.data.investigation?.referenceRange === '4,000-11,000', 'Investigations support urgency, result value, units & reference ranges');
+    assert(rejectPlan.status === 201 && rejectPlan.data.treatmentPlan?.approvalStatus === 'rejected', 'Doctor can explicitly reject AI treatment draft');
+    assert(
+      reportRes.status === 200 &&
+        consultPdfRes.status === 200 &&
+        consultPdfText.startsWith('%PDF-') &&
+        patientPdfRes.status === 200 &&
+        patientPdfText.startsWith('%PDF-'),
+      'Consultation and Patient Summary PDF reports generate valid %PDF binary streams'
+    );
+
+    // 4B. Secure Lab Report Upload (Magic-byte check blocks fake MZ/exe disguised as PDF; accepts valid PDF + consent AI analysis)
+    const badForm = new FormData();
+    badForm.append('file', new Blob([new Uint8Array([0x4d, 0x5a, 0x90, 0x00])], { type: 'application/pdf' }), 'malicious.pdf');
+    badForm.append('documentType', 'lab_report');
+    const badUpload = await fetch(`${baseUrl}/doctor/patients/${patId}/documents`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${docAToken}` },
+      body: badForm,
+    });
+    assert(badUpload.status === 400, 'Magic-byte file security rejects executable disguised as .pdf (400)');
+
+    const samplePdfBytes = '%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n';
+    const goodForm = new FormData();
+    goodForm.append('file', new Blob([samplePdfBytes], { type: 'application/pdf' }), 'cbc-report.pdf');
+    goodForm.append('documentType', 'lab_report');
+    goodForm.append('title', 'CBC Lab Report');
+    const goodUpload = await fetch(`${baseUrl}/doctor/patients/${patId}/documents`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${docAToken}` },
+      body: goodForm,
+    });
+    const goodUploadJson: any = await goodUpload.json();
+    const docRecordId = goodUploadJson.document?.id;
+    const preConsentAnalysis = await client.post(
+      `${baseUrl}/doctor/documents/${docRecordId}/analyze`,
+      {},
+      { headers: { Authorization: `Bearer ${docAToken}` } }
+    );
+    await client.post(
+      `${baseUrl}/doctor/patients/${patId}/consents`,
+      { consentType: 'ai_assisted_analysis', granted: true },
+      { headers: { Authorization: `Bearer ${docAToken}` } }
+    );
+    const postConsentAnalysis = await client.post(
+      `${baseUrl}/doctor/documents/${docRecordId}/analyze`,
+      {},
+      { headers: { Authorization: `Bearer ${docAToken}` } }
+    );
+    assert(goodUpload.status === 201 && preConsentAnalysis.status === 403 && postConsentAnalysis.status === 200, 'Lab report AI analysis enforces explicit ai_assisted_analysis patient consent gate');
+
+    // 4C. Clinical Amendment + Patient Archive/Restore Protection
+    const patProfileRes = await client.get(`${baseUrl}/doctor/patients/${patId}`, { headers: { Authorization: `Bearer ${docAToken}` } });
+    const firstAllergyId = patProfileRes.data.patient?.allergies?.[0]?.id;
+    const amendRes = await client.post(
+      `${baseUrl}/doctor/patients/${patId}/amendments`,
+      { entityType: 'allergy', entityId: firstAllergyId, reason: 'Updated severity confirmation from follow-up', newData: { allergen: 'Aspirin', severity: 'severe' } },
+      { headers: { Authorization: `Bearer ${docAToken}` } }
+    );
+    const archPatRes = await client.post(`${baseUrl}/doctor/patients/${patId}/archive`, { reason: 'Transferred to another clinic' }, { headers: { Authorization: `Bearer ${docAToken}` } });
+    const blockedArchivedConsult = await client.post(
+      `${baseUrl}/doctor/patients/${patId}/consultations`,
+      { chiefComplaint: 'Should be blocked while archived' },
+      { headers: { Authorization: `Bearer ${docAToken}` } }
+    );
+    const restorePatRes = await client.post(`${baseUrl}/doctor/patients/${patId}/restore`, {}, { headers: { Authorization: `Bearer ${docAToken}` } });
+    assert(amendRes.status === 201, 'Clinical record amendment preserves immutable history & creates ClinicalAmendment (201)');
+    assert(archPatRes.status === 200 && blockedArchivedConsult.status === 409 && restorePatRes.status === 200, 'Archiving patient blocks clinical writes (409) until restored (200)');
 
     // 5. Appointments & Follow-ups (standalone appointment + reschedule + complete)
     const apptDate = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
@@ -281,37 +452,89 @@ async function runRedesignE2E() {
     if (refId) createdDocIds.push(refId);
 
     const beforeApprove = await client.get(`${baseUrl}/doctor/medical-library?q=${encodeURIComponent(`ref-${suffix}`)}`, { headers: { Authorization: `Bearer ${docAToken}` } });
-    const approveRes = await client.post(`${baseUrl}/doctor/knowledge/${refId}/verify`, { action: 'verify' }, { headers: { Authorization: `Bearer ${docAToken}` } });
+    const nonReviewerApproveRes = await client.post(`${baseUrl}/doctor/knowledge/${refId}/verify`, { action: 'verify' }, { headers: { Authorization: `Bearer ${docAToken}` } });
+    const grantReviewerRes = await client.patch(`${baseUrl}/admin/doctors/${docAId}/reviewer`, { canVerifyReferences: true }, { headers: { Authorization: `Bearer ${adminToken}` } });
+    const approveRes = await client.post(`${baseUrl}/doctor/knowledge/${refId}/verify`, { action: 'verify', reviewComments: 'Approved by reviewer' }, { headers: { Authorization: `Bearer ${docAToken}` } });
     const afterApprove = await client.get(`${baseUrl}/doctor/medical-library?q=${encodeURIComponent(`ref-${suffix}`)}`, { headers: { Authorization: `Bearer ${docAToken}` } });
     const archiveRes = await client.patch(`${baseUrl}/admin/datasets/${refId}/archive`, { action: 'archive' }, { headers: { Authorization: `Bearer ${adminToken}` } });
     const afterArchive = await client.get(`${baseUrl}/doctor/medical-library?q=${encodeURIComponent(`ref-${suffix}`)}`, { headers: { Authorization: `Bearer ${docAToken}` } });
 
     assert(beforeApprove.status === 200 && beforeApprove.data.items?.length === 0, 'Unapproved reference hidden from Medical Library');
-    assert(approveRes.status === 200 && afterApprove.data.items?.length === 1, 'Doctor approval publishes reference to searchable Medical Library');
+    assert(nonReviewerApproveRes.status === 403 && grantReviewerRes.status === 200, 'Non-reviewer Doctor blocked (403) until Admin grants Reviewer permission (200)');
+    assert(approveRes.status === 200 && afterApprove.data.items?.length === 1, 'Authorized Reviewer approval publishes reference to searchable Medical Library');
     assert(archiveRes.status === 200 && afterArchive.data.items?.length === 0, 'Admin archiving removes reference from active Medical Library');
 
-    // 8. Doctor Settings Profile + Password Change + Admin Reports
+    // 8. Knowledge Improvement Requests + Admin Settings + Filtered Reports + Recovery Token Revocation
+    const krCreateRes = await client.post(
+      `${baseUrl}/doctor/knowledge-requests`,
+      { category: 'missing_topic', topic: `Pediatrics S1 Dosing ${suffix}`, details: 'Need clearer pediatric weight guidance.' },
+      { headers: { Authorization: `Bearer ${docAToken}` } }
+    );
+    createdKrId = krCreateRes.data.request?.id || null;
+    const krListAdmin = await client.get(`${baseUrl}/admin/knowledge-requests`, { headers: { Authorization: `Bearer ${adminToken}` } });
+    const krResolveAdmin = await client.patch(
+      `${baseUrl}/admin/knowledge-requests/${krCreateRes.data.request?.id}`,
+      { status: 'resolved', adminNotes: 'Scheduled for next reference batch' },
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    const setRes = await client.put(
+      `${baseUrl}/admin/settings`,
+      { settingKey: 'platform_branding', settingValue: { platformName: 'Electropathy Clinical AI', supportEmail: 'support@clinic.local' } },
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    const repFilteredRes = await client.get(`${baseUrl}/admin/analytics/outcomes?range=30d`, { headers: { Authorization: `Bearer ${adminToken}` } });
+    const csvRes = await client.get(`${baseUrl}/admin/analytics/export?range=30d`, { headers: { Authorization: `Bearer ${adminToken}` } });
+    const actRes = await client.get(`${baseUrl}/admin/doctors/${docAId}/activity`, { headers: { Authorization: `Bearer ${adminToken}` } });
+
+    assert(krCreateRes.status === 201 && krListAdmin.status === 200 && krResolveAdmin.status === 200, 'Knowledge improvement request workflow works Doctor -> Admin triage');
+    assert(
+      setRes.status === 200 && repFilteredRes.status === 200 && csvRes.status === 200 && actRes.status === 200,
+      'Admin persisted platform settings, date-filtered reports/CSV, and doctor activity metrics work cleanly',
+      {
+        setStatus: setRes.status,
+        setMsg: setRes.data,
+        repStatus: repFilteredRes.status,
+        repMsg: repFilteredRes.data,
+        csvStatus: csvRes.status,
+        actStatus: actRes.status,
+        actMsg: actRes.data,
+      }
+    );
+
     const profRes = await client.post(
       `${baseUrl}/auth/profile`,
       { clinicName: 'Arogya Holistic Care', preferredLang: 'mr', notificationPrefs: { followUpReminders: true } },
       { headers: { Authorization: `Bearer ${docAToken}` } }
     );
-    const pwdRes = await client.post(
-      `${baseUrl}/auth/change-password`,
-      { currentPassword: 'ClinicalPass@123', newPassword: 'ClinicalPass@456' },
-      { headers: { Authorization: `Bearer ${docAToken}` } }
-    );
+    const resetLinkRes = await client.post(`${baseUrl}/admin/doctors/${docAId}/reset-password`, {}, { headers: { Authorization: `Bearer ${adminToken}` } });
+    const revokedOldTokenRes = await client.get(`${baseUrl}/auth/me`, { headers: { Authorization: `Bearer ${docAToken}` } });
+    const completeResetRes = await client.post(`${baseUrl}/auth/complete-password-reset`, {
+      token: resetLinkRes.data.resetToken,
+      newPassword: 'RecoveredPass#2026',
+    });
     const ovRes = await client.get(`${baseUrl}/admin/overview`, { headers: { Authorization: `Bearer ${adminToken}` } });
     const fbRes = await client.get(`${baseUrl}/admin/ai/feedback`, { headers: { Authorization: `Bearer ${adminToken}` } });
 
-    assert(profRes.status === 200 && profRes.data.user?.doctorProfile?.clinicName === 'Arogya Holistic Care' && pwdRes.status === 200, 'Doctor My Profile & Settings + password update work cleanly');
+    assert(profRes.status === 200 && profRes.data.user?.doctorProfile?.clinicName === 'Arogya Holistic Care', 'Doctor My Profile & Settings work cleanly');
+    assert(
+      resetLinkRes.status === 200 &&
+        Boolean(resetLinkRes.data.resetToken) &&
+        revokedOldTokenRes.status === 401 &&
+        completeResetRes.status === 200,
+      'Single-use Admin password recovery link revokes existing sessions immediately (401) and completes password reset (200)'
+    );
     assert(ovRes.status === 200 && typeof ovRes.data.overview?.consultations?.total === 'number' && fbRes.status === 200, 'Admin Overview & sanitized AI feedback reports work cleanly');
   } finally {
     geminiService.generateText = origText;
     geminiService.generateStructuredJson = origJson;
+    geminiService.streamText = origStream;
+    geminiService.analyzeInlineDocument = origAnalyzeDoc;
     server.close();
     for (const id of createdDocIds) {
       await prisma.knowledgeDocument.delete({ where: { id } }).catch(() => {});
+    }
+    if (createdKrId) {
+      await prisma.knowledgeImprovementRequest.delete({ where: { id: createdKrId } }).catch(() => {});
     }
     for (const id of createdPatientIds) {
       await prisma.patient.delete({ where: { id } }).catch(() => {});

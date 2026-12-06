@@ -21,6 +21,7 @@ export class DatasetIngestionService {
     title?: string;
     sourceName: string;
     publicationDate?: string;
+    documentType?: string;
     licenseInfo?: string;
     uploadedByAdminId: string;
   }) {
@@ -61,6 +62,7 @@ export class DatasetIngestionService {
         evidenceClass: params.evidenceClass || 'Class_II_A_Doctor_Curated',
         sourceName: params.sourceName.trim(),
         publicationDate: params.publicationDate?.trim() || null,
+        documentType: params.documentType?.trim() || null,
         licenseInfo: params.licenseInfo?.trim() || null,
         contentHash,
         version: priorDoc ? priorDoc.version + 1 : 1,
@@ -168,7 +170,7 @@ export class DatasetIngestionService {
   /**
    * Doctor Verification Gate: approves staged dataset, generates pgvector embeddings, and publishes live.
    */
-  async verifyAndPublishDocument(docId: string, doctorId: string, action: 'verify' | 'reject') {
+  async verifyAndPublishDocument(docId: string, doctorId: string, action: 'verify' | 'reject', reviewComments?: string) {
     const doc = await prisma.knowledgeDocument.findUnique({
       where: { id: docId },
       include: { chunks: true },
@@ -179,13 +181,21 @@ export class DatasetIngestionService {
       await prisma.$transaction([
         prisma.knowledgeDocument.update({
           where: { id: docId },
-          data: { reviewStatus: 'deprecated', status: 'rejected', verifiedByDoctorId: doctorId, verifiedAt: new Date() },
+          data: {
+            reviewStatus: 'deprecated',
+            status: 'rejected',
+            reviewedByDoctorId: doctorId,
+            reviewComments: reviewComments || null,
+            verifiedByDoctorId: doctorId,
+            verifiedAt: new Date(),
+          },
         }),
         prisma.knowledgeChunk.updateMany({
           where: { documentId: docId },
           data: { reviewStatus: 'deprecated', isApproved: false, isEnabled: false },
         }),
       ]);
+      ragService.invalidateCache();
       return { status: 'rejected', indexedChunks: 0 };
     }
 
@@ -194,6 +204,8 @@ export class DatasetIngestionService {
       data: {
         reviewStatus: 'verified',
         status: 'approved',
+        reviewedByDoctorId: doctorId,
+        reviewComments: reviewComments || null,
         verifiedByDoctorId: doctorId,
         verifiedAt: new Date(),
       },
@@ -225,22 +237,28 @@ export class DatasetIngestionService {
     });
 
     if (doc.previousVersionId) {
+      // Restored previous versions return cleanly to awaiting authorized medical review rather than bypassing review
       await prisma.knowledgeDocument.update({
         where: { id: doc.previousVersionId },
-        data: { reviewStatus: 'verified', status: 'approved' },
+        data: { reviewStatus: 'pending_review', status: 'parsed' },
       });
       await prisma.knowledgeChunk.updateMany({
         where: { documentId: doc.previousVersionId },
-        data: { reviewStatus: 'verified', isApproved: true, isEnabled: true },
+        data: { reviewStatus: 'pending_review', isApproved: false, isEnabled: true },
       });
     }
 
+    ragService.invalidateCache();
     return { rolledBackFrom: docId, restoredVersionId: doc.previousVersionId || null };
   }
 
   async listDatasets(reviewStatus?: string) {
     const where: any = {};
-    if (reviewStatus && reviewStatus !== 'all') where.reviewStatus = reviewStatus;
+    if (reviewStatus === 'rejected') {
+      where.status = 'rejected';
+    } else if (reviewStatus && reviewStatus !== 'all') {
+      where.reviewStatus = reviewStatus;
+    }
     return prisma.knowledgeDocument.findMany({
       where,
       orderBy: { createdAt: 'desc' },

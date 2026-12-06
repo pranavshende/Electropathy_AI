@@ -57,7 +57,24 @@ export const authenticate = async (
     }
 
     if (!user.isActive || user.accountStatus === 'suspended') {
-      res.status(403).json({ success: false, message: 'Your account has been deactivated. Please contact an administrator.' });
+      res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_SUSPENDED',
+        message: 'Your account has been suspended or deactivated. Please contact an administrator.',
+      });
+      return;
+    }
+
+    if (
+      payload.tokenVersion !== undefined &&
+      user.tokenVersion !== undefined &&
+      payload.tokenVersion !== user.tokenVersion
+    ) {
+      res.status(401).json({
+        success: false,
+        code: 'SESSION_REVOKED',
+        message: 'Session has been revoked due to security or credential changes. Please sign in again.',
+      });
       return;
     }
 

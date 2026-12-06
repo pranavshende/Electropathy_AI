@@ -2,10 +2,15 @@ import { Response } from 'express';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware.js';
 import { consultationService } from '../services/consultationService.js';
 import { ForbiddenPatientAccessError } from '../services/doctorPatientService.js';
+import { buildClinicalPdf } from '../utils/pdfGenerator.js';
 
 function handleError(res: Response, error: any, fallback: string) {
   if (error instanceof ForbiddenPatientAccessError || error?.statusCode === 403) {
     res.status(403).json({ success: false, message: error.message });
+    return;
+  }
+  if (error?.statusCode === 409) {
+    res.status(409).json({ success: false, code: error.code, message: error.message });
     return;
   }
   console.error('[CONSULTATION CONTROLLER ERROR]', error);
@@ -180,6 +185,22 @@ export class ConsultationController {
     }
   }
 
+  async updateInvestigation(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const consultationId = req.params.consultationId as string;
+      const invId = req.params.invId as string;
+      const investigation = await consultationService.updateInvestigation(doctorId, consultationId, invId, req.body);
+      res.status(200).json({ success: true, investigation });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to update investigation.');
+    }
+  }
+
   async scheduleAppointment(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const doctorId = req.user?.doctorProfile?.id;
@@ -293,7 +314,77 @@ export class ConsultationController {
         return;
       }
       const consultationId = req.params.consultationId as string;
+      const format = String(req.query.format || 'json').toLowerCase();
       const report = await consultationService.generateReport(doctorId, consultationId);
+
+      if (format === 'pdf') {
+        const pdfBuffer = buildClinicalPdf({
+          title: `Consultation Report - ${report.patient.fullName} (${report.patient.patientCode})`,
+          subtitle: `Visit Date: ${new Date(report.consultation.visitDate).toLocaleString()} | Status: ${report.consultation.status} | Outcome: ${report.consultation.outcomeStatus}`,
+          clinicLine: `${report.clinic.clinicName} | ${report.clinic.doctorName} (${report.clinic.registrationNo || 'Reg on file'})`,
+          metaLine: `Consultation Ref: ${report.consultation.id.slice(0, 12)} | Generated: ${new Date(report.generatedAt).toLocaleString()}`,
+          confidentialityNotice: report.confidentialityNotice,
+          sections: [
+            {
+              heading: 'Patient Summary & Allergies',
+              lines: [
+                `Age: ${report.patient.age ?? 'N/A'} | Gender: ${report.patient.gender ?? 'N/A'} | Phone: ${report.patient.phone || 'N/A'}`,
+                `Allergies: ${report.patient.allergies.length ? report.patient.allergies.join(', ') : 'None recorded'}`,
+                `Chief Complaint: ${report.consultation.chiefComplaint || 'N/A'}`,
+                `Provisional Diagnosis: ${report.consultation.provisionalDiagnosis || 'None'}`,
+                `Clinical Notes: ${report.consultation.clinicalNotes || 'None'}`,
+              ],
+            },
+            {
+              heading: 'Latest Clinical Vitals',
+              lines: report.latestVitals
+                ? [
+                    `BP: ${report.latestVitals.bloodPressureSys ?? '-'}/${report.latestVitals.bloodPressureDia ?? '-'} mmHg | HR: ${report.latestVitals.heartRate ?? '-'} bpm | Temp: ${report.latestVitals.temperatureC ?? '-'} C | SpO2: ${report.latestVitals.spo2 ?? '-'}% | BMI: ${report.latestVitals.bmi ?? '-'}`,
+                  ]
+                : [],
+            },
+            {
+              heading: 'Doctor-Confirmed Diagnoses',
+              lines: report.confirmedDiagnoses.map(
+                (dx: any) => `[CONFIRMED] ${dx.diagnosisName}${dx.clinicalJustification ? ` - ${dx.clinicalJustification}` : ''}`
+              ),
+            },
+            {
+              heading: 'Doctor-Approved Treatment Plans',
+              lines: report.treatmentPlans.flatMap((tp: any) => [
+                `Status: ${tp.approvalStatus}${tp.approvedAt ? ` (Approved ${new Date(tp.approvedAt).toLocaleString()})` : ''}`,
+                ...tp.items.map((it: any) => `  - ${it.itemName} [${it.category}] ${it.remedyCode || ''} ${it.dilution || ''} ${it.dosage || ''} ${it.frequency || ''} ${it.duration || ''}`.trim()),
+              ]),
+            },
+            {
+              heading: 'AI-Generated Draft Plans (Advisory Only - Not Approved)',
+              lines: (report.aiDraftPlans || []).flatMap((tp: any) =>
+                tp.items.map((it: any) => `  [AI DRAFT] ${it.itemName} ${it.dosage || ''}`.trim())
+              ),
+            },
+            {
+              heading: 'Investigations & Results',
+              lines: report.investigations.map(
+                (inv: any) =>
+                  `- ${inv.testName} [${inv.urgency} | ${inv.status}]${inv.resultSummary ? `: ${inv.resultSummary}${inv.units ? ` ${inv.units}` : ''}${inv.referenceRange ? ` (Ref: ${inv.referenceRange})` : ''}` : ''}`
+              ),
+            },
+            {
+              heading: 'Follow-Up Schedule',
+              lines: report.followUps.map(
+                (f: any) => `- ${new Date(f.scheduledDate).toLocaleDateString()} ${f.scheduledTime || ''} [${f.status}]: ${f.purpose}`
+              ),
+            },
+          ],
+        });
+
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="consultation-${report.patient.patientCode}.pdf"`);
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(pdfBuffer);
+        return;
+      }
+
       res.status(200).json({ success: true, report });
     } catch (error: any) {
       handleError(res, error, 'Failed to generate consultation report.');

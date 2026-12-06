@@ -27,12 +27,91 @@ export class AuditService {
     }
   }
 
-  async getLogs(page = 1, limit = 50) {
+  async getLogs(
+    page = 1,
+    limit = 50,
+    filters?: {
+      search?: string;
+      actorId?: string;
+      category?: string;
+      dateFrom?: string;
+      dateTo?: string;
+    }
+  ) {
     const skip = (page - 1) * limit;
+    const where: any = {};
+
+    if (filters?.actorId && filters.actorId !== 'all') {
+      where.adminId = filters.actorId;
+    }
+
+    if (filters?.dateFrom || filters?.dateTo) {
+      where.createdAt = {};
+      if (filters.dateFrom) {
+        const from = new Date(filters.dateFrom);
+        if (!Number.isNaN(from.getTime())) where.createdAt.gte = from;
+      }
+      if (filters.dateTo) {
+        const to = new Date(filters.dateTo);
+        if (!Number.isNaN(to.getTime())) {
+          to.setUTCHours(23, 59, 59, 999);
+          where.createdAt.lte = to;
+        }
+      }
+    }
+
+    if (filters?.category && filters.category !== 'all') {
+      const cat = filters.category.toLowerCase();
+      if (cat === 'auth') {
+        where.OR = [
+          { action: { contains: 'LOGIN', mode: 'insensitive' } },
+          { action: { contains: 'PASSWORD', mode: 'insensitive' } },
+          { action: { contains: 'OTP', mode: 'insensitive' } },
+          { action: { contains: 'REGISTER', mode: 'insensitive' } },
+        ];
+      } else if (cat === 'doctor') {
+        where.action = { contains: 'DOCTOR', mode: 'insensitive' };
+      } else if (cat === 'knowledge') {
+        where.OR = [
+          { action: { contains: 'DATASET', mode: 'insensitive' } },
+          { action: { contains: 'KNOWLEDGE', mode: 'insensitive' } },
+          { action: { contains: 'REFERENCE', mode: 'insensitive' } },
+        ];
+      } else if (cat === 'clinical') {
+        where.OR = [
+          { action: { contains: 'PATIENT', mode: 'insensitive' } },
+          { action: { contains: 'CONSULTATION', mode: 'insensitive' } },
+          { action: { contains: 'AMEND', mode: 'insensitive' } },
+          { action: { contains: 'ARCHIV', mode: 'insensitive' } },
+        ];
+      } else if (cat === 'settings') {
+        where.OR = [
+          { action: { contains: 'SETTING', mode: 'insensitive' } },
+          { action: { contains: 'PROMPT', mode: 'insensitive' } },
+          { action: { contains: 'QUALITY', mode: 'insensitive' } },
+        ];
+      }
+    }
+
+    if (filters?.search?.trim()) {
+      const q = filters.search.trim();
+      where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
+        {
+          OR: [
+            { action: { contains: q, mode: 'insensitive' } },
+            { maskedSummary: { contains: q, mode: 'insensitive' } },
+            { admin: { fullName: { contains: q, mode: 'insensitive' } } },
+            { admin: { email: { contains: q, mode: 'insensitive' } } },
+          ],
+        },
+      ];
+    }
 
     const [total, logs] = await Promise.all([
-      prisma.auditLog.count(),
+      prisma.auditLog.count({ where }),
       prisma.auditLog.findMany({
+        where,
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },

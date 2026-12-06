@@ -12,6 +12,7 @@ export interface DoctorProfileSummary {
   clinicName?: string;
   signatureUrl?: string;
   verifiedAt?: string;
+  canVerifyReferences?: boolean;
 }
 
 export interface User {
@@ -343,6 +344,9 @@ export interface DoctorPatientSummary {
   city?: string | null;
   occupation?: string | null;
   consentStatus: string;
+  isArchived?: boolean;
+  archivedAt?: string | null;
+  archiveReason?: string | null;
   createdAt: string;
   updatedAt: string;
   clinicalObservations?: ClinicalObservationItem[];
@@ -363,7 +367,21 @@ export interface DoctorPatientProfile extends DoctorPatientSummary {
     recordedAt: string;
   }[];
   clinicalObservations: ClinicalObservationItem[];
-  medicalDocuments: MedicalDocumentItem[];
+  medicalDocuments: (MedicalDocumentItem & {
+    aiAnalysisStatus?: string | null;
+    aiAnalysisResult?: any;
+    aiAnalyzedAt?: string | null;
+  })[];
+  clinicalAmendments?: Array<{
+    id: string;
+    entityType: string;
+    entityId: string;
+    reason: string;
+    previousData: any;
+    newData: any;
+    version: number;
+    createdAt: string;
+  }>;
   symptoms: PatientSymptomItem[];
   medicalHistory: PatientMedicalHistoryItem[];
   medications: PatientMedicationItem[];
@@ -421,7 +439,13 @@ export interface InvestigationRecord {
   urgency: string;
   status: string;
   resultSummary?: string | null;
+  units?: string | null;
+  referenceRange?: string | null;
+  attachmentDocumentId?: string | null;
+  supersededById?: string | null;
+  amendedAt?: string | null;
   orderedAt: string;
+  completedAt?: string | null;
 }
 
 export interface FollowUpRecord {
@@ -461,6 +485,8 @@ export interface ConsultationDetail {
   outcomeStatus: string;
   visitDate: string;
   completedAt?: string | null;
+  version?: number;
+  lastAutosavedAt?: string | null;
   patient: DoctorPatientProfile;
   clinicalObservations: ClinicalObservationItem[];
   confirmedDiagnoses: ConfirmedDiagnosisItem[];

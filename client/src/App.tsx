@@ -1,7 +1,7 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
 import { LoginModal } from './components/LoginModal';
-import { ClinicalSidebar, DoctorNavTab } from './components/ClinicalSidebar';
+import { ClinicalSidebar, DoctorNavTab, DoctorProfileSection } from './components/ClinicalSidebar';
 import { DoctorDashboard } from './components/DoctorDashboard';
 import { MedicalDisclaimer } from './components/MedicalDisclaimer';
 import { ThemeProvider } from './components/ThemeContext';
@@ -21,9 +21,6 @@ const DoctorPatientsDirectory = lazy(() =>
 const DoctorConsultationsPage = lazy(() =>
   import('./components/DoctorConsultationsPage').then((m) => ({ default: m.DoctorConsultationsPage }))
 );
-const DoctorPatientHistoryPage = lazy(() =>
-  import('./components/DoctorPatientHistoryPage').then((m) => ({ default: m.DoctorPatientHistoryPage }))
-);
 const DoctorAppointmentsPage = lazy(() =>
   import('./components/DoctorAppointmentsPage').then((m) => ({ default: m.DoctorAppointmentsPage }))
 );
@@ -38,11 +35,13 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [currentLang, setCurrentLang] = useState('en');
   const [activeTab, setActiveTab] = useState<DoctorNavTab>('overview');
+  const [profileSection, setProfileSection] = useState<DoctorProfileSection>('profile');
   const [isAdminRoute, setIsAdminRoute] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Cross-tab context links (Patient Profile, Consultation, AI Assistant thread)
   const [targetPatientId, setTargetPatientId] = useState<string | null>(null);
+  const [targetPatientTab, setTargetPatientTab] = useState<string | undefined>(undefined);
   const [targetConsultationId, setTargetConsultationId] = useState<string | null>(null);
   const [targetAiConvId, setTargetAiConvId] = useState<string | null>(null);
 
@@ -52,11 +51,25 @@ export default function App() {
       const search = window.location.search.toLowerCase();
       const hash = window.location.hash.toLowerCase();
       setIsAdminRoute(path === '/admin' || search.includes('admin') || hash === '#admin');
+      // Safe deep-link redirect: legacy /history -> patients (merging Patient History into Patient Profile)
+      if (path.includes('history') || hash === '#history') {
+        setActiveTab('patients');
+        setTargetPatientTab('history');
+      }
     };
 
     checkRoute();
     window.addEventListener('popstate', checkRoute);
-    return () => window.removeEventListener('popstate', checkRoute);
+    const onSessionEnded = () => {
+      setUser(null);
+      setIsAdminRoute(false);
+      setActiveTab('overview');
+    };
+    window.addEventListener('electropathy:session-ended', onSessionEnded);
+    return () => {
+      window.removeEventListener('popstate', checkRoute);
+      window.removeEventListener('electropathy:session-ended', onSessionEnded);
+    };
   }, []);
 
   const refreshMe = async () => {
@@ -153,12 +166,8 @@ export default function App() {
         ) : !user ? (
           <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
             <Navbar
-              user={null}
               currentLang={currentLang}
               onLanguageChange={(lang) => setCurrentLang(lang)}
-              onLogout={handleLogout}
-              activeTab="dashboard"
-              onTabChange={() => {}}
             />
             <main style={{ flex: 1, padding: '8px 16px 0' }}>
               <LoginModal onSuccess={handleDoctorLoginSuccess} onAdminSuccess={handleAdminSuccess} />
@@ -210,8 +219,15 @@ export default function App() {
                 activeTab={activeTab}
                 onSelectTab={(tab) => {
                   setActiveTab(tab);
-                  if (tab !== 'patients' && tab !== 'history') setTargetPatientId(null);
+                  if (tab !== 'patients') {
+                    setTargetPatientId(null);
+                    setTargetPatientTab(undefined);
+                  }
                   if (tab !== 'consultations') setTargetConsultationId(null);
+                }}
+                onOpenProfileSection={(section) => {
+                  setProfileSection(section);
+                  setActiveTab('settings');
                 }}
                 onLogout={handleLogout}
                 onLanguageChange={(lang) => setCurrentLang(lang)}
@@ -226,6 +242,7 @@ export default function App() {
                         onNavigateTab={(tab) => setActiveTab(tab)}
                         onOpenPatientProfile={(pid) => {
                           setTargetPatientId(pid);
+                          setTargetPatientTab(undefined);
                           setActiveTab('patients');
                         }}
                         onOpenConsultationId={(cid) => {
@@ -254,7 +271,11 @@ export default function App() {
                     {activeTab === 'patients' && (
                       <DoctorPatientsDirectory
                         initialPatientId={targetPatientId}
-                        onClearInitial={() => setTargetPatientId(null)}
+                        initialProfileTab={targetPatientTab}
+                        onClearInitial={() => {
+                          setTargetPatientId(null);
+                          setTargetPatientTab(undefined);
+                        }}
                         onAskAiAboutPatient={(pid, cid) => {
                           setTargetPatientId(pid);
                           setTargetConsultationId(cid || null);
@@ -269,19 +290,6 @@ export default function App() {
                         onClearInitial={() => setTargetConsultationId(null)}
                       />
                     )}
-                    {activeTab === 'history' && (
-                      <DoctorPatientHistoryPage
-                        initialPatientId={targetPatientId}
-                        onOpenPatientProfile={(pid) => {
-                          setTargetPatientId(pid);
-                          setActiveTab('patients');
-                        }}
-                        onOpenConsultation={(cid) => {
-                          setTargetConsultationId(cid);
-                          setActiveTab('consultations');
-                        }}
-                      />
-                    )}
                     {activeTab === 'appointments' && (
                       <DoctorAppointmentsPage
                         onOpenConsultation={(cid) => {
@@ -290,10 +298,11 @@ export default function App() {
                         }}
                       />
                     )}
-                    {activeTab === 'library' && <DoctorMedicalLibraryPage />}
+                    {activeTab === 'library' && <DoctorMedicalLibraryPage user={user} />}
                     {activeTab === 'settings' && (
                       <DoctorSettingsPage
                         user={user}
+                        initialSection={profileSection}
                         onUserUpdated={(updated) => {
                           setUser(updated);
                           setCurrentLang(updated.preferredLang || 'en');

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { prisma } from '../db/prisma.js';
 import { otpService } from '../services/otpService.js';
 import { userService } from '../services/userService.js';
@@ -78,10 +79,11 @@ export class AuthController {
         return;
       }
 
-      if (!userRecord.isActive || userRecord.accountStatus === 'suspended') {
+      if (!userRecord.isActive || userRecord.accountStatus === 'suspended' || userRecord.doctorProfile?.verificationStatus === 'suspended') {
         res.status(403).json({
           success: false,
-          message: 'Your clinical account has been deactivated. Please contact an administrator.',
+          code: 'ACCOUNT_SUSPENDED',
+          message: 'Your clinical account has been suspended or deactivated. Please contact an administrator.',
         });
         return;
       }
@@ -103,14 +105,12 @@ export class AuthController {
         return;
       }
 
-      if (activeRole === 'doctor') {
-        if (!userRecord.doctorProfile || userRecord.doctorProfile.verificationStatus !== 'verified') {
-          res.status(403).json({
-            success: false,
-            message: 'Doctor account is pending administrator verification.',
-          });
-          return;
-        }
+      if (activeRole === 'doctor' && !userRecord.doctorProfile) {
+        res.status(403).json({
+          success: false,
+          message: 'Doctor clinical profile is not provisioned. Please contact an administrator.',
+        });
+        return;
       }
 
       if (!userRecord.passwordHash) {
@@ -404,16 +404,74 @@ export class AuthController {
 
       const newHash = await bcrypt.hash(String(newPassword).trim(), 12);
       await prisma.user.update({ where: { id: userId }, data: { passwordHash: newHash } });
+      await tokenService.revokeUserTokens(userId);
+
+      const refreshedUser = await userService.findById(userId);
+      const tokens = refreshedUser ? await tokenService.generateTokens(refreshedUser) : undefined;
 
       const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
       await auditService.log(userId, 'USER_PASSWORD_CHANGED', userId, {}, ip, {
         actorRole: req.user?.role,
-        maskedSummary: 'Account password updated',
+        maskedSummary: 'Account password updated (prior sessions revoked)',
       });
 
-      res.status(200).json({ success: true, message: 'Password updated successfully.' });
+      res.status(200).json({ success: true, message: 'Password updated successfully.', tokens });
     } catch (error: any) {
       res.status(500).json({ success: false, message: error.message || 'Failed to update password.' });
+    }
+  }
+
+  /**
+   * Complete Expiring Single-Use Password Recovery / Activation Token
+   * POST /api/auth/complete-password-reset
+   */
+  async completePasswordReset(req: Request, res: Response): Promise<void> {
+    try {
+      const { token, newPassword } = req.body;
+      if (!token || !newPassword || String(newPassword).trim().length < 8) {
+        res.status(400).json({
+          success: false,
+          message: 'Valid recovery token and a new password (min 8 characters) are required.',
+        });
+        return;
+      }
+
+      const tokenHash = crypto.createHash('sha256').update(String(token).trim()).digest('hex');
+      const record = await prisma.passwordResetToken.findUnique({ where: { tokenHash } });
+
+      if (!record || record.usedAt || record.expiresAt <= new Date()) {
+        res.status(400).json({
+          success: false,
+          message: 'Password recovery link is invalid, already used, or expired.',
+        });
+        return;
+      }
+
+      const newHash = await bcrypt.hash(String(newPassword).trim(), 12);
+      await prisma.$transaction([
+        prisma.passwordResetToken.update({
+          where: { id: record.id },
+          data: { usedAt: new Date() },
+        }),
+        prisma.user.update({
+          where: { id: record.userId },
+          data: { passwordHash: newHash },
+        }),
+      ]);
+
+      await tokenService.revokeUserTokens(record.userId);
+
+      const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
+      await auditService.log(record.userId, 'USER_PASSWORD_RECOVERY_COMPLETED', record.userId, {}, ip, {
+        maskedSummary: 'Completed single-use password recovery link',
+      });
+
+      res.status(200).json({
+        success: true,
+        message: 'Password updated successfully. Please sign in with your new password and 2FA OTP.',
+      });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: error.message || 'Failed to complete password reset.' });
     }
   }
 

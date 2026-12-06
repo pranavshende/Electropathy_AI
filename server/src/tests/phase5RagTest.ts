@@ -32,11 +32,24 @@ async function runPhase5Tests() {
     data: {
       mobileNumber: `+919710${suffix}`,
       email: `p5-doc-${suffix}@electropathy.ai`,
-      fullName: 'Dr. Phase5 Verifier',
+      fullName: 'Phase5 Ordinary Doctor',
       role: 'doctor',
       accountStatus: 'active',
       isActive: true,
-      doctorProfile: { create: { verificationStatus: 'verified', verifiedAt: new Date() } },
+      doctorProfile: { create: { verificationStatus: 'verified', verifiedAt: new Date(), canVerifyReferences: false } },
+    },
+    include: { doctorProfile: true },
+  });
+
+  const reviewerUser = await prisma.user.create({
+    data: {
+      mobileNumber: `+919715${suffix}`,
+      email: `p5-reviewer-${suffix}@electropathy.ai`,
+      fullName: 'Phase5 Authorized Reviewer',
+      role: 'doctor',
+      accountStatus: 'active',
+      isActive: true,
+      doctorProfile: { create: { verificationStatus: 'verified', verifiedAt: new Date(), canVerifyReferences: true } },
     },
     include: { doctorProfile: true },
   });
@@ -142,13 +155,30 @@ async function runPhase5Tests() {
     const preVerifySearch = await ragService.hybridSearch(uniqueToken, { limit: 5 });
     assert(preVerifySearch.chunks.length === 0, 'Unverified staged dataset is NOT returned in live search');
 
-    // Doctor verifies & publishes
-    const verifyRes = await client.post(
+    // Ordinary Doctor without canVerifyReferences must be blocked (403)
+    const ordinaryPendingRes = await client.get(
+      `${baseUrl}/doctor/knowledge/pending`,
+      { headers: { Authorization: `Bearer ${docToken}` } }
+    );
+    const ordinaryVerifyRes = await client.post(
       `${baseUrl}/doctor/knowledge/${stagedDocId}/verify`,
       { action: 'verify' },
       { headers: { Authorization: `Bearer ${docToken}` } }
     );
-    assert(verifyRes.status === 200 && verifyRes.data.status === 'verified', 'Doctor verified and indexed dataset with pgvector (200)');
+    assert(ordinaryPendingRes.status === 403 && ordinaryVerifyRes.status === 403, 'Ordinary doctor blocked from reviewing/verifying references (403)');
+
+    // Authorized Reviewer (canVerifyReferences=true) verifies & publishes
+    const reviewerToken = jwt.sign(
+      { userId: reviewerUser.id, mobileNumber: reviewerUser.mobileNumber, role: 'doctor', doctorId: reviewerUser.doctorProfile!.id },
+      JWT_SECRET,
+      { expiresIn: '15m' }
+    );
+    const verifyRes = await client.post(
+      `${baseUrl}/doctor/knowledge/${stagedDocId}/verify`,
+      { action: 'verify', reviewComments: 'Checked against Phase 5 standards' },
+      { headers: { Authorization: `Bearer ${reviewerToken}` } }
+    );
+    assert(verifyRes.status === 200 && verifyRes.data.status === 'verified', 'Authorized reviewer verified and indexed dataset with pgvector (200)');
 
     const postVerifySearch = await ragService.hybridSearch(uniqueToken, { limit: 5 });
     assert(postVerifySearch.chunks.some((c) => c.content.includes(uniqueToken)), 'Verified dataset immediately searchable via Hybrid RAG');
@@ -183,7 +213,7 @@ async function runPhase5Tests() {
     if (createdPromptId) {
       await prisma.systemPromptConfig.delete({ where: { id: createdPromptId } }).catch(() => {});
     }
-    await prisma.user.deleteMany({ where: { id: { in: [docUser.id, adminUser.id] } } }).catch(() => {});
+    await prisma.user.deleteMany({ where: { id: { in: [docUser.id, reviewerUser.id, adminUser.id] } } }).catch(() => {});
     await prisma.$disconnect();
   }
 }

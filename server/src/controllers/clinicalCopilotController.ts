@@ -2,6 +2,10 @@ import { Response } from 'express';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware.js';
 import { clinicalCopilotService } from '../services/clinicalCopilotService.js';
 import { datasetIngestionService } from '../services/datasetIngestionService.js';
+import { documentAnalysisService } from '../services/documentAnalysisService.js';
+import { ragService } from '../services/ragService.js';
+import { geminiService } from '../services/geminiService.js';
+import { auditService } from '../services/auditService.js';
 import { ForbiddenPatientAccessError } from '../services/doctorPatientService.js';
 
 function handleError(res: Response, error: any, fallback: string) {
@@ -213,12 +217,13 @@ export class ClinicalCopilotController {
         return;
       }
       const recId = req.params.recId as string;
-      const { doctorFeedback, feedbackReason } = req.body;
+      const { doctorFeedback, feedbackReason, feedbackCategory } = req.body;
       const updated = await clinicalCopilotService.submitRecommendationFeedback(
         doctorId,
         recId,
         doctorFeedback,
-        feedbackReason
+        feedbackReason,
+        feedbackCategory
       );
       res.status(200).json({ success: true, recommendation: updated });
     } catch (error: any) {
@@ -226,8 +231,180 @@ export class ClinicalCopilotController {
     }
   }
 
-  async listPendingDatasets(_req: AuthenticatedRequest, res: Response): Promise<void> {
+  async submitMessageFeedback(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const { aiConversationId, messageId, recommendationId, category, reason } = req.body;
+      if (!aiConversationId || !category) {
+        res.status(400).json({ success: false, message: 'aiConversationId and category are required.' });
+        return;
+      }
+      const feedback = await clinicalCopilotService.submitMessageFeedback(doctorId, {
+        aiConversationId,
+        messageId,
+        recommendationId,
+        category,
+        reason,
+      });
+      res.status(200).json({ success: true, feedback });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to submit AI feedback.');
+    }
+  }
+
+  async streamGeneralKnowledgeQuery(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const doctorId = req.user?.doctorProfile?.id;
+    if (!doctorId) {
+      res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    const abortController = new AbortController();
+    req.on('close', () => {
+      if (!res.writableEnded) abortController.abort();
+    });
+
+    const heartbeat = setInterval(() => {
+      if (!res.writableEnded) res.write(': ping\n\n');
+    }, 10_000);
+
+    const emit = (event: string, data: any) => {
+      if (!res.writableEnded) {
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      }
+    };
+
+    try {
+      const { query, message, preferredLang, aiConversationId } = req.body;
+      await clinicalCopilotService.streamGeneralKnowledgeQuery(
+        doctorId,
+        query || message,
+        preferredLang || req.user?.preferredLang || 'en',
+        aiConversationId,
+        { signal: abortController.signal, emit }
+      );
+    } catch (error: any) {
+      emit('error', { message: error?.message || 'Unable to stream AI response.' });
+    } finally {
+      clearInterval(heartbeat);
+      if (!res.writableEnded) res.end();
+    }
+  }
+
+  async streamConsultationMessage(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const doctorId = req.user?.doctorProfile?.id;
+    if (!doctorId) {
+      res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    const abortController = new AbortController();
+    req.on('close', () => {
+      if (!res.writableEnded) abortController.abort();
+    });
+
+    const heartbeat = setInterval(() => {
+      if (!res.writableEnded) res.write(': ping\n\n');
+    }, 10_000);
+
+    const emit = (event: string, data: any) => {
+      if (!res.writableEnded) {
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      }
+    };
+
+    try {
+      const consultationId = req.params.consultationId as string;
+      const { query, message, preferredLang, attachedDocumentId } = req.body;
+      await clinicalCopilotService.streamConsultationMessage(
+        doctorId,
+        consultationId,
+        query || message || '',
+        preferredLang || req.user?.preferredLang || 'en',
+        { signal: abortController.signal, emit },
+        attachedDocumentId
+      );
+    } catch (error: any) {
+      emit('error', { message: error?.message || 'Unable to stream clinical response.' });
+    } finally {
+      clearInterval(heartbeat);
+      if (!res.writableEnded) res.end();
+    }
+  }
+
+  async analyzeDocument(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      const userId = req.user?.id;
+      if (!doctorId || !userId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const docId = req.params.docId as string;
+      const result = await documentAnalysisService.analyzePatientDocument(doctorId, docId, req.body?.question);
+      const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
+      await auditService.log(userId, 'DOCTOR_ANALYZED_DOCUMENT', docId, undefined, ip, {
+        actorRole: 'doctor',
+        patientId: result.document.patientId,
+        maskedSummary: `Ran structured AI analysis on ${result.document.documentType}`,
+      });
+      res.status(200).json({ success: true, ...result });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to analyze medical document.');
+    }
+  }
+
+  async listImprovementRequests(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const requests = await clinicalCopilotService.listDoctorImprovementRequests(doctorId);
+      res.status(200).json({ success: true, requests });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to list knowledge improvement requests.');
+    }
+  }
+
+  async createImprovementRequest(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const request = await clinicalCopilotService.createImprovementRequest(doctorId, req.body);
+      res.status(201).json({ success: true, request });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to submit knowledge improvement request.');
+    }
+  }
+
+  async listPendingDatasets(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      if (!req.user?.doctorProfile?.canVerifyReferences) {
+        res.status(403).json({
+          success: false,
+          message: 'Forbidden. Only authorized clinical reviewers can inspect pending reference reviews.',
+        });
+        return;
+      }
       const documents = await datasetIngestionService.listDatasets('pending_review');
       res.status(200).json({ success: true, documents });
     } catch (error: any) {
@@ -238,13 +415,19 @@ export class ClinicalCopilotController {
   async verifyDataset(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const doctorId = req.user?.doctorProfile?.id;
-      if (!doctorId) {
-        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+      if (!doctorId || !req.user?.doctorProfile?.canVerifyReferences) {
+        res.status(403).json({
+          success: false,
+          message: 'Forbidden. Medical reference approval is restricted to explicitly authorized reviewers.',
+        });
         return;
       }
       const docId = req.params.docId as string;
       const action = req.body.action === 'reject' ? 'reject' : 'verify';
-      const result = await datasetIngestionService.verifyAndPublishDocument(docId, doctorId, action);
+      const comments = typeof req.body.reviewComments === 'string' ? req.body.reviewComments.trim() : undefined;
+      const result = await datasetIngestionService.verifyAndPublishDocument(docId, doctorId, action, comments);
+      ragService.invalidateCache();
+      geminiService.invalidateGeneralCache();
       res.status(200).json({ success: true, ...result });
     } catch (error: any) {
       handleError(res, error, 'Failed to verify dataset.');

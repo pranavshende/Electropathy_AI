@@ -96,6 +96,21 @@ class ApiService {
           },
         });
       }
+      this.clearTokens();
+      window.dispatchEvent(new CustomEvent('electropathy:session-ended'));
+    }
+
+    if (res.status === 403) {
+      try {
+        const cloned = res.clone();
+        const body = await cloned.json();
+        if (body?.code === 'ACCOUNT_SUSPENDED') {
+          this.clearTokens();
+          window.dispatchEvent(new CustomEvent('electropathy:session-ended'));
+        }
+      } catch {
+        // Ignore non-JSON 403
+      }
     }
 
     return res;
@@ -174,6 +189,22 @@ class ApiService {
     const res = await this.fetchWithAuth('/auth/change-password', {
       method: 'POST',
       body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const data = await res.json();
+    if (data.success && data.tokens?.accessToken) {
+      localStorage.setItem('electropathy_token', data.tokens.accessToken);
+      if (data.tokens.refreshToken) {
+        localStorage.setItem('electropathy_refresh_token', data.tokens.refreshToken);
+      }
+    }
+    return data;
+  }
+
+  async completePasswordReset(token: string, newPassword: string): Promise<{ success: boolean; message?: string }> {
+    const res = await fetch(`${API_BASE_URL}/auth/complete-password-reset`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, newPassword }),
     });
     return res.json();
   }
@@ -263,15 +294,61 @@ class ApiService {
 
   // --- Phase 2: Doctor-Managed Patient Directory, Vitals & Encrypted Documents ---
 
-  async getDoctorPatients(params: { search?: string; gender?: string; page?: number; limit?: number } = {}) {
+  async getDoctorPatients(params: { search?: string; gender?: string; archived?: 'active' | 'archived' | 'all'; page?: number; limit?: number } = {}) {
     const query = new URLSearchParams({
       search: params.search || '',
       gender: params.gender || 'all',
+      archived: params.archived || 'active',
       page: String(params.page || 1),
       limit: String(params.limit || 15),
     }).toString();
     const res = await this.fetchWithAuth(`/doctor/patients?${query}`, { method: 'GET' });
     return res.json();
+  }
+
+  async archiveDoctorPatient(patientId: string, reason: string) {
+    const res = await this.fetchWithAuth(`/doctor/patients/${patientId}/archive`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+    return res.json();
+  }
+
+  async restoreDoctorPatient(patientId: string) {
+    const res = await this.fetchWithAuth(`/doctor/patients/${patientId}/restore`, {
+      method: 'POST',
+    });
+    return res.json();
+  }
+
+  async updatePatientLifestyle(patientId: string, lifestyle: any) {
+    const res = await this.fetchWithAuth(`/doctor/patients/${patientId}/lifestyle`, {
+      method: 'POST',
+      body: JSON.stringify(lifestyle),
+    });
+    return res.json();
+  }
+
+  async amendPatientRecord(patientId: string, payload: { entityType: string; entityId: string; newData: Record<string, any>; reason: string }) {
+    const res = await this.fetchWithAuth(`/doctor/patients/${patientId}/amendments`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.json();
+  }
+
+  async downloadPatientReportPdf(patientId: string, patientCode: string): Promise<void> {
+    const res = await this.fetchWithAuth(`/doctor/patients/${patientId}/report?format=pdf`, { method: 'GET' });
+    if (!res.ok) throw new Error('Unable to download authorized patient report.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `patient-summary-${patientCode || patientId.slice(0, 8)}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   }
 
   async registerDoctorPatient(payload: any) {
@@ -402,11 +479,14 @@ class ApiService {
     fullName: string;
     email: string;
     mobileNumber: string;
-    password: string;
+    password?: string;
     registrationNo?: string;
     specialization?: string;
     qualification?: string;
     clinicName?: string;
+    autoVerify?: boolean;
+    canVerifyReferences?: boolean;
+    sendInvite?: boolean;
   }) {
     const res = await this.fetchWithAuth(
       '/admin/doctors',
@@ -428,6 +508,23 @@ class ApiService {
       },
       true
     );
+    return res.json();
+  }
+
+  async adminSetDoctorReviewer(doctorId: string, canVerifyReferences: boolean) {
+    const res = await this.fetchWithAuth(
+      `/admin/doctors/${doctorId}/reviewer`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ canVerifyReferences }),
+      },
+      true
+    );
+    return res.json();
+  }
+
+  async adminGetDoctorActivity(doctorId: string) {
+    const res = await this.fetchWithAuth(`/admin/doctors/${doctorId}/activity`, { method: 'GET' }, true);
     return res.json();
   }
 
@@ -463,9 +560,19 @@ class ApiService {
 
   async adminGetAuditLogs(
     page = 1,
-    limit = 50
+    limit = 50,
+    filters?: { search?: string; actorId?: string; category?: string; dateFrom?: string; dateTo?: string }
   ): Promise<{ success: boolean; logs: AuditLogItem[]; total: number; totalPages: number }> {
-    const res = await this.fetchWithAuth(`/admin/audit-logs?page=${page}&limit=${limit}`, { method: 'GET' }, true);
+    const qs = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+      ...(filters?.search ? { search: filters.search } : {}),
+      ...(filters?.actorId && filters.actorId !== 'all' ? { actorId: filters.actorId } : {}),
+      ...(filters?.category && filters.category !== 'all' ? { category: filters.category } : {}),
+      ...(filters?.dateFrom ? { dateFrom: filters.dateFrom } : {}),
+      ...(filters?.dateTo ? { dateTo: filters.dateTo } : {}),
+    }).toString();
+    const res = await this.fetchWithAuth(`/admin/audit-logs?${qs}`, { method: 'GET' }, true);
     return res.json();
   }
 
@@ -618,6 +725,28 @@ class ApiService {
     return res.json();
   }
 
+  async updateInvestigation(consultationId: string, invId: string, payload: any) {
+    const res = await this.fetchWithAuth(`/doctor/consultations/${consultationId}/investigations/${invId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    return res.json();
+  }
+
+  async downloadConsultationReportPdf(consultationId: string, filename = 'consultation-report.pdf'): Promise<void> {
+    const res = await this.fetchWithAuth(`/doctor/consultations/${consultationId}/report?format=pdf`, { method: 'GET' });
+    if (!res.ok) throw new Error('Unable to download authorized consultation report.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   async scheduleFollowUp(consultationId: string, payload: { scheduledDate: string; purpose: string; instructions?: string }) {
     const res = await this.fetchWithAuth(`/doctor/consultations/${consultationId}/follow-ups`, {
       method: 'POST',
@@ -706,6 +835,140 @@ class ApiService {
     return res.json();
   }
 
+  async submitMessageFeedback(payload: {
+    aiConversationId: string;
+    messageId?: string;
+    recommendationId?: string;
+    category: string;
+    reason?: string;
+  }) {
+    const res = await this.fetchWithAuth('/doctor/ai/feedback', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.json();
+  }
+
+  private async consumeSseStream(
+    path: string,
+    body: Record<string, any>,
+    hooks: {
+      signal?: AbortSignal;
+      onEvent: (event: string, data: any) => void;
+    }
+  ): Promise<void> {
+    const token = this.getAccessToken(false);
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    let res = await fetch(`${API_BASE_URL}${path}`, {
+      method: 'POST',
+      headers,
+      signal: hooks.signal,
+      body: JSON.stringify(body),
+    });
+
+    if (res.status === 401 && (await this.tryRefreshSession())) {
+      const nextToken = this.getAccessToken(false);
+      const retryHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (nextToken) retryHeaders['Authorization'] = `Bearer ${nextToken}`;
+      res = await fetch(`${API_BASE_URL}${path}`, {
+        method: 'POST',
+        headers: retryHeaders,
+        signal: hooks.signal,
+        body: JSON.stringify(body),
+      });
+    }
+
+    if (!res.ok || !res.body) {
+      let msg = 'Unable to connect to AI Assistant stream.';
+      try {
+        const errJson = await res.json();
+        msg = errJson.message || msg;
+      } catch {
+        // Ignore parse error
+      }
+      throw new Error(msg);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let currentEvent = 'message';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const frames = buffer.split('\n\n');
+      buffer = frames.pop() || '';
+      for (const frame of frames) {
+        const lines = frame.split('\n');
+        currentEvent = 'message';
+        const dataLines: string[] = [];
+        for (const line of lines) {
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            dataLines.push(line.slice(5).trim());
+          }
+        }
+        if (dataLines.length > 0) {
+          try {
+            hooks.onEvent(currentEvent, JSON.parse(dataLines.join('\n')));
+          } catch {
+            // Skip malformed JSON line
+          }
+        }
+      }
+    }
+  }
+
+  async streamGeneralKnowledgeQuery(
+    query: string,
+    preferredLang: string,
+    aiConversationId: string | undefined,
+    hooks: { signal?: AbortSignal; onEvent: (event: string, data: any) => void }
+  ) {
+    return this.consumeSseStream('/doctor/ai/general-knowledge/stream', { query, preferredLang, aiConversationId }, hooks);
+  }
+
+  async streamConsultationAiMessage(
+    consultationId: string,
+    query: string,
+    preferredLang: string,
+    hooks: { signal?: AbortSignal; onEvent: (event: string, data: any) => void },
+    attachedDocumentId?: string
+  ) {
+    return this.consumeSseStream(
+      `/doctor/consultations/${consultationId}/ai/message/stream`,
+      { query, preferredLang, attachedDocumentId },
+      hooks
+    );
+  }
+
+  async analyzePatientDocument(docId: string, question?: string) {
+    const res = await this.fetchWithAuth(`/doctor/documents/${docId}/analyze`, {
+      method: 'POST',
+      body: JSON.stringify({ question }),
+    });
+    return res.json();
+  }
+
+  async listDoctorImprovementRequests() {
+    const res = await this.fetchWithAuth('/doctor/knowledge-requests', { method: 'GET' });
+    return res.json();
+  }
+
+  async createDoctorImprovementRequest(payload: { category: string; topic: string; details: string }) {
+    const res = await this.fetchWithAuth('/doctor/knowledge-requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.json();
+  }
+
   // --- Phase 5: 8-Collection Dataset Ingestion, Doctor Verification, Prompts & Health ---
 
   async adminGetSystemHealth() {
@@ -713,19 +976,52 @@ class ApiService {
     return res.json();
   }
 
-  async adminGetOutcomeAnalytics() {
-    const res = await this.fetchWithAuth('/admin/analytics/outcomes', { method: 'GET' }, true);
+  async adminGetOutcomeAnalytics(filters?: { range?: string; dateFrom?: string; dateTo?: string }) {
+    const qs = new URLSearchParams({
+      range: filters?.range || 'all',
+      ...(filters?.dateFrom ? { dateFrom: filters.dateFrom } : {}),
+      ...(filters?.dateTo ? { dateTo: filters.dateTo } : {}),
+    }).toString();
+    const res = await this.fetchWithAuth(`/admin/analytics/outcomes?${qs}`, { method: 'GET' }, true);
     return res.json();
   }
 
-  async adminListDatasets(reviewStatus = 'all') {
-    const res = await this.fetchWithAuth(`/admin/datasets?reviewStatus=${encodeURIComponent(reviewStatus)}`, { method: 'GET' }, true);
+  async adminDownloadOutcomeAnalyticsCsv(filters?: { range?: string; dateFrom?: string; dateTo?: string }) {
+    const qs = new URLSearchParams({
+      range: filters?.range || 'all',
+      ...(filters?.dateFrom ? { dateFrom: filters.dateFrom } : {}),
+      ...(filters?.dateTo ? { dateTo: filters.dateTo } : {}),
+    }).toString();
+    const res = await this.fetchWithAuth(`/admin/analytics/export?${qs}`, { method: 'GET' }, true);
+    if (!res.ok) throw new Error('Failed to export report CSV.');
+    return res.blob();
+  }
+
+  async adminListDatasets(reviewStatus = 'all', filters?: { documentType?: string; search?: string }) {
+    const qs = new URLSearchParams({
+      reviewStatus,
+      ...(filters?.documentType && filters.documentType !== 'all' ? { documentType: filters.documentType } : {}),
+      ...(filters?.search ? { search: filters.search } : {}),
+    }).toString();
+    const res = await this.fetchWithAuth(`/admin/datasets?${qs}`, { method: 'GET' }, true);
+    return res.json();
+  }
+
+  async adminGetDatasetVersions(docId: string) {
+    const res = await this.fetchWithAuth(`/admin/datasets/${docId}/versions`, { method: 'GET' }, true);
     return res.json();
   }
 
   async adminUploadDataset(
     file: File,
-    meta: { collectionType: string; evidenceClass: string; sourceName: string; title?: string }
+    meta: {
+      collectionType: string;
+      evidenceClass: string;
+      sourceName: string;
+      title?: string;
+      publicationDate?: string;
+      documentType?: string;
+    }
   ) {
     const formData = new FormData();
     formData.append('file', file);
@@ -733,6 +1029,8 @@ class ApiService {
     formData.append('evidenceClass', meta.evidenceClass);
     formData.append('sourceName', meta.sourceName);
     if (meta.title) formData.append('title', meta.title);
+    if (meta.publicationDate) formData.append('publicationDate', meta.publicationDate);
+    if (meta.documentType) formData.append('documentType', meta.documentType);
 
     const token = this.getAccessToken(true);
     const headers: Record<string, string> = {};
@@ -760,17 +1058,69 @@ class ApiService {
     return res.json();
   }
 
-  async adminResetDoctorPassword(doctorId: string, newPassword: string) {
+  async adminResetDoctorPassword(doctorId: string) {
     const res = await this.fetchWithAuth(
       `/admin/doctors/${doctorId}/reset-password`,
-      { method: 'POST', body: JSON.stringify({ newPassword }) },
+      { method: 'POST', body: JSON.stringify({}) },
       true
     );
     return res.json();
   }
 
-  async adminGetFeedbackReports() {
-    const res = await this.fetchWithAuth('/admin/ai/feedback', { method: 'GET' }, true);
+  async adminGetFeedbackReports(filters?: { status?: string; category?: string }) {
+    const qs = new URLSearchParams({
+      ...(filters?.status ? { status: filters.status } : {}),
+      ...(filters?.category ? { category: filters.category } : {}),
+    }).toString();
+    const res = await this.fetchWithAuth(`/admin/ai/feedback${qs ? `?${qs}` : ''}`, { method: 'GET' }, true);
+    return res.json();
+  }
+
+  async adminResolveFeedback(id: string, resolutionStatus: 'open' | 'reviewed' | 'resolved', resolutionNotes?: string) {
+    const res = await this.fetchWithAuth(
+      `/admin/ai/feedback/${id}`,
+      { method: 'PATCH', body: JSON.stringify({ resolutionStatus, resolutionNotes }) },
+      true
+    );
+    return res.json();
+  }
+
+  async adminListKnowledgeRequests(status = 'all') {
+    const res = await this.fetchWithAuth(
+      `/admin/knowledge-requests?status=${encodeURIComponent(status)}`,
+      { method: 'GET' },
+      true
+    );
+    return res.json();
+  }
+
+  async adminResolveKnowledgeRequest(
+    id: string,
+    status: 'submitted' | 'under_review' | 'resolved' | 'rejected',
+    adminNotes?: string
+  ) {
+    const res = await this.fetchWithAuth(
+      `/admin/knowledge-requests/${id}`,
+      { method: 'PATCH', body: JSON.stringify({ status, adminNotes }) },
+      true
+    );
+    return res.json();
+  }
+
+  async adminGetPlatformSettings() {
+    const res = await this.fetchWithAuth('/admin/settings', { method: 'GET' }, true);
+    return res.json();
+  }
+
+  async adminUpdatePlatformSettings(
+    settingKey: 'ai_quality_preferences' | 'platform_branding' | 'notification_defaults',
+    settingValue: Record<string, any>
+  ) {
+    const res = await this.fetchWithAuth(
+      '/admin/settings',
+      { method: 'PUT', body: JSON.stringify({ settingKey, settingValue }) },
+      true
+    );
     return res.json();
   }
 
@@ -779,44 +1129,15 @@ class ApiService {
     return res.json();
   }
 
-  async adminGetPrompts() {
-    const res = await this.fetchWithAuth('/admin/prompts', { method: 'GET' }, true);
-    return res.json();
-  }
-
-  async adminUpdatePrompt(promptKey: string, customInstructions: string) {
-    const res = await this.fetchWithAuth(
-      '/admin/prompts',
-      {
-        method: 'PUT',
-        body: JSON.stringify({ promptKey, customInstructions }),
-      },
-      true
-    );
-    return res.json();
-  }
-
-  async adminRollbackPrompt(promptKey: string, version: number) {
-    const res = await this.fetchWithAuth(
-      '/admin/prompts/rollback',
-      {
-        method: 'POST',
-        body: JSON.stringify({ promptKey, version }),
-      },
-      true
-    );
-    return res.json();
-  }
-
   async doctorListPendingDatasets() {
     const res = await this.fetchWithAuth('/doctor/knowledge/pending', { method: 'GET' });
     return res.json();
   }
 
-  async doctorVerifyDataset(docId: string, action: 'verify' | 'reject') {
+  async doctorVerifyDataset(docId: string, action: 'verify' | 'reject', reviewComments?: string) {
     const res = await this.fetchWithAuth(`/doctor/knowledge/${docId}/verify`, {
       method: 'POST',
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ action, reviewComments }),
     });
     return res.json();
   }

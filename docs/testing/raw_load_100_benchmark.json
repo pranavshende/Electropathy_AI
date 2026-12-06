@@ -1,0 +1,109 @@
+{
+  "timestamp": "2026-12-06T06:24:37.920Z",
+  "environment": "Local compiled Node/Express + Remote Supabase PostgreSQL pool",
+  "concurrentVirtualUsers": 100,
+  "roleSplit": {
+    "doctors": 85,
+    "admins": 15
+  },
+  "totalRequests": 300,
+  "totalWallMs": 20993,
+  "throughputReqPerSec": 14.29,
+  "statusCounts": {
+    "200": 300
+  },
+  "errorRatePercent": 0,
+  "latencyMs": {
+    "min": 2410.22,
+    "p50": 4408.23,
+    "p95": 12803.68,
+    "p99": 13170.48,
+    "max": 13348.81
+  },
+  "endpointBreakdown": [
+    {
+      "endpoint": "admin_overview",
+      "requests": 15,
+      "p50Ms": 10263.35,
+      "p95Ms": 12821.81,
+      "maxMs": 12821.81
+    },
+    {
+      "endpoint": "doctor_dashboard",
+      "requests": 85,
+      "p50Ms": 12666.16,
+      "p95Ms": 13155.03,
+      "maxMs": 13348.81
+    },
+    {
+      "endpoint": "admin_reports_30d",
+      "requests": 15,
+      "p50Ms": 4919.19,
+      "p95Ms": 5954.41,
+      "maxMs": 5954.41
+    },
+    {
+      "endpoint": "doctor_patients_search",
+      "requests": 85,
+      "p50Ms": 4357.77,
+      "p95Ms": 5024.64,
+      "maxMs": 5091.2
+    },
+    {
+      "endpoint": "admin_audit_logs",
+      "requests": 15,
+      "p50Ms": 4314.78,
+      "p95Ms": 4392.15,
+      "maxMs": 4392.15
+    },
+    {
+      "endpoint": "doctor_medical_library",
+      "requests": 85,
+      "p50Ms": 3411.26,
+      "p95Ms": 4220,
+      "maxMs": 4287.89
+    }
+  ],
+  "resourceUsage": {
+    "rssMbBefore": 296.8,
+    "rssMbAfter": 325.4,
+    "heapUsedMbAfter": 78.7,
+    "cpuUserMs": 2387,
+    "cpuSystemMs": 253
+  },
+  "liveExternalGeminiConcurrency5": {
+    "configured": true,
+    "results": [
+      {
+        "status": "ok",
+        "latencyMs": 969,
+        "model": "gemini-2.5-flash",
+        "totalTokens": 149
+      },
+      {
+        "status": "ok",
+        "latencyMs": 1084,
+        "model": "gemini-2.5-flash",
+        "totalTokens": 149
+      },
+      {
+        "status": "ok",
+        "latencyMs": 1285,
+        "model": "gemini-2.5-flash",
+        "totalTokens": 149
+      },
+      {
+        "status": "ok",
+        "latencyMs": 1372,
+        "model": "gemini-2.5-flash",
+        "totalTokens": 149
+      },
+      {
+        "status": "ok",
+        "latencyMs": 1405,
+        "model": "gemini-2.5-flash",
+        "totalTokens": 149
+      }
+    ]
+  }
+}

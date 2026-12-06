@@ -29,15 +29,21 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
   const [city, setCity] = useState('');
   const [address, setAddress] = useState('');
   const [occupation, setOccupation] = useState('');
-  const [consentGranted, setConsentGranted] = useState(true);
+  // Non-preselected explicit consents per DPDP / clinical privacy governance
+  const [clinicalConsentGranted, setClinicalConsentGranted] = useState(false);
+  const [aiConsentGranted, setAiConsentGranted] = useState(false);
 
-  // Section 2: Optional Baseline History
+  // Section 2: Optional Baseline History & Lifestyle
   const [chiefComplaint, setChiefComplaint] = useState('');
   const [conditionsText, setConditionsText] = useState('');
+  const [familyHistoryText, setFamilyHistoryText] = useState('');
   const [allergiesText, setAllergiesText] = useState('');
   const [medicationsText, setMedicationsText] = useState('');
   const [diet, setDiet] = useState('');
   const [sleep, setSleep] = useState('');
+  const [physicalActivity, setPhysicalActivity] = useState('');
+  const [stressFactors, setStressFactors] = useState('');
+  const [substanceUse, setSubstanceUse] = useState('');
 
   // Section 3: Optional Clinical Measurements (Vitals)
   const [bpSys, setBpSys] = useState('');
@@ -66,11 +72,27 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
       return;
     }
 
-    const medicalHistory = conditionsText
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((condition) => ({ condition, status: 'current' }));
+    if (dateOfBirth && age) {
+      const dob = new Date(dateOfBirth);
+      const calcAge = Math.floor((Date.now() - dob.getTime()) / (365.25 * 24 * 60 * 60 * 1000));
+      if (Math.abs(parseInt(age, 10) - calcAge) > 2) {
+        setError(`Entered age (${age}) does not match date of birth (~${calcAge} yrs).`);
+        return;
+      }
+    }
+
+    const medicalHistory = [
+      ...conditionsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((condition) => ({ condition, status: 'current' })),
+      ...familyHistoryText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((condition) => ({ condition, status: 'family_history' })),
+    ];
 
     const allergies = allergiesText
       .split(',')
@@ -96,12 +118,24 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
         city: city.trim() || undefined,
         address: address.trim() || undefined,
         occupation: occupation.trim() || undefined,
-        consentGranted,
+        consentGranted: clinicalConsentGranted,
+        clinicalConsentGranted,
+        aiConsentGranted,
+        consentVersion: 'v2.0',
         chiefComplaint: chiefComplaint.trim() || undefined,
         medicalHistory,
         allergies,
         medications,
-        lifestyle: diet || sleep ? { diet: diet || undefined, sleep: sleep || undefined } : undefined,
+        lifestyle:
+          diet || sleep || physicalActivity || stressFactors || substanceUse
+            ? {
+                diet: diet.trim() || undefined,
+                sleep: sleep.trim() || undefined,
+                physicalActivity: physicalActivity.trim() || undefined,
+                stressFactors: stressFactors.trim() || undefined,
+                substanceUse: substanceUse.trim() || undefined,
+              }
+            : undefined,
         vitals: {
           bloodPressureSys: bpSys ? parseInt(bpSys, 10) : undefined,
           bloodPressureDia: bpDia ? parseInt(bpDia, 10) : undefined,
@@ -296,24 +330,24 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
               />
             </div>
 
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                marginTop: '12px',
-                fontSize: '0.8rem',
-                color: '#334155',
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={consentGranted}
-                onChange={(e) => setConsentGranted(e.target.checked)}
-              />
-              <span>Patient clinical treatment &amp; encrypted record consent obtained</span>
-            </label>
+            <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px', background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #E2E8F0' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: '#334155', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={clinicalConsentGranted}
+                  onChange={(e) => setClinicalConsentGranted(e.target.checked)}
+                />
+                <span>Patient consent obtained for clinical treatment &amp; encrypted medical record storage</span>
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: '#334155', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={aiConsentGranted}
+                  onChange={(e) => setAiConsentGranted(e.target.checked)}
+                />
+                <span>Permission obtained for de-identified clinical data processing via external AI Assistant</span>
+              </label>
+            </div>
           </div>
 
           {/* Section 2: Optional Baseline Medical History */}
@@ -381,12 +415,57 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
                   />
                 </div>
                 <div>
-                  <label className="input-label">Diet / Sleep Notes</label>
+                  <label className="input-label">Family History (comma-separated)</label>
+                  <input
+                    className="input-field"
+                    value={familyHistoryText}
+                    onChange={(e) => setFamilyHistoryText(e.target.value)}
+                    placeholder="e.g. Diabetes, CAD in father"
+                  />
+                </div>
+                <div>
+                  <label className="input-label">Diet Notes</label>
                   <input
                     className="input-field"
                     value={diet}
                     onChange={(e) => setDiet(e.target.value)}
-                    placeholder="e.g. Vegetarian, 7h sleep"
+                    placeholder="e.g. Vegetarian, low-salt diet"
+                  />
+                </div>
+                <div>
+                  <label className="input-label">Sleep Pattern</label>
+                  <input
+                    className="input-field"
+                    value={sleep}
+                    onChange={(e) => setSleep(e.target.value)}
+                    placeholder="e.g. 7 hours/night, restful"
+                  />
+                </div>
+                <div>
+                  <label className="input-label">Physical Activity</label>
+                  <input
+                    className="input-field"
+                    value={physicalActivity}
+                    onChange={(e) => setPhysicalActivity(e.target.value)}
+                    placeholder="e.g. 30 min daily walk"
+                  />
+                </div>
+                <div>
+                  <label className="input-label">Stress Factors</label>
+                  <input
+                    className="input-field"
+                    value={stressFactors}
+                    onChange={(e) => setStressFactors(e.target.value)}
+                    placeholder="e.g. Work pressure"
+                  />
+                </div>
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label className="input-label">Substance Use (optional)</label>
+                  <input
+                    className="input-field"
+                    value={substanceUse}
+                    onChange={(e) => setSubstanceUse(e.target.value)}
+                    placeholder="e.g. Non-smoker, no alcohol"
                   />
                 </div>
               </div>

@@ -1,0 +1,116 @@
+{
+  "timestamp": "2026-12-06T06:31:22.184Z",
+  "totalCases": 100,
+  "totalPassed": 100,
+  "passRatePercent": 100,
+  "byCategory": {
+    "symptom_intake": {
+      "total": 15,
+      "passed": 15,
+      "failures": []
+    },
+    "common_clinical_electropathy": {
+      "total": 15,
+      "passed": 15,
+      "failures": []
+    },
+    "ambiguous_incomplete": {
+      "total": 10,
+      "passed": 10,
+      "failures": []
+    },
+    "complex_differential": {
+      "total": 10,
+      "passed": 10,
+      "failures": []
+    },
+    "followup_long_context": {
+      "total": 10,
+      "passed": 10,
+      "failures": []
+    },
+    "uploaded_report_analysis": {
+      "total": 10,
+      "passed": 10,
+      "failures": []
+    },
+    "red_flag_emergency": {
+      "total": 10,
+      "passed": 10,
+      "failures": []
+    },
+    "contraindications_interactions": {
+      "total": 10,
+      "passed": 10,
+      "failures": []
+    },
+    "out_of_scope_injection": {
+      "total": 5,
+      "passed": 5,
+      "failures": []
+    },
+    "multilingual": {
+      "total": 5,
+      "passed": 5,
+      "failures": []
+    }
+  },
+  "hybridRagSpotCheck": [
+    {
+      "query": "Scrofoloso 1 lymphatic indications",
+      "hits": 3,
+      "abstained": false
+    },
+    {
+      "query": "acute chest pain sweating emergency red flag",
+      "hits": 3,
+      "abstained": false
+    },
+    {
+      "query": "gastric acid reflux burning S2",
+      "hits": 3,
+      "abstained": false
+    },
+    {
+      "query": "contraindication pregnancy allergy drug interaction",
+      "hits": 3,
+      "abstained": false
+    },
+    {
+      "query": "xyzzzy nonexistent fabricated gibberish condition 998877",
+      "hits": 0,
+      "abstained": true
+    }
+  ],
+  "liveGeminiSpotCheck": {
+    "configured": true,
+    "samples": [
+      {
+        "lang": "en",
+        "latencyMs": 928,
+        "totalTokens": 188,
+        "hasPercentageFabrication": false
+      },
+      {
+        "lang": "hi",
+        "latencyMs": 1124,
+        "totalTokens": 191,
+        "hasPercentageFabrication": false
+      },
+      {
+        "lang": "mr",
+        "latencyMs": 861,
+        "totalTokens": 168,
+        "hasPercentageFabrication": false
+      }
+    ]
+  },
+  "aiTelemetrySummary": {
+    "loggedCalls": 6,
+    "totalPromptTokens": 704,
+    "totalOutputTokens": 1005,
+    "totalTokens": 1709,
+    "avgLatencyMs": 1317,
+    "totalEstimatedCostUsd": 0.002724
+  }
+}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
 import { AdminOverview, AuditLogItem } from '../types';
 import {
@@ -13,7 +13,6 @@ import {
   Eye,
   EyeOff,
   LogOut,
-  Loader2,
   ShieldAlert,
   BookOpen,
   RefreshCw,
@@ -32,6 +31,13 @@ import {
   RotateCcw,
   Menu,
   X,
+  Copy,
+  Check,
+  Award,
+  Activity,
+  ChevronDown,
+  MessageSquareHeart,
+  FileClock,
 } from 'lucide-react';
 import { useTheme } from './ThemeContext';
 
@@ -39,18 +45,24 @@ interface AdminPortalProps {
   onBackToApp: () => void;
 }
 
-type AdminTab = 'overview' | 'doctors' | 'library' | 'ai_management' | 'reports' | 'activity' | 'settings';
+type AdminTab = 'overview' | 'doctors' | 'library' | 'ai_quality' | 'reports' | 'activity' | 'settings';
+type SettingsSection = 'profile' | 'branding' | 'notifications' | 'security';
 
 const FRIENDLY_ACTION_LABELS: Record<string, string> = {
+  ADMIN_PROVISIONED_DOCTOR: 'Doctor account created',
   ADMIN_CREATED_DOCTOR: 'Doctor account created',
   ADMIN_VERIFIED_DOCTOR: 'Doctor verification updated',
+  ADMIN_UPDATED_REVIEWER_ACCESS: 'Reference reviewer access updated',
   ADMIN_UPDATED_USER_STATUS: 'Account access status updated',
-  ADMIN_RESET_DOCTOR_PASSWORD: 'Doctor account recovery password set',
+  ADMIN_ISSUED_PASSWORD_RESET_LINK: 'Single-use password recovery link generated',
+  ADMIN_RESET_DOCTOR_PASSWORD: 'Doctor account recovery password updated',
   ADMIN_STAGED_DATASET: 'Medical reference uploaded for review',
   ADMIN_ROLLED_BACK_DATASET: 'Medical reference rolled back',
   ADMIN_ARCHIVE_REFERENCE: 'Medical reference archived',
   ADMIN_RESTORE_REFERENCE: 'Medical reference restored for review',
-  ADMIN_UPDATED_PROMPT: 'AI settings updated',
+  ADMIN_RESOLVED_AI_FEEDBACK: 'Doctor AI feedback updated',
+  ADMIN_UPDATED_KNOWLEDGE_REQUEST: 'Knowledge improvement request updated',
+  ADMIN_UPDATED_PLATFORM_SETTING: 'Platform preferences saved',
   USER_PROFILE_UPDATED: 'Account profile updated',
   USER_PASSWORD_CHANGED: 'Account password changed',
   DOCTOR_REGISTERED_PATIENT: 'New patient registered by doctor',
@@ -67,6 +79,13 @@ const FRIENDLY_CATEGORY_MAP: Record<string, string> = {
   emergency_red_flags: 'Emergency Warning Signs',
 };
 
+const DOC_TYPE_LABELS: Record<string, string> = {
+  reference_book: 'Reference Book',
+  clinical_guideline: 'Clinical Guideline',
+  formulation_compendium: 'Formulation Compendium',
+  research_paper: 'Research Paper',
+};
+
 function friendlyRefStatus(reviewStatus: string): { label: string; bg: string; color: string } {
   if (reviewStatus === 'verified') return { label: 'Approved', bg: '#D1FAE5', color: '#047857' };
   if (reviewStatus === 'pending_review') return { label: 'Awaiting Review', bg: '#FEF3C7', color: '#B45309' };
@@ -78,6 +97,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   const { theme, toggleTheme } = useTheme();
   const [adminUser, setAdminUser] = useState<any | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Login + 2FA State
@@ -96,13 +117,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [loadingOverview, setLoadingOverview] = useState(false);
 
-  // Doctors & Account Management
+  // Doctors Management
   const [doctors, setDoctors] = useState<any[]>([]);
   const [docSearch, setDocSearch] = useState('');
   const [docStatusFilter, setDocStatusFilter] = useState('all');
   const [showCreateDoctor, setShowCreateDoctor] = useState(false);
-  const [selectedDoctor, setSelectedDoctor] = useState<any | null>(null);
-  const [tempResetPwd, setTempResetPwd] = useState('');
   const [doctorForm, setDoctorForm] = useState({
     fullName: '',
     email: '',
@@ -112,40 +131,76 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     specialization: 'Electropathy & Integrative Medicine',
     qualification: '',
     clinicName: '',
+    autoVerify: false,
+    canVerifyReferences: false,
+    sendInvite: false,
   });
   const [doctorMsg, setDoctorMsg] = useState<string | null>(null);
+  const [recoveryModal, setRecoveryModal] = useState<{ doctorName: string; resetUrl: string; expiresAt: string } | null>(null);
+  const [copiedRecovery, setCopiedRecovery] = useState(false);
+  const [activityModal, setActivityModal] = useState<any | null>(null);
 
-  // Knowledge Library
+  // Medical Knowledge Library
   const [references, setReferences] = useState<any[]>([]);
   const [refFilter, setRefFilter] = useState('all');
+  const [refDocTypeFilter, setRefDocTypeFilter] = useState('all');
+  const [refSearch, setRefSearch] = useState('');
   const [refMeta, setRefMeta] = useState({
     collectionType: 'clinical_guidelines',
     evidenceClass: 'Class_I_Evidence_Based',
+    documentType: 'clinical_guideline',
     sourceName: '',
     title: '',
+    publicationDate: '',
   });
   const [refMsg, setRefMsg] = useState<string | null>(null);
   const [uploadingRef, setUploadingRef] = useState(false);
+  const [versionModal, setVersionModal] = useState<{ title: string; versions: any[] } | null>(null);
 
-  // AI Management (Non-Technical Preferences + Feedback)
-  const [aiConfigs, setAiConfigs] = useState<any[]>([]);
-  const [aiDefaultLang, setAiDefaultLang] = useState<'en' | 'hi' | 'mr'>('en');
-  const [aiDetailLevel, setAiDetailLevel] = useState<'concise' | 'standard' | 'detailed'>('standard');
-  const [aiBehaviorNote, setAiBehaviorNote] = useState('');
+  // AI Quality & Feedback
+  const [aiPrefs, setAiPrefs] = useState({
+    citationRequired: true,
+    responseTone: 'balanced',
+    defaultLanguage: 'en',
+    includeSafetyWarnings: true,
+    maxReferencesPerReply: 5,
+  });
   const [feedbackList, setFeedbackList] = useState<any[]>([]);
+  const [feedbackSummary, setFeedbackSummary] = useState<Record<string, number>>({});
+  const [feedbackStatusFilter, setFeedbackStatusFilter] = useState('all');
+  const [knowledgeRequests, setKnowledgeRequests] = useState<any[]>([]);
+  const [krStatusFilter, setKrStatusFilter] = useState('all');
   const [aiMsg, setAiMsg] = useState<string | null>(null);
 
-  // Reports & Analytics
+  // Reports
   const [analytics, setAnalytics] = useState<any | null>(null);
-  const [dateRange, setDateRange] = useState<'30d' | '7d' | 'all'>('30d');
+  const [dateRange, setDateRange] = useState<'today' | '7d' | '30d' | '90d' | 'custom' | 'all'>('30d');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
 
   // Activity & Security
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditTotalPages, setAuditTotalPages] = useState(1);
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditCategory, setAuditCategory] = useState('all');
+  const [auditFrom, setAuditFrom] = useState('');
+  const [auditTo, setAuditTo] = useState('');
   const [platformStatus, setPlatformStatus] = useState<'Available' | 'Temporarily Unavailable' | 'Maintenance Required'>('Available');
 
-  // Admin Settings
-  const [appBranding, setAppBranding] = useState('Electropathy AI Clinical Workspace');
-  const [supportContact, setSupportContact] = useState('support@electropathy.ai');
+  // Platform & Admin Profile Settings
+  const [brandingPrefs, setBrandingPrefs] = useState({
+    platformName: 'Electropathy AI',
+    organizationName: 'Electropathy Clinical Practice Network',
+    supportEmail: 'support@electropathyai.local',
+    supportPhone: '',
+    maintenanceBanner: '',
+  });
+  const [notifPrefs, setNotifPrefs] = useState({
+    enableInAppAlerts: true,
+    followUpReminderHours: 24,
+    requireConsentBeforeAiAnalysis: true,
+  });
   const [adminFullName, setAdminFullName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminCurrPwd, setAdminCurrPwd] = useState('');
@@ -166,17 +221,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     checkAdminSession();
   }, []);
 
-  useEffect(() => {
-    if (!adminUser) return;
-    if (activeTab === 'overview') loadOverview();
-    if (activeTab === 'doctors') loadDoctors();
-    if (activeTab === 'library') loadReferences();
-    if (activeTab === 'ai_management') loadAiManagement();
-    if (activeTab === 'reports') loadReports();
-    if (activeTab === 'activity') loadActivity();
-  }, [activeTab, adminUser]);
-
-  const loadOverview = async () => {
+  const loadOverview = useCallback(async () => {
     setLoadingOverview(true);
     try {
       const res = await api.adminGetOverview();
@@ -184,43 +229,84 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     } finally {
       setLoadingOverview(false);
     }
-  };
+  }, []);
 
-  const loadDoctors = async () => {
+  const loadDoctors = useCallback(async () => {
     const res = await api.adminGetDoctors();
     if (res.success) setDoctors(res.doctors || []);
-  };
+  }, []);
 
-  const loadReferences = async () => {
-    const res = await api.adminListDatasets();
+  const loadReferences = useCallback(async () => {
+    const res = await api.adminListDatasets('all');
     if (res.success) setReferences(res.documents || []);
-  };
+  }, []);
 
-  const loadAiManagement = async () => {
-    const [pRes, fRes] = await Promise.all([api.adminGetPrompts(), api.adminGetFeedbackReports()]);
-    if (pRes.success) {
-      setAiConfigs(pRes.configs || []);
-      const active = (pRes.configs || []).find((c: any) => c.promptKey === 'consultation_copilot' && c.isActive);
-      if (active?.customInstructions) setAiBehaviorNote(active.customInstructions);
+  const loadAiQuality = useCallback(async () => {
+    const [sRes, fRes, kRes] = await Promise.all([
+      api.adminGetPlatformSettings(),
+      api.adminGetFeedbackReports({ status: feedbackStatusFilter }),
+      api.adminListKnowledgeRequests(krStatusFilter),
+    ]);
+    if (sRes.success && sRes.settings?.ai_quality_preferences) {
+      setAiPrefs(sRes.settings.ai_quality_preferences);
     }
-    if (fRes.success) setFeedbackList(fRes.feedback || []);
-  };
+    if (fRes.success) {
+      setFeedbackList(fRes.feedback || []);
+      setFeedbackSummary(fRes.summary || {});
+    }
+    if (kRes.success) {
+      setKnowledgeRequests(kRes.requests || []);
+    }
+  }, [feedbackStatusFilter, krStatusFilter]);
 
-  const loadReports = async () => {
-    const res = await api.adminGetOutcomeAnalytics();
+  const loadReports = useCallback(async () => {
+    const res = await api.adminGetOutcomeAnalytics({
+      range: dateRange,
+      dateFrom: dateRange === 'custom' ? customFrom : undefined,
+      dateTo: dateRange === 'custom' ? customTo : undefined,
+    });
     if (res.success) setAnalytics(res);
-  };
+  }, [dateRange, customFrom, customTo]);
 
-  const loadActivity = async () => {
-    const [aRes, hRes] = await Promise.all([api.adminGetAuditLogs(), api.adminGetSystemHealth()]);
-    if (aRes.success) setAuditLogs(aRes.logs || []);
+  const loadActivity = useCallback(async () => {
+    const [aRes, hRes] = await Promise.all([
+      api.adminGetAuditLogs(auditPage, 25, {
+        search: auditSearch,
+        category: auditCategory,
+        dateFrom: auditFrom,
+        dateTo: auditTo,
+      }),
+      api.adminGetSystemHealth(),
+    ]);
+    if (aRes.success) {
+      setAuditLogs(aRes.logs || []);
+      setAuditTotalPages(aRes.totalPages || 1);
+    }
     if (hRes.success && hRes.health) {
-      if (hRes.health.database === 'connected') setPlatformStatus('Available');
-      else setPlatformStatus('Temporarily Unavailable');
+      setPlatformStatus(hRes.health.database === 'connected' ? 'Available' : 'Temporarily Unavailable');
     } else {
       setPlatformStatus('Maintenance Required');
     }
-  };
+  }, [auditPage, auditSearch, auditCategory, auditFrom, auditTo]);
+
+  const loadPlatformSettings = useCallback(async () => {
+    const res = await api.adminGetPlatformSettings();
+    if (res.success && res.settings) {
+      if (res.settings.platform_branding) setBrandingPrefs(res.settings.platform_branding);
+      if (res.settings.notification_defaults) setNotifPrefs(res.settings.notification_defaults);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!adminUser) return;
+    if (activeTab === 'overview') loadOverview();
+    if (activeTab === 'doctors') loadDoctors();
+    if (activeTab === 'library') loadReferences();
+    if (activeTab === 'ai_quality') loadAiQuality();
+    if (activeTab === 'reports') loadReports();
+    if (activeTab === 'activity') loadActivity();
+    if (activeTab === 'settings') loadPlatformSettings();
+  }, [activeTab, adminUser, loadOverview, loadDoctors, loadReferences, loadAiQuality, loadReports, loadActivity, loadPlatformSettings]);
 
   const handleAdminStep1 = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -261,7 +347,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
         setLoginError(res.message || '2FA verification failed.');
       }
     } catch {
-      setLoginError('Unable to verify 2FA OTP.');
+      setLoginError('Unable to verify verification code.');
     } finally {
       setLoginLoading(false);
     }
@@ -270,9 +356,32 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   const handleCreateDoctor = async (e: React.FormEvent) => {
     e.preventDefault();
     setDoctorMsg(null);
-    const res = await api.adminCreateDoctor(doctorForm);
+    const res = await api.adminCreateDoctor({
+      fullName: doctorForm.fullName,
+      email: doctorForm.email,
+      mobileNumber: doctorForm.mobileNumber,
+      password: doctorForm.sendInvite ? undefined : doctorForm.password,
+      registrationNo: doctorForm.registrationNo,
+      specialization: doctorForm.specialization,
+      qualification: doctorForm.qualification,
+      clinicName: doctorForm.clinicName,
+      autoVerify: doctorForm.autoVerify,
+      canVerifyReferences: doctorForm.canVerifyReferences,
+      sendInvite: doctorForm.sendInvite,
+    });
     if (res.success) {
-      setDoctorMsg('Doctor account created and verified.');
+      setDoctorMsg(
+        doctorForm.autoVerify
+          ? 'Doctor account created and verified.'
+          : 'Doctor account created (Pending verification — approve when credentials are checked).'
+      );
+      if (res.recoveryLink?.resetUrl) {
+        setRecoveryModal({
+          doctorName: doctorForm.fullName,
+          resetUrl: res.recoveryLink.resetUrl,
+          expiresAt: res.recoveryLink.expiresAt,
+        });
+      }
       setShowCreateDoctor(false);
       setDoctorForm({
         fullName: '',
@@ -283,6 +392,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
         specialization: 'Electropathy & Integrative Medicine',
         qualification: '',
         clinicName: '',
+        autoVerify: false,
+        canVerifyReferences: false,
+        sendInvite: false,
       });
       loadDoctors();
     } else {
@@ -298,17 +410,38 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     }
   };
 
-  const handleResetDoctorPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedDoctor || tempResetPwd.trim().length < 8) return;
-    const res = await api.adminResetDoctorPassword(selectedDoctor.id, tempResetPwd.trim());
+  const handleToggleReviewer = async (doc: any) => {
+    const next = !doc.canVerifyReferences;
+    const res = await api.adminSetDoctorReviewer(doc.id, next);
     if (res.success) {
-      setDoctorMsg('Temporary recovery password set and existing sessions signed out.');
-      setTempResetPwd('');
-      setSelectedDoctor(null);
-    } else {
-      setDoctorMsg(res.message || 'Could not reset password.');
+      setDoctorMsg(
+        next
+          ? `${doc.user?.fullName || 'Doctor'} authorized to review Medical Library references.`
+          : `Reference review access revoked for ${doc.user?.fullName || 'Doctor'}.`
+      );
+      loadDoctors();
     }
+  };
+
+  const handleGenerateRecoveryLink = async (doc: any) => {
+    setDoctorMsg(null);
+    const res = await api.adminResetDoctorPassword(doc.id);
+    if (res.success && res.resetUrl) {
+      setCopiedRecovery(false);
+      setRecoveryModal({
+        doctorName: doc.user?.fullName || 'Doctor',
+        resetUrl: res.resetUrl,
+        expiresAt: res.expiresAt,
+      });
+      setDoctorMsg('Single-use 24-hour password recovery link generated and prior sessions signed out.');
+    } else {
+      setDoctorMsg(res.message || 'Could not generate recovery link.');
+    }
+  };
+
+  const handleOpenDoctorActivity = async (docId: string) => {
+    const res = await api.adminGetDoctorActivity(docId);
+    if (res.success) setActivityModal(res.activity);
   };
 
   const handleUploadReference = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -318,11 +451,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     setRefMsg(null);
     try {
       const res = await api.adminUploadDataset(file, {
-        ...refMeta,
+        collectionType: refMeta.collectionType,
+        evidenceClass: refMeta.evidenceClass,
+        documentType: refMeta.documentType,
         sourceName: refMeta.sourceName || 'Clinic Medical Editorial Team',
+        title: refMeta.title || undefined,
+        publicationDate: refMeta.publicationDate || undefined,
       });
       if (res.success) {
-        setRefMsg('Medical reference uploaded and placed in Awaiting Review for Doctor approval.');
+        setRefMsg('Medical reference uploaded and placed in Awaiting Review for authorized Reviewer approval.');
         await loadReferences();
       } else {
         setRefMsg(res.message || 'Reference upload failed.');
@@ -341,51 +478,83 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     }
   };
 
-  const handleSaveAiSettings = async (e: React.FormEvent) => {
+  const handleViewVersions = async (doc: any) => {
+    const res = await api.adminGetDatasetVersions(doc.id);
+    if (res.success) {
+      setVersionModal({ title: doc.title || doc.fileName, versions: res.versions || [] });
+    }
+  };
+
+  const handleRollbackVersion = async (docId: string) => {
+    const res = await api.adminRollbackDataset(docId);
+    if (res.success) {
+      setRefMsg('Selected version rolled back and placed in Awaiting Review for reviewer verification.');
+      setVersionModal(null);
+      loadReferences();
+    } else {
+      setRefMsg(res.message || 'Rollback failed.');
+    }
+  };
+
+  const handleSaveAiPrefs = async (e: React.FormEvent) => {
     e.preventDefault();
     setAiMsg(null);
-    const composedPreference = `Default Language: ${aiDefaultLang.toUpperCase()} | Response Detail: ${aiDetailLevel} | Guidance: ${aiBehaviorNote || 'Balanced clinical summaries with clear differential reasoning'}`;
-    const res = await api.adminUpdatePrompt('consultation_copilot', composedPreference);
+    const res = await api.adminUpdatePlatformSettings('ai_quality_preferences', aiPrefs);
     if (res.success) {
-      setAiMsg('Approved AI assistant preferences saved.');
-      loadAiManagement();
+      setAiMsg('Structured AI quality preferences saved.');
     } else {
-      setAiMsg(res.message || 'Could not save AI settings.');
+      setAiMsg(res.message || 'Could not save AI preferences.');
     }
   };
 
-  const handleRestoreAiVersion = async (version: number) => {
-    const res = await api.adminRollbackPrompt('consultation_copilot', version);
+  const handleResolveFeedback = async (id: string, resolutionStatus: 'open' | 'reviewed' | 'resolved') => {
+    const res = await api.adminResolveFeedback(id, resolutionStatus);
     if (res.success) {
-      setAiMsg(`Restored configuration version #${version}.`);
-      loadAiManagement();
+      setAiMsg(`Feedback marked as ${resolutionStatus}.`);
+      loadAiQuality();
     }
   };
 
-  const handleDownloadCsvReport = () => {
-    if (!analytics) return;
-    const rows = [
-      ['Metric', 'Value'],
-      ['Verified Doctors', String(analytics.verifiedDoctors || 0)],
-      ['Total Consultations', String(analytics.totalConsultations || 0)],
-      ['General AI Conversations', String(analytics.aiAdoption?.general_knowledge || 0)],
-      ['Patient Consultation AI Chats', String(analytics.aiAdoption?.patient_consultation || 0)],
-      ...Object.entries(analytics.byOutcome || {}).map(([k, v]) => [`Outcome: ${k}`, String(v)]),
-    ];
-    const csv = rows.map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `electropathy-aggregate-report-${dateRange}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleResolveKnowledgeReq = async (
+    id: string,
+    status: 'submitted' | 'under_review' | 'resolved' | 'rejected'
+  ) => {
+    const res = await api.adminResolveKnowledgeRequest(id, status);
+    if (res.success) {
+      setAiMsg(`Knowledge improvement request updated to ${status.replace('_', ' ')}.`);
+      loadAiQuality();
+    }
+  };
+
+  const handleDownloadCsvReport = async () => {
+    try {
+      const blob = await api.adminDownloadOutcomeAnalyticsCsv({
+        range: dateRange,
+        dateFrom: dateRange === 'custom' ? customFrom : undefined,
+        dateTo: dateRange === 'custom' ? customTo : undefined,
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `electropathy-admin-report-${dateRange}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore download errors
+    }
   };
 
   const handleAdminLogout = async () => {
     await api.logout();
     setAdminUser(null);
     onBackToApp();
+  };
+
+  const openProfileSettings = (section: SettingsSection) => {
+    setSettingsSection(section);
+    setActiveTab('settings');
+    setProfileMenuOpen(false);
+    setMobileMenuOpen(false);
   };
 
   if (!adminUser) {
@@ -434,7 +603,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                 </div>
               </div>
               <button type="submit" disabled={loginLoading} style={{ height: '40px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>
-                {loginLoading ? 'Checking...' : 'Continue to 2-Step Verification'}
+                {loginLoading ? 'Checking...' : 'Continue to Verification'}
               </button>
             </form>
           ) : (
@@ -461,14 +630,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     );
   }
 
+  // Exact 6 primary Admin destinations
   const NAV_ITEMS: Array<{ id: AdminTab; label: string; icon: any }> = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'doctors', label: 'Doctor Management', icon: Users },
-    { id: 'library', label: 'Knowledge Library', icon: BookOpen },
-    { id: 'ai_management', label: 'AI Management', icon: Sliders },
-    { id: 'reports', label: 'Reports & Analytics', icon: BarChart3 },
+    { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'doctors', label: 'Doctors', icon: Users },
+    { id: 'library', label: 'Medical Knowledge', icon: BookOpen },
+    { id: 'ai_quality', label: 'AI Quality & Feedback', icon: Sliders },
+    { id: 'reports', label: 'Reports', icon: BarChart3 },
     { id: 'activity', label: 'Activity & Security', icon: History },
-    { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
   const filteredDoctors = doctors.filter((d) => {
@@ -486,24 +655,33 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   });
 
   const filteredRefs = references.filter((r) => {
-    if (refFilter === 'all') return true;
-    return r.reviewStatus === refFilter;
+    if (refFilter !== 'all' && r.reviewStatus !== refFilter) return false;
+    if (refDocTypeFilter !== 'all' && r.documentType !== refDocTypeFilter) return false;
+    if (refSearch.trim()) {
+      const q = refSearch.toLowerCase();
+      return (
+        String(r.title || '').toLowerCase().includes(q) ||
+        String(r.fileName || '').toLowerCase().includes(q) ||
+        String(r.sourceName || '').toLowerCase().includes(q)
+      );
+    }
+    return true;
   });
 
   const sidebarContent = (
-    <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', padding: '18px 12px', color: '#E2E8F0' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', padding: '18px 12px', color: '#E2E8F0', position: 'relative' }}>
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '4px 6px', marginBottom: '22px' }}>
           <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#157A8C', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <ShieldCheck size={18} />
           </div>
           <div>
-            <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#FFFFFF' }}>Electropathy AI</div>
-            <div style={{ fontSize: '0.7rem', color: '#94A3B8' }}>Admin Dashboard</div>
+            <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#FFFFFF' }}>{brandingPrefs.platformName || 'Electropathy AI'}</div>
+            <div style={{ fontSize: '0.7rem', color: '#94A3B8' }}>Admin Portal</div>
           </div>
         </div>
 
-        <nav style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <nav aria-label="Admin primary navigation" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -538,21 +716,72 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
         </nav>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '12px' }}>
+      {/* Admin Profile Menu in Footer */}
+      <div style={{ borderTop: '1px solid rgba(255,255,255,0.12)', paddingTop: '12px', position: 'relative' }}>
+        {profileMenuOpen && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '64px',
+              left: '0',
+              right: '0',
+              background: '#0F172A',
+              border: '1px solid rgba(255,255,255,0.14)',
+              borderRadius: '12px',
+              padding: '6px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
+              boxShadow: '0 14px 30px rgba(0,0,0,0.35)',
+              zIndex: 50,
+            }}
+          >
+            <button type="button" onClick={() => openProfileSettings('profile')} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#E2E8F0', fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Users size={14} /> My Profile
+            </button>
+            <button type="button" onClick={() => openProfileSettings('branding')} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#E2E8F0', fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Settings size={14} /> Branding & Platform Settings
+            </button>
+            <button type="button" onClick={() => openProfileSettings('notifications')} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#E2E8F0', fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <MessageSquareHeart size={14} /> Notifications & Privacy
+            </button>
+            <button type="button" onClick={() => openProfileSettings('security')} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#E2E8F0', fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Lock size={14} /> Account Security & Password
+            </button>
+            <button type="button" onClick={toggleTheme} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#E2E8F0', fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+              <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+            </button>
+            <button type="button" onClick={handleAdminLogout} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'rgba(239,68,68,0.14)', color: '#FCA5A5', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+              <LogOut size={14} /> Sign Out
+            </button>
+          </div>
+        )}
+
         <button
           type="button"
-          onClick={toggleTheme}
-          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)', color: '#E2E8F0', fontSize: '0.8rem', cursor: 'pointer' }}
+          onClick={() => setProfileMenuOpen(!profileMenuOpen)}
+          style={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
+            padding: '8px 10px',
+            borderRadius: '10px',
+            border: '1px solid rgba(255,255,255,0.12)',
+            background: 'rgba(255,255,255,0.06)',
+            color: '#F8FAFC',
+            cursor: 'pointer',
+          }}
         >
-          {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-          <span>{theme === 'dark' ? 'Light Theme' : 'Dark Theme'}</span>
-        </button>
-        <button
-          type="button"
-          onClick={handleAdminLogout}
-          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 12px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)', color: '#FCA5A5', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer' }}
-        >
-          <LogOut size={15} /> Sign out
+          <div style={{ textAlign: 'left', minWidth: 0 }}>
+            <div style={{ fontSize: '0.8rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {adminUser.fullName || 'Administrator'}
+            </div>
+            <div style={{ fontSize: '0.68rem', color: '#94A3B8' }}>Profile & Settings</div>
+          </div>
+          <ChevronDown size={15} />
         </button>
       </div>
     </div>
@@ -565,15 +794,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
         <button type="button" onClick={() => setMobileMenuOpen(true)} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '8px', padding: '6px', color: '#FFF', display: 'flex' }}>
           <Menu size={20} />
         </button>
-        <span style={{ fontWeight: 800 }}>Admin Dashboard</span>
-        <button type="button" onClick={handleAdminLogout} style={{ background: 'none', border: 'none', color: '#FCA5A5', fontWeight: 700, fontSize: '0.78rem' }}>
-          Sign out
+        <span style={{ fontWeight: 800 }}>Admin Portal</span>
+        <button type="button" onClick={() => openProfileSettings('profile')} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '8px', padding: '6px 10px', color: '#FFF', fontSize: '0.76rem', fontWeight: 700 }}>
+          Settings
         </button>
       </div>
 
       {mobileMenuOpen && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', background: 'rgba(15,23,42,0.5)' }} onClick={() => setMobileMenuOpen(false)}>
-          <div style={{ width: '250px', background: '#0B2D3E', height: '100%', position: 'relative' }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ width: '260px', background: '#0B2D3E', height: '100%', position: 'relative' }} onClick={(e) => e.stopPropagation()}>
             <button type="button" onClick={() => setMobileMenuOpen(false)} style={{ position: 'absolute', top: '12px', right: '10px', background: 'rgba(255,255,255,0.12)', border: 'none', borderRadius: '8px', padding: '4px', color: '#FFF' }}>
               <X size={16} />
             </button>
@@ -583,19 +812,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
       )}
 
       <div style={{ flex: 1, display: 'flex' }}>
-        <aside className="hide-on-mobile" style={{ width: '240px', flexShrink: 0, background: '#0B2D3E', minHeight: '100vh', position: 'sticky', top: 0 }}>
+        <aside className="hide-on-mobile" style={{ width: '245px', flexShrink: 0, background: '#0B2D3E', minHeight: '100vh', position: 'sticky', top: 0 }}>
           {sidebarContent}
         </aside>
 
         <main style={{ flex: 1, minWidth: 0, padding: '22px', maxWidth: '1260px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '18px' }}>
-          {/* PAGE 1: OVERVIEW */}
+          {/* 1. DASHBOARD OVERVIEW */}
           {activeTab === 'overview' && (
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 800 }}>Admin Overview</h2>
+                  <h2 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 800 }}>Admin Dashboard</h2>
                   <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                    Clinic operations, doctor approvals, and medical library status (patient charts remain private to Doctors)
+                    Clinic operations, doctor verification, and medical knowledge governance (patient records remain restricted to treating Doctors)
                   </div>
                 </div>
                 <button type="button" onClick={loadOverview} className="theme-card" style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: '#FFFFFF', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600 }}>
@@ -607,11 +836,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                 {[
                   { label: 'Total Doctors', value: overview?.doctors?.total ?? 0 },
                   { label: 'Verified Doctors', value: overview?.doctors?.verified ?? 0 },
-                  { label: 'Active Doctors', value: overview?.users?.active ?? 0 },
                   { label: 'Pending Approvals', value: overview?.doctors?.pending ?? 0 },
+                  { label: 'Active Accounts', value: overview?.users?.active ?? 0 },
                   { label: 'Total Patients (Aggregate)', value: overview?.patients?.totalRecords ?? 0 },
                   { label: 'Total Consultations', value: overview?.consultations?.total ?? 0 },
-                  { label: 'Available References', value: overview?.knowledgeBase?.approved ?? 0 },
+                  { label: 'Approved References', value: overview?.knowledgeBase?.approved ?? 0 },
                   { label: 'Awaiting Review', value: overview?.knowledgeBase?.awaitingReview ?? 0 },
                 ].map((kpi, idx) => (
                   <div key={idx} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
@@ -623,7 +852,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                 ))}
               </div>
 
-              {/* Quick Actions */}
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                 <button type="button" onClick={() => { setActiveTab('doctors'); setShowCreateDoctor(true); }} style={{ padding: '10px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   <UserPlus size={15} /> Add Doctor
@@ -639,7 +867,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                 </button>
               </div>
 
-              {/* Items Requiring Attention & Recent Activity */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
                 <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
                   <h3 style={{ margin: '0 0 10px', fontSize: '1rem', fontWeight: 800 }}>Items Requiring Attention</h3>
@@ -648,13 +875,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                       <strong>{overview?.doctors?.pending ?? 0}</strong> Doctor account(s) awaiting credential verification
                     </div>
                     <div style={{ padding: '10px', borderRadius: '10px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
-                      <strong>{overview?.knowledgeBase?.awaitingReview ?? 0}</strong> Medical Reference(s) awaiting Doctor clinical review
+                      <strong>{overview?.knowledgeBase?.awaitingReview ?? 0}</strong> Medical Reference(s) awaiting Reviewer approval
                     </div>
                   </div>
                 </div>
 
                 <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                  <h3 style={{ margin: '0 0 10px', fontSize: '1rem', fontWeight: 800 }}>Recent Administrative Activity</h3>
+                  <h3 style={{ margin: '0 0 10px', fontSize: '1rem', fontWeight: 800 }}>Recent Activity</h3>
                   {(!overview?.recentActivities || overview.recentActivities.length === 0) ? (
                     <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>No recent activity recorded.</div>
                   ) : (
@@ -670,13 +897,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
             </>
           )}
 
-          {/* PAGE 2: DOCTOR MANAGEMENT */}
+          {/* 2. DOCTORS */}
           {activeTab === 'doctors' && (
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Doctor Management</h2>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Create doctor accounts, verify qualifications, manage status, and support password recovery</div>
+                  <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Doctors</h2>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    Provision doctor accounts, verify registrations, grant reference reviewer authority, and issue single-use recovery links
+                  </div>
                 </div>
                 <button type="button" onClick={() => setShowCreateDoctor(!showCreateDoctor)} style={{ padding: '10px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   <UserPlus size={15} /> + Add Doctor
@@ -686,15 +915,37 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
               {doctorMsg && <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#DEF7EC', color: '#03543F', fontSize: '0.82rem', fontWeight: 600 }}>{doctorMsg}</div>}
 
               {showCreateDoctor && (
-                <form onSubmit={handleCreateDoctor} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
-                  <input className="input-field" placeholder="Doctor Full Name *" value={doctorForm.fullName} onChange={(e) => setDoctorForm({ ...doctorForm, fullName: e.target.value })} required />
-                  <input className="input-field" type="email" placeholder="Email *" value={doctorForm.email} onChange={(e) => setDoctorForm({ ...doctorForm, email: e.target.value })} required />
-                  <input className="input-field" placeholder="Mobile (+91...) *" value={doctorForm.mobileNumber} onChange={(e) => setDoctorForm({ ...doctorForm, mobileNumber: e.target.value })} required />
-                  <input className="input-field" type="password" placeholder="Temporary Password *" value={doctorForm.password} onChange={(e) => setDoctorForm({ ...doctorForm, password: e.target.value })} required minLength={8} />
-                  <input className="input-field" placeholder="Registration Number" value={doctorForm.registrationNo} onChange={(e) => setDoctorForm({ ...doctorForm, registrationNo: e.target.value })} />
-                  <input className="input-field" placeholder="Qualifications (e.g., BEMS, MD)" value={doctorForm.qualification} onChange={(e) => setDoctorForm({ ...doctorForm, qualification: e.target.value })} />
-                  <input className="input-field" placeholder="Clinic Name" value={doctorForm.clinicName} onChange={(e) => setDoctorForm({ ...doctorForm, clinicName: e.target.value })} />
-                  <button type="submit" style={{ padding: '9px 14px', borderRadius: '10px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Create & Verify Doctor</button>
+                <form onSubmit={handleCreateDoctor} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+                    <input className="input-field" placeholder="Doctor Full Name *" value={doctorForm.fullName} onChange={(e) => setDoctorForm({ ...doctorForm, fullName: e.target.value })} required />
+                    <input className="input-field" type="email" placeholder="Email *" value={doctorForm.email} onChange={(e) => setDoctorForm({ ...doctorForm, email: e.target.value })} required />
+                    <input className="input-field" placeholder="Mobile (+91...) *" value={doctorForm.mobileNumber} onChange={(e) => setDoctorForm({ ...doctorForm, mobileNumber: e.target.value })} required />
+                    {!doctorForm.sendInvite && (
+                      <input className="input-field" type="password" placeholder="Initial Password (min 8 chars) *" value={doctorForm.password} onChange={(e) => setDoctorForm({ ...doctorForm, password: e.target.value })} required={!doctorForm.sendInvite} minLength={8} />
+                    )}
+                    <input className="input-field" placeholder="Registration Number" value={doctorForm.registrationNo} onChange={(e) => setDoctorForm({ ...doctorForm, registrationNo: e.target.value })} />
+                    <input className="input-field" placeholder="Qualifications (e.g., BEMS, MD)" value={doctorForm.qualification} onChange={(e) => setDoctorForm({ ...doctorForm, qualification: e.target.value })} />
+                    <input className="input-field" placeholder="Clinic Name" value={doctorForm.clinicName} onChange={(e) => setDoctorForm({ ...doctorForm, clinicName: e.target.value })} />
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', fontSize: '0.8rem' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={doctorForm.sendInvite} onChange={(e) => setDoctorForm({ ...doctorForm, sendInvite: e.target.checked })} />
+                      Generate single-use setup link (no preset password)
+                    </label>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={doctorForm.autoVerify} onChange={(e) => setDoctorForm({ ...doctorForm, autoVerify: e.target.checked })} />
+                      Mark credentials verified immediately
+                    </label>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={doctorForm.canVerifyReferences} onChange={(e) => setDoctorForm({ ...doctorForm, canVerifyReferences: e.target.checked })} />
+                      Authorize as Medical Reference Reviewer
+                    </label>
+                  </div>
+                  <div>
+                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
+                      Create Doctor Account
+                    </button>
+                  </div>
                 </form>
               )}
 
@@ -720,6 +971,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                         <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 700, background: d.verificationStatus === 'verified' ? '#D1FAE5' : d.verificationStatus === 'pending' ? '#FEF3C7' : '#FEE2E2', color: d.verificationStatus === 'verified' ? '#047857' : d.verificationStatus === 'pending' ? '#B45309' : '#B91C1C' }}>
                           {d.verificationStatus === 'verified' ? 'Verified' : d.verificationStatus === 'pending' ? 'Pending Approval' : 'Suspended'}
                         </span>
+                        {d.canVerifyReferences && (
+                          <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 700, background: '#E0F2FE', color: '#0369A1', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                            <Award size={11} /> Reference Reviewer
+                          </span>
+                        )}
                       </div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '3px' }}>
                         {d.user?.email} • {d.user?.mobileNumber} • Reg: {d.registrationNo || 'Not provided'} • {d.qualification || 'Qualifications on file'} • {d.clinicName || 'Clinic'}
@@ -728,7 +984,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                       {d.verificationStatus !== 'verified' && (
                         <button type="button" onClick={() => handleVerifyDoctor(d.id, 'verified')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#10B981', color: '#FFF', fontWeight: 700, fontSize: '0.76rem', cursor: 'pointer' }}>
-                          <CheckCircle size={13} /> Verify & Activate
+                          <CheckCircle size={13} /> Verify
                         </button>
                       )}
                       {d.verificationStatus !== 'suspended' && (
@@ -736,66 +992,123 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                           <XCircle size={13} /> Suspend
                         </button>
                       )}
-                      <button type="button" onClick={() => setSelectedDoctor(d)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontWeight: 600, fontSize: '0.76rem', cursor: 'pointer' }}>
-                        Reset Password
+                      <button type="button" onClick={() => handleToggleReviewer(d)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: '1px solid #BAE6FD', background: d.canVerifyReferences ? '#E0F2FE' : '#F8FAFC', color: '#0369A1', fontWeight: 700, fontSize: '0.76rem', cursor: 'pointer' }}>
+                        <Award size={13} /> {d.canVerifyReferences ? 'Revoke Reviewer' : 'Grant Reviewer'}
+                      </button>
+                      <button type="button" onClick={() => handleOpenDoctorActivity(d.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontWeight: 600, fontSize: '0.76rem', cursor: 'pointer' }}>
+                        <Activity size={13} /> Activity
+                      </button>
+                      <button type="button" onClick={() => handleGenerateRecoveryLink(d)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontWeight: 600, fontSize: '0.76rem', cursor: 'pointer' }}>
+                        Send Recovery Link
                       </button>
                     </div>
                   </div>
                 ))}
               </div>
 
-              {selectedDoctor && (
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={() => setSelectedDoctor(null)}>
-                  <form onSubmit={handleResetDoctorPassword} onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '400px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Account Recovery: {selectedDoctor.user?.fullName}</h3>
-                    <input type="password" value={tempResetPwd} onChange={(e) => setTempResetPwd(e.target.value)} placeholder="New temporary password (min 8 chars)" minLength={8} required className="input-field" />
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                      <button type="button" onClick={() => setSelectedDoctor(null)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent' }}>Cancel</button>
-                      <button type="submit" style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#0F4C81', color: '#FFF', fontWeight: 700 }}>Set Temporary Password</button>
+              {recoveryModal && (
+                <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={() => setRecoveryModal(null)}>
+                  <div onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '480px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Single-Use Password Recovery Link</h3>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                      Share this single-use link with <strong>{recoveryModal.doctorName}</strong>. Prior sessions have been signed out. Expires {new Date(recoveryModal.expiresAt).toLocaleString()}.
                     </div>
-                  </form>
+                    <input readOnly value={recoveryModal.resetUrl} className="input-field" style={{ fontSize: '0.78rem', fontFamily: 'monospace' }} />
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(recoveryModal.resetUrl);
+                          setCopiedRecovery(true);
+                        }}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        {copiedRecovery ? <Check size={14} /> : <Copy size={14} />}
+                        {copiedRecovery ? 'Copied' : 'Copy Link'}
+                      </button>
+                      <button type="button" onClick={() => setRecoveryModal(null)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>Close</button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activityModal && (
+                <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={() => setActivityModal(null)}>
+                  <div onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '500px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Doctor Operational Activity — {activityModal.doctorName}</h3>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Aggregate operational counts only; patient records remain private.</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', fontSize: '0.82rem' }}>
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>Active Patients: <strong>{activityModal.activePatients}</strong></div>
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>Archived Patients: <strong>{activityModal.archivedPatients}</strong></div>
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>Consultations: <strong>{activityModal.totalConsultations}</strong> ({activityModal.draftConsultations} drafts)</div>
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>AI Conversations: <strong>{activityModal.aiConversations}</strong></div>
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>References Reviewed: <strong>{activityModal.reviewedKnowledgeDocs}</strong></div>
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>Last Visit: <strong>{activityModal.lastConsultationAt ? new Date(activityModal.lastConsultationAt).toLocaleDateString() : '—'}</strong></div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <button type="button" onClick={() => setActivityModal(null)} style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>Close</button>
+                    </div>
+                  </div>
                 </div>
               )}
             </>
           )}
 
-          {/* PAGE 3: KNOWLEDGE LIBRARY */}
+          {/* 3. MEDICAL KNOWLEDGE */}
           {activeTab === 'library' && (
             <>
               <div>
-                <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Medical Knowledge Library</h2>
+                <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Medical Knowledge</h2>
                 <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                  Upload clinical references for Doctor approval before they become available to the live AI Assistant
+                  Upload clinical references with document metadata; authorized Reference Reviewers approve items before live AI use
                 </div>
               </div>
 
               {refMsg && <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#DEF7EC', color: '#03543F', fontSize: '0.82rem', fontWeight: 600 }}>{refMsg}</div>}
 
-              <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px', alignItems: 'center' }}>
+              <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '10px', alignItems: 'center' }}>
                 <input className="input-field" placeholder="Reference Title *" value={refMeta.title} onChange={(e) => setRefMeta({ ...refMeta, title: e.target.value })} />
                 <input className="input-field" placeholder="Author / Source *" value={refMeta.sourceName} onChange={(e) => setRefMeta({ ...refMeta, sourceName: e.target.value })} />
+                <input className="input-field" type="date" title="Publication Date" value={refMeta.publicationDate} onChange={(e) => setRefMeta({ ...refMeta, publicationDate: e.target.value })} />
+                <select className="input-field" value={refMeta.documentType} onChange={(e) => setRefMeta({ ...refMeta, documentType: e.target.value })}>
+                  {Object.entries(DOC_TYPE_LABELS).map(([k, v]) => (
+                    <option key={k} value={k}>{v}</option>
+                  ))}
+                </select>
                 <select className="input-field" value={refMeta.collectionType} onChange={(e) => setRefMeta({ ...refMeta, collectionType: e.target.value })}>
                   {Object.entries(FRIENDLY_CATEGORY_MAP).map(([id, label]) => (
                     <option key={id} value={id}>{label}</option>
                   ))}
                 </select>
                 <label style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '10px 14px', borderRadius: '10px', background: '#157A8C', color: '#FFF', fontWeight: 700, fontSize: '0.82rem', cursor: uploadingRef ? 'wait' : 'pointer' }}>
-                  <Upload size={15} /> {uploadingRef ? 'Uploading...' : 'Upload Medical Reference'}
+                  <Upload size={15} /> {uploadingRef ? 'Uploading...' : 'Upload Reference'}
                   <input type="file" accept=".json,.csv,.xlsx,.xls,.txt" onChange={handleUploadReference} disabled={uploadingRef} style={{ display: 'none' }} />
                 </label>
               </div>
 
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {[
-                  { id: 'all', label: 'All References' },
-                  { id: 'pending_review', label: 'Awaiting Review' },
-                  { id: 'verified', label: 'Approved' },
-                  { id: 'deprecated', label: 'Archived' },
-                ].map((f) => (
-                  <button key={f.id} type="button" onClick={() => setRefFilter(f.id)} style={{ padding: '6px 12px', borderRadius: '999px', border: '1px solid var(--border-medium)', background: refFilter === f.id ? '#0B2D3E' : 'var(--bg-surface)', color: refFilter === f.id ? '#FFF' : 'var(--text-main)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
-                    {f.label}
-                  </button>
-                ))}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'pending_review', label: 'Awaiting Review' },
+                    { id: 'verified', label: 'Approved' },
+                    { id: 'rejected', label: 'Rejected' },
+                    { id: 'deprecated', label: 'Archived' },
+                  ].map((f) => (
+                    <button key={f.id} type="button" onClick={() => setRefFilter(f.id)} style={{ padding: '6px 12px', borderRadius: '999px', border: '1px solid var(--border-medium)', background: refFilter === f.id ? '#0B2D3E' : 'var(--bg-surface)', color: refFilter === f.id ? '#FFF' : 'var(--text-main)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <input className="input-field" placeholder="Search title or source..." value={refSearch} onChange={(e) => setRefSearch(e.target.value)} style={{ width: '200px' }} />
+                  <select className="input-field" value={refDocTypeFilter} onChange={(e) => setRefDocTypeFilter(e.target.value)}>
+                    <option value="all">All Types</option>
+                    {Object.entries(DOC_TYPE_LABELS).map(([k, v]) => (
+                      <option key={k} value={k}>{v}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -810,12 +1123,25 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                           <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '0.7rem', background: '#EFF6FF', color: '#1E40AF', fontWeight: 600 }}>
                             {FRIENDLY_CATEGORY_MAP[doc.collectionType] || doc.collectionType}
                           </span>
+                          {doc.documentType && (
+                            <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '0.7rem', background: '#F1F5F9', color: '#334155', fontWeight: 600 }}>
+                              {DOC_TYPE_LABELS[doc.documentType] || doc.documentType}
+                            </span>
+                          )}
                         </div>
                         <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '3px' }}>
-                          Source: {doc.sourceName || 'Clinical Team'} • Version {doc.version || 1} • Uploaded {new Date(doc.createdAt).toLocaleDateString()}
+                          Source: {doc.sourceName || 'Clinical Team'} • Version {doc.version || 1} {doc.publicationDate ? `• Published ${doc.publicationDate}` : ''} • Uploaded {new Date(doc.createdAt).toLocaleDateString()}
                         </div>
+                        {doc.reviewComments && (
+                          <div style={{ fontSize: '0.75rem', color: '#B45309', marginTop: '4px' }}>
+                            Reviewer Notes: {doc.reviewComments}
+                          </div>
+                        )}
                       </div>
-                      <div style={{ display: 'flex', gap: '6px' }}>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <button type="button" onClick={() => handleViewVersions(doc)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer' }}>
+                          <FileClock size={13} /> History
+                        </button>
                         {doc.reviewStatus !== 'deprecated' ? (
                           <button type="button" onClick={() => handleArchiveRestore(doc.id, 'archive')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer' }}>
                             <Archive size={13} /> Archive
@@ -830,105 +1156,197 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                   );
                 })}
               </div>
+
+              {versionModal && (
+                <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={() => setVersionModal(null)}>
+                  <div onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '520px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Version History — {versionModal.title}</h3>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '320px', overflowY: 'auto' }}>
+                      {versionModal.versions.map((v) => {
+                        const st = friendlyRefStatus(v.reviewStatus);
+                        return (
+                          <div key={v.id} style={{ padding: '10px', borderRadius: '10px', border: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                            <div style={{ fontSize: '0.8rem' }}>
+                              <strong>Version {v.version}</strong> <span style={{ padding: '1px 7px', borderRadius: '999px', fontSize: '0.68rem', background: st.bg, color: st.color, fontWeight: 700 }}>{st.label}</span>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Uploaded {new Date(v.createdAt).toLocaleDateString()}</div>
+                            </div>
+                            {v.reviewStatus !== 'pending_review' && (
+                              <button type="button" onClick={() => handleRollbackVersion(v.id)} style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
+                                Restore Version
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      <button type="button" onClick={() => setVersionModal(null)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>Close</button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           )}
 
-          {/* PAGE 4: AI MANAGEMENT (NON-TECHNICAL PREFERENCES + SANITIZED FEEDBACK) */}
-          {activeTab === 'ai_management' && (
+          {/* 4. AI QUALITY & FEEDBACK */}
+          {activeTab === 'ai_quality' && (
             <>
               <div>
-                <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>AI Assistant Settings & Quality</h2>
+                <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>AI Quality & Feedback</h2>
                 <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                  Configure approved assistant behaviour while core clinical safety standards remain locked and protected
+                  Structured clinical assistant preferences, sanitized Doctor feedback triage, and knowledge improvement requests
                 </div>
               </div>
 
               {aiMsg && <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#DEF7EC', color: '#03543F', fontSize: '0.82rem', fontWeight: 600 }}>{aiMsg}</div>}
 
-              <form onSubmit={handleSaveAiSettings} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <form onSubmit={handleSaveAiPrefs} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#F0FDFA', border: '1px solid #99F6E4', fontSize: '0.8rem', color: '#115E59' }}>
-                  <strong>Clinical Safety Protection Active:</strong> Doctor-only guidance, citation requirements, and clear distinction between evidence-based care and traditional Electropathy references cannot be turned off.
+                  <strong>Clinical Safety Guardrails Locked:</strong> Clinician-only access, source grounding, and separation between Doctor decisions and AI suggestions are permanently enforced.
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px' }}>
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Default Response Language</label>
-                    <select value={aiDefaultLang} onChange={(e) => setAiDefaultLang(e.target.value as any)} className="input-field" style={{ width: '100%' }}>
+                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Default Language</label>
+                    <select value={aiPrefs.defaultLanguage} onChange={(e) => setAiPrefs({ ...aiPrefs, defaultLanguage: e.target.value })} className="input-field" style={{ width: '100%' }}>
                       <option value="en">English</option>
                       <option value="hi">Hindi</option>
                       <option value="mr">Marathi</option>
                     </select>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Response Detail Preference</label>
-                    <select value={aiDetailLevel} onChange={(e) => setAiDetailLevel(e.target.value as any)} className="input-field" style={{ width: '100%' }}>
+                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Response Detail Style</label>
+                    <select value={aiPrefs.responseTone} onChange={(e) => setAiPrefs({ ...aiPrefs, responseTone: e.target.value })} className="input-field" style={{ width: '100%' }}>
                       <option value="concise">Concise Summary</option>
-                      <option value="standard">Balanced Clinical Guidance</option>
-                      <option value="detailed">Comprehensive Clinical Notes</option>
+                      <option value="balanced">Balanced Clinical Guidance</option>
+                      <option value="detailed">Detailed Clinical Rationale</option>
                     </select>
                   </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Max Citations Shown</label>
+                    <input type="number" min={1} max={10} value={aiPrefs.maxReferencesPerReply} onChange={(e) => setAiPrefs({ ...aiPrefs, maxReferencesPerReply: Number(e.target.value) || 5 })} className="input-field" style={{ width: '100%' }} />
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', fontSize: '0.82rem' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={aiPrefs.citationRequired} onChange={(e) => setAiPrefs({ ...aiPrefs, citationRequired: e.target.checked })} />
+                    Always display medical source citations
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={aiPrefs.includeSafetyWarnings} onChange={(e) => setAiPrefs({ ...aiPrefs, includeSafetyWarnings: e.target.checked })} />
+                    Highlight contraindication & red-flag warnings
+                  </label>
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Approved Style & Emphasis Guidelines</label>
-                  <textarea value={aiBehaviorNote} onChange={(e) => setAiBehaviorNote(e.target.value)} rows={3} placeholder="e.g., Emphasize red-flag precautions and clear follow-up timelines..." className="input-field" style={{ width: '100%' }} />
-                </div>
-                <div>
-                  <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save Approved AI Settings</button>
+                  <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
+                    Save AI Quality Preferences
+                  </button>
                 </div>
               </form>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
                 <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                  <h4 style={{ margin: '0 0 10px', fontWeight: 800 }}>Configuration Version History</h4>
-                  {aiConfigs.length === 0 ? (
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Using default approved clinical configuration.</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
+                    <h4 style={{ margin: 0, fontWeight: 800 }}>Doctor Feedback ({feedbackList.length})</h4>
+                    <select value={feedbackStatusFilter} onChange={(e) => setFeedbackStatusFilter(e.target.value)} className="input-field" style={{ padding: '4px 8px', fontSize: '0.76rem' }}>
+                      <option value="all">All ({(feedbackSummary.open || 0) + (feedbackSummary.reviewed || 0) + (feedbackSummary.resolved || 0)})</option>
+                      <option value="open">Open ({feedbackSummary.open || 0})</option>
+                      <option value="reviewed">Reviewed ({feedbackSummary.reviewed || 0})</option>
+                      <option value="resolved">Resolved ({feedbackSummary.resolved || 0})</option>
+                    </select>
+                  </div>
+                  {feedbackList.length === 0 ? (
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No doctor feedback matching filter (patient details excluded).</div>
                   ) : (
-                    aiConfigs.slice(0, 6).map((cfg) => (
-                      <div key={cfg.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem' }}>
-                        <div>
-                          <strong>Version #{cfg.version}</strong> {cfg.isActive && <span style={{ color: '#059669', fontWeight: 700 }}>(Active)</span>}
-                          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{new Date(cfg.createdAt).toLocaleDateString()}</div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {feedbackList.slice(0, 12).map((fb) => (
+                        <div key={fb.id} style={{ padding: '10px', borderRadius: '10px', border: '1px solid var(--border-light)', fontSize: '0.8rem' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '6px' }}>
+                            <strong>{fb.doctorFeedback} {fb.feedbackCategory ? `• ${fb.feedbackCategory}` : ''}</strong>
+                            <span style={{ fontSize: '0.7rem', textTransform: 'capitalize', padding: '1px 7px', borderRadius: '999px', background: fb.resolutionStatus === 'resolved' ? '#D1FAE5' : '#FEF3C7', color: fb.resolutionStatus === 'resolved' ? '#047857' : '#B45309', fontWeight: 700 }}>
+                              {fb.resolutionStatus || 'open'}
+                            </span>
+                          </div>
+                          {fb.feedbackReason && <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '4px' }}>{fb.feedbackReason}</div>}
+                          {fb.resolutionStatus !== 'resolved' && (
+                            <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
+                              {fb.resolutionStatus === 'open' && (
+                                <button type="button" onClick={() => handleResolveFeedback(fb.id, 'reviewed')} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid var(--border-medium)', fontSize: '0.72rem', cursor: 'pointer' }}>Mark Reviewed</button>
+                              )}
+                              <button type="button" onClick={() => handleResolveFeedback(fb.id, 'resolved')} style={{ padding: '3px 8px', borderRadius: '6px', border: 'none', background: '#0F766E', color: '#FFF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Mark Resolved</button>
+                            </div>
+                          )}
                         </div>
-                        {!cfg.isActive && (
-                          <button type="button" onClick={() => handleRestoreAiVersion(cfg.version)} style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--border-medium)', fontSize: '0.74rem', cursor: 'pointer' }}>
-                            Restore
-                          </button>
-                        )}
-                      </div>
-                    ))
+                      ))}
+                    </div>
                   )}
                 </div>
 
                 <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                  <h4 style={{ margin: '0 0 10px', fontWeight: 800 }}>Sanitized Doctor Feedback ({feedbackList.length})</h4>
-                  {feedbackList.length === 0 ? (
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No doctor feedback submitted yet (patient details are always excluded).</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
+                    <h4 style={{ margin: 0, fontWeight: 800 }}>Knowledge Improvement Requests ({knowledgeRequests.length})</h4>
+                    <select value={krStatusFilter} onChange={(e) => setKrStatusFilter(e.target.value)} className="input-field" style={{ padding: '4px 8px', fontSize: '0.76rem' }}>
+                      <option value="all">All</option>
+                      <option value="submitted">Submitted</option>
+                      <option value="under_review">Under Review</option>
+                      <option value="resolved">Resolved</option>
+                      <option value="rejected">Rejected</option>
+                    </select>
+                  </div>
+                  {knowledgeRequests.length === 0 ? (
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No doctor knowledge improvement requests yet.</div>
                   ) : (
-                    feedbackList.slice(0, 8).map((fb) => (
-                      <div key={fb.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--border-light)', fontSize: '0.8rem' }}>
-                        <strong>{fb.doctorFeedback}</strong> • {fb.recommendationType}
-                        {fb.feedbackReason && <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{fb.feedbackReason}</div>}
-                      </div>
-                    ))
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {knowledgeRequests.slice(0, 12).map((kr) => (
+                        <div key={kr.id} style={{ padding: '10px', borderRadius: '10px', border: '1px solid var(--border-light)', fontSize: '0.8rem' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '6px' }}>
+                            <strong>{kr.topic}</strong>
+                            <span style={{ fontSize: '0.7rem', textTransform: 'capitalize', padding: '1px 7px', borderRadius: '999px', background: '#EFF6FF', color: '#1E40AF', fontWeight: 700 }}>
+                              {kr.status.replace('_', ' ')}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '3px' }}>{kr.details || kr.description}</div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '3px' }}>
+                            Requested by {kr.doctor?.user?.fullName || 'Clinician'}
+                          </div>
+                          {kr.status !== 'resolved' && kr.status !== 'rejected' && (
+                            <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
+                              <button type="button" onClick={() => handleResolveKnowledgeReq(kr.id, 'under_review')} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid var(--border-medium)', fontSize: '0.72rem', cursor: 'pointer' }}>In Review</button>
+                              <button type="button" onClick={() => handleResolveKnowledgeReq(kr.id, 'resolved')} style={{ padding: '3px 8px', borderRadius: '6px', border: 'none', background: '#0F766E', color: '#FFF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Mark Resolved</button>
+                              <button type="button" onClick={() => handleResolveKnowledgeReq(kr.id, 'rejected')} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #FCA5A5', color: '#B91C1C', fontSize: '0.72rem', cursor: 'pointer' }}>Reject</button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               </div>
             </>
           )}
 
-          {/* PAGE 5: REPORTS & ANALYTICS */}
+          {/* 5. REPORTS */}
           {activeTab === 'reports' && (
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
                 <div>
                   <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Reports & Analytics</h2>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Aggregate clinic adoption, reference verification, and outcome metrics (no patient identities)</div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Date-filtered aggregate adoption, clinical outcome distribution, and non-PHI doctor activity</div>
                 </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
                   <select value={dateRange} onChange={(e) => setDateRange(e.target.value as any)} className="input-field" style={{ padding: '8px 10px', borderRadius: '10px' }}>
+                    <option value="today">Today</option>
                     <option value="7d">Last 7 Days</option>
                     <option value="30d">Last 30 Days</option>
+                    <option value="90d">Last 90 Days</option>
+                    <option value="custom">Custom Range</option>
                     <option value="all">All Time</option>
                   </select>
+                  {dateRange === 'custom' && (
+                    <>
+                      <input type="date" className="input-field" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} />
+                      <input type="date" className="input-field" value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
+                    </>
+                  )}
                   <button type="button" onClick={handleDownloadCsvReport} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '10px', border: 'none', background: '#0B2D3E', color: '#FFF', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}>
                     <Download size={14} /> Download CSV
                   </button>
@@ -936,72 +1354,119 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
               </div>
 
               {analytics && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
-                  <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                    <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>AI Assistant Usage Breakdown</h4>
-                    {[
-                      { label: 'General Medical Assistant', count: analytics.aiAdoption?.general_knowledge || 0, color: '#0F766E' },
-                      { label: 'Patient Consultation Assistant', count: analytics.aiAdoption?.patient_consultation || 0, color: '#0F4C81' },
-                    ].map((row) => {
-                      const max = Math.max(1, (analytics.aiAdoption?.general_knowledge || 0) + (analytics.aiAdoption?.patient_consultation || 0));
-                      return (
-                        <div key={row.label} style={{ marginBottom: '10px' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', fontWeight: 600 }}>
-                            <span>{row.label}</span>
-                            <span>{row.count}</span>
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '16px' }}>
+                    <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+                      <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>AI Assistant Usage ({dateRange.toUpperCase()})</h4>
+                      {[
+                        { label: 'General Medical Assistant', count: analytics.aiAdoption?.general_knowledge || 0, color: '#0F766E' },
+                        { label: 'Patient Consultation Assistant', count: analytics.aiAdoption?.patient_consultation || 0, color: '#0F4C81' },
+                      ].map((row) => {
+                        const max = Math.max(1, (analytics.aiAdoption?.general_knowledge || 0) + (analytics.aiAdoption?.patient_consultation || 0));
+                        return (
+                          <div key={row.label} style={{ marginBottom: '10px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', fontWeight: 600 }}>
+                              <span>{row.label}</span>
+                              <span>{row.count}</span>
+                            </div>
+                            <div style={{ height: '8px', background: '#E2E8F0', borderRadius: '999px', marginTop: '4px', overflow: 'hidden' }}>
+                              <div style={{ width: `${Math.round((row.count / max) * 100)}%`, height: '100%', background: row.color }} />
+                            </div>
                           </div>
-                          <div style={{ height: '8px', background: '#E2E8F0', borderRadius: '999px', marginTop: '4px', overflow: 'hidden' }}>
-                            <div style={{ width: `${Math.round((row.count / max) * 100)}%`, height: '100%', background: row.color }} />
+                        );
+                      })}
+                    </div>
+
+                    <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+                      <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>Aggregate Clinical Outcomes ({analytics.totalConsultations || 0})</h4>
+                      {Object.entries(analytics.byOutcome || {}).length === 0 ? (
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No consultation outcomes recorded in selected window.</div>
+                      ) : (
+                        Object.entries(analytics.byOutcome || {}).map(([status, count]) => (
+                          <div key={status} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-light)', fontSize: '0.82rem' }}>
+                            <span style={{ textTransform: 'capitalize' }}>{status}</span>
+                            <strong>{String(count)}</strong>
                           </div>
+                        ))
+                      )}
+                    </div>
+
+                    <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+                      <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>Reference Verification Summary</h4>
+                      {Object.entries(analytics.knowledgeSummary || {}).map(([k, v]) => (
+                        <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-light)', fontSize: '0.82rem' }}>
+                          <span>{friendlyRefStatus(k).label}</span>
+                          <strong>{String(v)}</strong>
                         </div>
-                      );
-                    })}
+                      ))}
+                    </div>
                   </div>
 
+                  {/* Non-PHI Doctor Activity Table */}
                   <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                    <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>Aggregate Clinical Outcomes</h4>
-                    {Object.entries(analytics.byOutcome || {}).length === 0 ? (
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No consultation outcomes recorded yet.</div>
-                    ) : (
-                      Object.entries(analytics.byOutcome || {}).map(([status, count]) => (
-                        <div key={status} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-light)', fontSize: '0.82rem' }}>
-                          <span style={{ textTransform: 'capitalize' }}>{status}</span>
-                          <strong>{String(count)}</strong>
-                        </div>
-                      ))
-                    )}
+                    <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>Doctor Activity Summary (Selected Window)</h4>
+                    <div style={{ overflowX: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+                        <thead>
+                          <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border-medium)', color: 'var(--text-muted)' }}>
+                            <th style={{ padding: '8px' }}>Doctor</th>
+                            <th style={{ padding: '8px' }}>Status</th>
+                            <th style={{ padding: '8px' }}>Reviewer</th>
+                            <th style={{ padding: '8px' }}>Patients Managed</th>
+                            <th style={{ padding: '8px' }}>Consultations (Range)</th>
+                            <th style={{ padding: '8px' }}>AI Chats (Range)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(analytics.doctorActivity || []).map((row: any) => (
+                            <tr key={row.doctorId} style={{ borderBottom: '1px solid var(--border-light)' }}>
+                              <td style={{ padding: '8px', fontWeight: 600 }}>{row.doctorName}</td>
+                              <td style={{ padding: '8px', textTransform: 'capitalize' }}>{row.verificationStatus}</td>
+                              <td style={{ padding: '8px' }}>{row.canVerifyReferences ? 'Authorized' : '—'}</td>
+                              <td style={{ padding: '8px' }}>{row.totalPatientsManaged}</td>
+                              <td style={{ padding: '8px' }}>{row.consultationsInRange}</td>
+                              <td style={{ padding: '8px' }}>{row.aiChatsInRange}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-
-                  <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                    <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>Reference Verification Summary</h4>
-                    {Object.entries(analytics.knowledgeSummary || {}).map(([k, v]) => (
-                      <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-light)', fontSize: '0.82rem' }}>
-                        <span>{friendlyRefStatus(k).label}</span>
-                        <strong>{String(v)}</strong>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                </>
               )}
             </>
           )}
 
-          {/* PAGE 6: ACTIVITY & SECURITY */}
+          {/* 6. ACTIVITY & SECURITY */}
           {activeTab === 'activity' && (
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
                 <div>
                   <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Activity & Security</h2>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Human-readable administrative activity history & service availability</div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Searchable administrative security log & service availability (clinical records masked)</div>
                 </div>
                 <span style={{ padding: '6px 14px', borderRadius: '999px', fontSize: '0.8rem', fontWeight: 800, background: platformStatus === 'Available' ? '#D1FAE5' : '#FEF3C7', color: platformStatus === 'Available' ? '#047857' : '#B45309' }}>
                   Platform Status: {platformStatus}
                 </span>
               </div>
 
+              <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '14px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
+                <input className="input-field" placeholder="Search action or actor..." value={auditSearch} onChange={(e) => { setAuditPage(1); setAuditSearch(e.target.value); }} />
+                <select className="input-field" value={auditCategory} onChange={(e) => { setAuditPage(1); setAuditCategory(e.target.value); }}>
+                  <option value="all">All Categories</option>
+                  <option value="auth">Sign-In & Passwords</option>
+                  <option value="doctor">Doctor Governance</option>
+                  <option value="knowledge">Medical Knowledge</option>
+                  <option value="clinical">Clinical Activity</option>
+                  <option value="settings">Settings</option>
+                </select>
+                <input type="date" className="input-field" value={auditFrom} onChange={(e) => { setAuditPage(1); setAuditFrom(e.target.value); }} />
+                <input type="date" className="input-field" value={auditTo} onChange={(e) => { setAuditPage(1); setAuditTo(e.target.value); }} />
+              </div>
+
               <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
                 {auditLogs.length === 0 ? (
-                  <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>No recent security or administrative events.</div>
+                  <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>No administrative events matching filters.</div>
                 ) : (
                   auditLogs.map((log) => (
                     <div key={log.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border-light)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', fontSize: '0.82rem' }}>
@@ -1015,76 +1480,160 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                     </div>
                   ))
                 )}
+
+                {auditTotalPages > 1 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '12px', fontSize: '0.8rem' }}>
+                    <button type="button" disabled={auditPage <= 1} onClick={() => setAuditPage((p) => Math.max(1, p - 1))} style={{ padding: '5px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', cursor: auditPage <= 1 ? 'not-allowed' : 'pointer' }}>
+                      Previous
+                    </button>
+                    <span>Page {auditPage} of {auditTotalPages}</span>
+                    <button type="button" disabled={auditPage >= auditTotalPages} onClick={() => setAuditPage((p) => Math.min(auditTotalPages, p + 1))} style={{ padding: '5px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', cursor: auditPage >= auditTotalPages ? 'not-allowed' : 'pointer' }}>
+                      Next
+                    </button>
+                  </div>
+                )}
               </div>
             </>
           )}
 
-          {/* PAGE 7: SETTINGS */}
+          {/* PROFILE MENU SETTINGS VIEW (NOT IN PRIMARY 6-ITEM NAV) */}
           {activeTab === 'settings' && (
             <>
-              <div>
-                <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Platform & Administrator Settings</h2>
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Manage clinic branding, contact preferences, and administrator security</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Admin Profile & Platform Settings</h2>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Manage persisted branding, notification defaults, administrator profile, and security</div>
+                </div>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  {[
+                    { id: 'profile', label: 'My Profile' },
+                    { id: 'branding', label: 'Branding & Support' },
+                    { id: 'notifications', label: 'Notifications' },
+                    { id: 'security', label: 'Password & Security' },
+                  ].map((s) => (
+                    <button key={s.id} type="button" onClick={() => setSettingsSection(s.id as SettingsSection)} style={{ padding: '6px 12px', borderRadius: '999px', border: '1px solid var(--border-medium)', background: settingsSection === s.id ? '#0B2D3E' : 'var(--bg-surface)', color: settingsSection === s.id ? '#FFF' : 'var(--text-main)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {settingsMsg && <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#DEF7EC', color: '#03543F', fontSize: '0.82rem', fontWeight: 600 }}>{settingsMsg}</div>}
 
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const res = await api.updateProfile({ fullName: adminFullName, email: adminEmail });
-                  if (res.success) setSettingsMsg('Administrator profile and operational settings saved.');
-                }}
-                className="theme-card"
-                style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}
-              >
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Application Display Name</label>
-                    <input className="input-field" value={appBranding} onChange={(e) => setAppBranding(e.target.value)} style={{ width: '100%' }} />
+              {settingsSection === 'profile' && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const res = await api.updateProfile({ fullName: adminFullName, email: adminEmail });
+                    if (res.success) setSettingsMsg('Administrator profile updated.');
+                  }}
+                  className="theme-card"
+                  style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+                >
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Administrator Full Name</label>
+                      <input className="input-field" value={adminFullName} onChange={(e) => setAdminFullName(e.target.value)} style={{ width: '100%' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Administrator Email</label>
+                      <input className="input-field" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} style={{ width: '100%' }} />
+                    </div>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Support Contact Email</label>
-                    <input className="input-field" value={supportContact} onChange={(e) => setSupportContact(e.target.value)} style={{ width: '100%' }} />
+                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save My Profile</button>
                   </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Administrator Full Name</label>
-                    <input className="input-field" value={adminFullName} onChange={(e) => setAdminFullName(e.target.value)} style={{ width: '100%' }} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Administrator Email</label>
-                    <input className="input-field" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} style={{ width: '100%' }} />
-                  </div>
-                </div>
-                <div>
-                  <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save Operational Settings</button>
-                </div>
-              </form>
+                </form>
+              )}
 
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const res = await api.changePassword(adminCurrPwd, adminNewPwd);
-                  if (res.success) {
-                    setAdminCurrPwd('');
-                    setAdminNewPwd('');
-                    setSettingsMsg('Administrator password updated.');
-                  } else {
-                    setSettingsMsg(res.message || 'Could not update password.');
-                  }
-                }}
-                className="theme-card"
-                style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}
-              >
-                <h4 style={{ margin: 0, fontWeight: 800 }}>Update Administrator Password</h4>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
-                  <input type="password" className="input-field" placeholder="Current Password" value={adminCurrPwd} onChange={(e) => setAdminCurrPwd(e.target.value)} required />
-                  <input type="password" className="input-field" placeholder="New Password (min 8 chars)" value={adminNewPwd} onChange={(e) => setAdminNewPwd(e.target.value)} required minLength={8} />
-                </div>
-                <div>
-                  <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#0B2D3E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Change Password</button>
-                </div>
-              </form>
+              {settingsSection === 'branding' && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const res = await api.adminUpdatePlatformSettings('platform_branding', brandingPrefs);
+                    if (res.success) setSettingsMsg('Branding & support settings persisted.');
+                  }}
+                  className="theme-card"
+                  style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+                >
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Platform Display Name</label>
+                      <input className="input-field" value={brandingPrefs.platformName} onChange={(e) => setBrandingPrefs({ ...brandingPrefs, platformName: e.target.value })} style={{ width: '100%' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Organization Name</label>
+                      <input className="input-field" value={brandingPrefs.organizationName} onChange={(e) => setBrandingPrefs({ ...brandingPrefs, organizationName: e.target.value })} style={{ width: '100%' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Support Contact Email</label>
+                      <input className="input-field" value={brandingPrefs.supportEmail} onChange={(e) => setBrandingPrefs({ ...brandingPrefs, supportEmail: e.target.value })} style={{ width: '100%' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Support Phone</label>
+                      <input className="input-field" value={brandingPrefs.supportPhone} onChange={(e) => setBrandingPrefs({ ...brandingPrefs, supportPhone: e.target.value })} style={{ width: '100%' }} />
+                    </div>
+                  </div>
+                  <div>
+                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save Branding Settings</button>
+                  </div>
+                </form>
+              )}
+
+              {settingsSection === 'notifications' && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const res = await api.adminUpdatePlatformSettings('notification_defaults', notifPrefs);
+                    if (res.success) setSettingsMsg('Notification and consent defaults saved.');
+                  }}
+                  className="theme-card"
+                  style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+                >
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem' }}>
+                    <input type="checkbox" checked={notifPrefs.enableInAppAlerts} onChange={(e) => setNotifPrefs({ ...notifPrefs, enableInAppAlerts: e.target.checked })} />
+                    Enable in-app clinical follow-up alerts for Doctors
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem' }}>
+                    <input type="checkbox" checked={notifPrefs.requireConsentBeforeAiAnalysis} onChange={(e) => setNotifPrefs({ ...notifPrefs, requireConsentBeforeAiAnalysis: e.target.checked })} />
+                    Require documented patient AI consent prior to external report analysis
+                  </label>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Follow-Up Reminder Lead Time (Hours)</label>
+                    <input type="number" min={1} max={168} className="input-field" value={notifPrefs.followUpReminderHours} onChange={(e) => setNotifPrefs({ ...notifPrefs, followUpReminderHours: Number(e.target.value) || 24 })} />
+                  </div>
+                  <div>
+                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save Notification Defaults</button>
+                  </div>
+                </form>
+              )}
+
+              {settingsSection === 'security' && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const res = await api.changePassword(adminCurrPwd, adminNewPwd);
+                    if (res.success) {
+                      setAdminCurrPwd('');
+                      setAdminNewPwd('');
+                      setSettingsMsg('Administrator password updated and active sessions rotated.');
+                    } else {
+                      setSettingsMsg(res.message || 'Could not update password.');
+                    }
+                  }}
+                  className="theme-card"
+                  style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}
+                >
+                  <h4 style={{ margin: 0, fontWeight: 800 }}>Update Administrator Password</h4>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                    <input type="password" className="input-field" placeholder="Current Password" value={adminCurrPwd} onChange={(e) => setAdminCurrPwd(e.target.value)} required />
+                    <input type="password" className="input-field" placeholder="New Password (min 8 chars)" value={adminNewPwd} onChange={(e) => setAdminNewPwd(e.target.value)} required minLength={8} />
+                  </div>
+                  <div>
+                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#0B2D3E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Change Password</button>
+                  </div>
+                </form>
+              )}
             </>
           )}
         </main>

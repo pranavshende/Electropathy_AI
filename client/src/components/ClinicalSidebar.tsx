@@ -1,18 +1,22 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   LayoutDashboard,
   MessageSquareHeart,
   Users,
   Stethoscope,
-  History,
   CalendarClock,
   BookOpen,
-  Settings,
+  User as UserIcon,
+  Building2,
+  Languages,
   Sun,
   Moon,
+  ShieldCheck,
+  Lock,
   LogOut,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Menu,
   X,
   Activity,
@@ -27,34 +31,36 @@ export type DoctorNavTab =
   | 'ai_assistant'
   | 'patients'
   | 'consultations'
-  | 'history'
   | 'appointments'
   | 'library'
   | 'settings';
+
+export type DoctorProfileSection = 'profile' | 'clinic' | 'security' | 'password';
 
 interface ClinicalSidebarProps {
   user: User;
   activeTab: DoctorNavTab;
   onSelectTab: (tab: DoctorNavTab) => void;
+  onOpenProfileSection: (section: DoctorProfileSection) => void;
   onLogout: () => void;
   onLanguageChange: (lang: string) => void;
 }
 
-const NAV_ITEMS: Array<{ id: DoctorNavTab; label: string; icon: any }> = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+// Exactly 6 primary Doctor navigation destinations per approved Phase 2 architecture
+const PRIMARY_NAV_ITEMS: Array<{ id: Exclude<DoctorNavTab, 'settings'>; label: string; icon: any }> = [
+  { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'ai_assistant', label: 'AI Assistant', icon: MessageSquareHeart },
   { id: 'patients', label: 'Patients', icon: Users },
   { id: 'consultations', label: 'Consultations', icon: Stethoscope },
-  { id: 'history', label: 'Patient History', icon: History },
   { id: 'appointments', label: 'Appointments', icon: CalendarClock },
   { id: 'library', label: 'Medical Library', icon: BookOpen },
-  { id: 'settings', label: 'My Profile & Settings', icon: Settings },
 ];
 
 export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
   user,
   activeTab,
   onSelectTab,
+  onOpenProfileSection,
   onLogout,
   onLanguageChange,
 }) => {
@@ -62,6 +68,18 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
   const { language, setLanguage } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
 
   const handleLangChange = (val: Language) => {
     setLanguage(val);
@@ -71,14 +89,170 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
   const handleSelect = (tab: DoctorNavTab) => {
     onSelectTab(tab);
     setMobileOpen(false);
+    setProfileMenuOpen(false);
   };
 
-  const initials = (user.fullName || 'Doctor')
-    .replace(/^Dr\.?\s*/i, '')
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() || '')
-    .join('') || 'DR';
+  const openSection = (section: DoctorProfileSection) => {
+    onOpenProfileSection(section);
+    setProfileMenuOpen(false);
+    setMobileOpen(false);
+  };
+
+  const initials =
+    (user.fullName || 'Doctor')
+      .replace(/^Dr\.?\s*/i, '')
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() || '')
+      .join('') || 'DR';
+
+  const profileMenuPanel = (isMobileDrawer: boolean) => (
+    <div
+      role="menu"
+      aria-label="Doctor profile menu"
+      style={{
+        position: isMobileDrawer ? 'static' : 'absolute',
+        bottom: isMobileDrawer ? undefined : '100%',
+        left: isMobileDrawer ? undefined : 0,
+        right: isMobileDrawer ? undefined : 0,
+        marginBottom: '8px',
+        background: '#103A4F',
+        border: '1px solid rgba(255,255,255,0.16)',
+        borderRadius: '12px',
+        padding: '8px',
+        boxShadow: '0 14px 32px rgba(0, 0, 0, 0.35)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '4px',
+        zIndex: 60,
+        minWidth: collapsed && !isMobileDrawer ? '220px' : undefined,
+      }}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => openSection('profile')}
+        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#F1F5F9', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}
+      >
+        <UserIcon size={14} color="#5EEAD4" />
+        <span>My Profile</span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => openSection('clinic')}
+        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#F1F5F9', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}
+      >
+        <Building2 size={14} color="#5EEAD4" />
+        <span>Clinic Information</span>
+      </button>
+
+      <div style={{ padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: '5px', borderTop: '1px solid rgba(255,255,255,0.08)', borderBottom: '1px solid rgba(255,255,255,0.08)', margin: '2px 0' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: '#CBD5E1', fontWeight: 600 }}>
+          <Languages size={13} color="#5EEAD4" />
+          <span>Language</span>
+        </div>
+        <div style={{ display: 'flex', background: 'rgba(255,255,255,0.08)', padding: '2px', borderRadius: '7px' }}>
+          {(['en', 'hi', 'mr'] as Language[]).map((lang) => (
+            <button
+              key={lang}
+              type="button"
+              onClick={() => handleLangChange(lang)}
+              style={{
+                flex: 1,
+                border: 'none',
+                borderRadius: '5px',
+                padding: '4px 0',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: language === lang ? '#157A8C' : 'transparent',
+                color: language === lang ? '#FFFFFF' : '#94A3B8',
+              }}
+            >
+              {lang.toUpperCase()}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={toggleTheme}
+          style={{
+            marginTop: '2px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '5px 8px',
+            borderRadius: '7px',
+            border: '1px solid rgba(255,255,255,0.12)',
+            background: 'rgba(255,255,255,0.05)',
+            color: '#F1F5F9',
+            fontSize: '0.74rem',
+            fontWeight: 600,
+            cursor: 'pointer',
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {theme === 'dark' ? <Sun size={13} color="#FDE047" /> : <Moon size={13} color="#BAE6FD" />}
+            <span>Appearance</span>
+          </span>
+          <span style={{ fontSize: '0.68rem', color: '#94A3B8' }}>{theme === 'dark' ? 'Dark' : 'Light'}</span>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => openSection('security')}
+        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#F1F5F9', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}
+      >
+        <ShieldCheck size={14} color="#5EEAD4" />
+        <span>Account Security</span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => openSection('password')}
+        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#F1F5F9', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}
+      >
+        <Lock size={14} color="#5EEAD4" />
+        <span>Change Password</span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          setProfileMenuOpen(false);
+          setMobileOpen(false);
+          onLogout();
+        }}
+        style={{
+          marginTop: '2px',
+          borderTop: '1px solid rgba(255,255,255,0.08)',
+          paddingTop: '8px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          padding: '7px 10px',
+          borderRadius: '8px',
+          border: 'none',
+          background: 'rgba(239, 68, 68, 0.12)',
+          color: '#FCA5A5',
+          fontSize: '0.78rem',
+          fontWeight: 700,
+          cursor: 'pointer',
+          textAlign: 'left',
+        }}
+      >
+        <LogOut size={14} />
+        <span>Sign Out</span>
+      </button>
+    </div>
+  );
 
   const sidebarContent = (isMobileDrawer = false) => (
     <div
@@ -133,6 +307,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
               type="button"
               onClick={() => setCollapsed((c) => !c)}
               title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               style={{
                 background: 'rgba(255,255,255,0.08)',
                 border: 'none',
@@ -152,9 +327,9 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
           )}
         </div>
 
-        {/* Navigation Links */}
+        {/* 6 Primary Navigation Links */}
         <nav aria-label="Doctor navigation" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          {NAV_ITEMS.map((item) => {
+          {PRIMARY_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
@@ -189,67 +364,41 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
         </nav>
       </div>
 
-      {/* Bottom Controls + Doctor Badge + Sign Out */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '12px' }}>
-        {(!collapsed || isMobileDrawer) && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div style={{ display: 'flex', background: 'rgba(255,255,255,0.08)', padding: '2px', borderRadius: '8px', flex: 1 }}>
-              {(['en', 'hi', 'mr'] as Language[]).map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  onClick={() => handleLangChange(lang)}
-                  style={{
-                    flex: 1,
-                    border: 'none',
-                    borderRadius: '6px',
-                    padding: '4px 0',
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    background: language === lang ? '#157A8C' : 'transparent',
-                    color: language === lang ? '#FFFFFF' : '#94A3B8',
-                  }}
-                >
-                  {lang.toUpperCase()}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              style={{
-                width: '32px',
-                height: '28px',
-                borderRadius: '8px',
-                border: '1px solid rgba(255,255,255,0.14)',
-                background: 'rgba(255,255,255,0.06)',
-                color: '#E2E8F0',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-            </button>
-          </div>
-        )}
+      {/* Doctor Profile Menu Anchor */}
+      <div
+        ref={!isMobileDrawer ? menuRef : undefined}
+        style={{
+          position: 'relative',
+          borderTop: '1px solid rgba(255,255,255,0.1)',
+          paddingTop: '12px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+        }}
+      >
+        {profileMenuOpen && profileMenuPanel(isMobileDrawer)}
 
-        {(!collapsed || isMobileDrawer) && (
-          <div
-            onClick={() => handleSelect('settings')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              padding: '8px',
-              borderRadius: '10px',
-              background: 'rgba(255,255,255,0.06)',
-              cursor: 'pointer',
-            }}
-          >
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={profileMenuOpen}
+          onClick={() => setProfileMenuOpen((o) => !o)}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: collapsed && !isMobileDrawer ? 'center' : 'space-between',
+            gap: '10px',
+            padding: '8px',
+            borderRadius: '10px',
+            border: profileMenuOpen ? '1px solid #157A8C' : '1px solid rgba(255,255,255,0.1)',
+            background: activeTab === 'settings' ? 'rgba(21,122,140,0.35)' : 'rgba(255,255,255,0.06)',
+            cursor: 'pointer',
+            width: '100%',
+            color: '#FFFFFF',
+            textAlign: 'left',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
             {user.profilePhotoUrl ? (
               <img
                 src={user.profilePhotoUrl}
@@ -275,38 +424,18 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
                 {initials}
               </div>
             )}
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {user.fullName || 'Doctor'}
+            {(!collapsed || isMobileDrawer) && (
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {user.fullName || 'Doctor'}
+                </div>
+                <div style={{ fontSize: '0.68rem', color: '#94A3B8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {user.doctorProfile?.clinicName || 'Profile & Preferences'}
+                </div>
               </div>
-              <div style={{ fontSize: '0.68rem', color: '#94A3B8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {user.doctorProfile?.clinicName || 'Verified Clinician'}
-              </div>
-            </div>
+            )}
           </div>
-        )}
-
-        <button
-          type="button"
-          onClick={onLogout}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: collapsed && !isMobileDrawer ? 'center' : 'flex-start',
-            gap: '8px',
-            padding: '9px 12px',
-            borderRadius: '10px',
-            border: '1px solid rgba(255,255,255,0.12)',
-            background: 'rgba(255,255,255,0.05)',
-            color: '#FCA5A5',
-            fontSize: '0.82rem',
-            fontWeight: 700,
-            cursor: 'pointer',
-            width: '100%',
-          }}
-        >
-          <LogOut size={15} />
-          {(!collapsed || isMobileDrawer) && <span>Sign out</span>}
+          {(!collapsed || isMobileDrawer) && <ChevronUp size={15} color="#94A3B8" />}
         </button>
       </div>
     </div>
@@ -366,22 +495,45 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
           </button>
           <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>Electropathy AI</div>
         </div>
-        <button
-          type="button"
-          onClick={() => handleSelect('ai_assistant')}
-          style={{
-            background: '#157A8C',
-            color: '#FFFFFF',
-            border: 'none',
-            borderRadius: '8px',
-            padding: '6px 10px',
-            fontSize: '0.75rem',
-            fontWeight: 700,
-            cursor: 'pointer',
-          }}
-        >
-          AI Assistant
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <button
+            type="button"
+            onClick={() => handleSelect('ai_assistant')}
+            style={{
+              background: '#157A8C',
+              color: '#FFFFFF',
+              border: 'none',
+              borderRadius: '8px',
+              padding: '6px 10px',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            AI Assistant
+          </button>
+          <button
+            type="button"
+            aria-label="Open profile menu"
+            onClick={() => {
+              setMobileOpen(true);
+              setProfileMenuOpen(true);
+            }}
+            style={{
+              width: '30px',
+              height: '30px',
+              borderRadius: '50%',
+              border: '1px solid rgba(255,255,255,0.2)',
+              background: '#1E4E68',
+              color: '#FFFFFF',
+              fontWeight: 700,
+              fontSize: '0.72rem',
+              cursor: 'pointer',
+            }}
+          >
+            {initials}
+          </button>
+        </div>
       </div>
 
       {mobileOpen && (
@@ -396,7 +548,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
           onClick={() => setMobileOpen(false)}
         >
           <div
-            style={{ width: '260px', background: '#0B2D3E', height: '100%', position: 'relative' }}
+            style={{ width: '264px', background: '#0B2D3E', height: '100%', position: 'relative', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
             <button

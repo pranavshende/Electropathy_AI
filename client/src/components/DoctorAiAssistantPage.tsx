@@ -27,6 +27,7 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
   // Patient Consultation Selector
   const [patients, setPatients] = useState<DoctorPatientSummary[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState(initialPatientId || '');
+  const [selectedPatientDocs, setSelectedPatientDocs] = useState<any[]>([]);
   const [consultations, setConsultations] = useState<any[]>([]);
   const [selectedConsultationId, setSelectedConsultationId] = useState(initialConsultationId || '');
   const [startingVisit, setStartingVisit] = useState(false);
@@ -52,15 +53,22 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
     if (!selectedPatientId) {
       setConsultations([]);
       setSelectedConsultationId('');
+      setSelectedPatientDocs([]);
       return;
     }
-    api.listPatientConsultations(selectedPatientId).then((res) => {
+    Promise.all([
+      api.listPatientConsultations(selectedPatientId),
+      api.getDoctorPatientProfile(selectedPatientId),
+    ]).then(([res, profRes]) => {
       if (res.success) {
         const list = res.consultations || [];
         setConsultations(list);
         if (!initialConsultationId && list.length > 0) {
           setSelectedConsultationId(list[0].id);
         }
+      }
+      if (profRes.success && profRes.patient) {
+        setSelectedPatientDocs(profRes.patient.medicalDocuments || []);
       }
     });
   }, [selectedPatientId]);
@@ -350,6 +358,7 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
               mode={mode}
               consultationId={mode === 'patient_consultation' ? selectedConsultationId : undefined}
               patientLabel={selectedPatient ? `${selectedPatient.fullName} (${selectedConsultation?.chiefComplaint || 'Active Visit'})` : undefined}
+              patientDocuments={mode === 'patient_consultation' ? selectedPatientDocs : []}
               generalConversationId={mode === 'general_knowledge' ? activeConvId : undefined}
               onConversationCreated={(convId) => {
                 setActiveConvId(convId);

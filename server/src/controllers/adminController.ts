@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../db/prisma.js';
 import { tokenService } from '../services/tokenService.js';
@@ -25,6 +26,28 @@ function maskMobile(mobile: string): string {
   if (digits.length < 4) return '******';
   return `+91 ******${digits.slice(-4)}`;
 }
+
+const DEFAULT_PLATFORM_SETTINGS = {
+  ai_quality_preferences: {
+    citationRequired: true,
+    responseTone: 'balanced',
+    defaultLanguage: 'en',
+    includeSafetyWarnings: true,
+    maxReferencesPerReply: 5,
+  },
+  platform_branding: {
+    platformName: 'Electropathy AI',
+    organizationName: 'Electropathy Clinical Practice Network',
+    supportEmail: 'support@electropathyai.local',
+    supportPhone: '',
+    maintenanceBanner: '',
+  },
+  notification_defaults: {
+    enableInAppAlerts: true,
+    followUpReminderHours: 24,
+    requireConsentBeforeAiAnalysis: true,
+  },
+};
 
 export class AdminController {
   /**
@@ -252,17 +275,26 @@ export class AdminController {
         qualification,
         clinicName,
         autoVerify,
+        canVerifyReferences,
+        sendInvite,
       } = req.body;
 
-      if (!fullName || !email || !mobileNumber || !password) {
+      if (!fullName || !email || !mobileNumber || (!password && !sendInvite)) {
         res.status(400).json({
           success: false,
-          message: 'fullName, email, mobileNumber, and password are required.',
+          message: 'fullName, email, mobileNumber, and password (or sendInvite) are required.',
         });
         return;
       }
 
-      if (String(password).length < 8) {
+      const initialPassword =
+        password && String(password).trim().length >= 8
+          ? String(password).trim()
+          : !password && sendInvite
+          ? crypto.randomBytes(24).toString('hex')
+          : null;
+
+      if (!initialPassword) {
         res.status(400).json({
           success: false,
           message: 'Password must be at least 8 characters long.',
@@ -274,21 +306,50 @@ export class AdminController {
         fullName,
         email,
         mobileNumber,
-        password,
+        password: initialPassword,
         registrationNo,
         specialization,
         qualification,
         clinicName,
         verifiedByAdminId: adminId,
-        autoVerify: autoVerify !== false,
+        autoVerify: autoVerify === true,
       });
+
+      if (canVerifyReferences === true && createdDoctorUser.doctorProfile?.id) {
+        await userService.setReviewerPermission(createdDoctorUser.doctorProfile.id, true);
+        createdDoctorUser.doctorProfile.canVerifyReferences = true;
+      }
+
+      let recoveryLink: { resetToken: string; resetUrl: string; expiresAt: string } | null = null;
+      if (sendInvite) {
+        const rawToken = crypto.randomBytes(32).toString('hex');
+        const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        await prisma.passwordResetToken.create({
+          data: {
+            userId: createdDoctorUser.id,
+            tokenHash,
+            expiresAt,
+            createdByAdminId: adminId,
+          },
+        });
+        const clientOrigin =
+          process.env.CLIENT_URL ||
+          (process.env.CORS_ORIGIN ? (process.env.CORS_ORIGIN.split(',')[0] || '').trim() : '') ||
+          'http://localhost:5173';
+        recoveryLink = {
+          resetToken: rawToken,
+          resetUrl: `${clientOrigin}/?resetToken=${rawToken}`,
+          expiresAt: expiresAt.toISOString(),
+        };
+      }
 
       const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
       await auditService.log(
         adminId,
         'ADMIN_PROVISIONED_DOCTOR',
         createdDoctorUser.id,
-        { email, registrationNo },
+        { email, registrationNo, autoVerify: autoVerify === true, canVerifyReferences: Boolean(canVerifyReferences) },
         ip
       );
 
@@ -296,6 +357,7 @@ export class AdminController {
         success: true,
         message: 'Doctor account provisioned successfully.',
         doctor: createdDoctorUser,
+        ...(recoveryLink ? { recoveryLink } : {}),
       });
     } catch (error: any) {
       res.status(400).json({
@@ -330,7 +392,7 @@ export class AdminController {
 
       const doctor = await userService.verifyDoctorAccount(doctorId, adminId, verificationStatus);
 
-      if (verificationStatus === 'suspended') {
+      if (verificationStatus === 'suspended' || verificationStatus === 'pending') {
         await tokenService.revokeUserTokens(doctor.userId);
       }
 
@@ -353,6 +415,116 @@ export class AdminController {
         success: false,
         message: error.message || 'Failed to update doctor verification status.',
       });
+    }
+  }
+
+  /**
+   * Grant or revoke explicit Medical Reference Reviewer authority (canVerifyReferences)
+   * PATCH /api/admin/doctors/:id/reviewer
+   */
+  async setReviewerPermission(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id;
+      if (!adminId) {
+        res.status(401).json({ success: false, message: 'Unauthorized' });
+        return;
+      }
+      const doctorId = req.params.id as string;
+      const { canVerifyReferences } = req.body;
+      if (typeof canVerifyReferences !== 'boolean') {
+        res.status(400).json({ success: false, message: 'canVerifyReferences boolean is required.' });
+        return;
+      }
+
+      const doctor = await userService.setReviewerPermission(doctorId, canVerifyReferences);
+      const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
+      await auditService.log(adminId, 'ADMIN_UPDATED_REVIEWER_ACCESS', doctorId, { canVerifyReferences }, ip);
+      res.status(200).json({
+        success: true,
+        message: `Medical reference reviewer permission ${canVerifyReferences ? 'granted' : 'revoked'}.`,
+        doctor,
+      });
+    } catch (error: any) {
+      res.status(400).json({ success: false, message: error.message || 'Failed to update reviewer access.' });
+    }
+  }
+
+  /**
+   * Operational Doctor Activity Metrics (ADMIN-03: aggregate counts only, zero patient PII)
+   * GET /api/admin/doctors/:id/activity
+   */
+  async getDoctorActivity(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.params.id as string;
+      const doctor = await prisma.doctor.findUnique({
+        where: { id: doctorId },
+        select: {
+          id: true,
+          userId: true,
+          verificationStatus: true,
+          canVerifyReferences: true,
+          clinicName: true,
+          verifiedAt: true,
+          user: { select: { fullName: true, email: true, createdAt: true } },
+        },
+      });
+      if (!doctor) {
+        res.status(404).json({ success: false, message: 'Doctor not found.' });
+        return;
+      }
+
+      const [
+        totalPatients,
+        archivedPatients,
+        totalConsultations,
+        draftConsultations,
+        completedConsultations,
+        aiConversations,
+        reviewedKnowledgeDocs,
+        recentConsultations,
+        recentAuditActions,
+      ] = await Promise.all([
+        prisma.patient.count({ where: { registeredByDoctorId: doctorId, isArchived: false } }),
+        prisma.patient.count({ where: { registeredByDoctorId: doctorId, isArchived: true } }),
+        prisma.consultation.count({ where: { doctorId } }),
+        prisma.consultation.count({ where: { doctorId, status: { in: ['in_progress', 'draft'] } } }),
+        prisma.consultation.count({ where: { doctorId, status: 'completed' } }),
+        prisma.aIConversation.count({ where: { doctorId } }),
+        prisma.knowledgeDocument.count({ where: { reviewedByDoctorId: doctorId } }),
+        prisma.consultation.findFirst({
+          where: { doctorId },
+          orderBy: { visitDate: 'desc' },
+          select: { visitDate: true },
+        }),
+        prisma.auditLog.findMany({
+          where: { adminId: doctor.userId },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: { id: true, action: true, maskedSummary: true, createdAt: true },
+        }),
+      ]);
+
+      res.status(200).json({
+        success: true,
+        activity: {
+          doctorId: doctor.id,
+          doctorName: doctor.user.fullName,
+          verificationStatus: doctor.verificationStatus,
+          canVerifyReferences: doctor.canVerifyReferences,
+          clinicName: doctor.clinicName,
+          activePatients: totalPatients,
+          archivedPatients,
+          totalConsultations,
+          draftConsultations,
+          completedConsultations,
+          aiConversations,
+          reviewedKnowledgeDocs,
+          lastConsultationAt: recentConsultations?.visitDate || null,
+          recentActions: recentAuditActions,
+        },
+      });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: 'Failed to load doctor activity.' });
     }
   }
 
@@ -497,8 +669,13 @@ export class AdminController {
     try {
       const page = parseInt(req.query.page as string) || 1;
       const limit = parseInt(req.query.limit as string) || 50;
+      const search = (req.query.search as string) || undefined;
+      const actorId = (req.query.actorId as string) || undefined;
+      const category = (req.query.category as string) || undefined;
+      const dateFrom = (req.query.dateFrom as string) || undefined;
+      const dateTo = (req.query.dateTo as string) || undefined;
 
-      const result = await auditService.getLogs(page, limit);
+      const result = await auditService.getLogs(page, limit, { search, actorId, category, dateFrom, dateTo });
       res.status(200).json({ success: true, ...result });
     } catch (error: any) {
       res.status(500).json({ success: false, message: 'Failed to load audit logs' });
@@ -675,12 +852,64 @@ export class AdminController {
    * Anonymized Clinical Outcome Aggregates (ADMIN-08: zero patient PII)
    * GET /api/admin/analytics/outcomes
    */
-  async getOutcomeAnalytics(_req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getOutcomeAnalytics(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const stats = await consultationService.getAnonymizedOutcomeStats();
+      const range = (req.query.range as string) || 'all';
+      const dateFrom = (req.query.dateFrom as string) || undefined;
+      const dateTo = (req.query.dateTo as string) || undefined;
+      const stats = await consultationService.getAnonymizedOutcomeStats({ range, dateFrom, dateTo });
       res.status(200).json({ success: true, ...stats });
     } catch (error: any) {
       res.status(500).json({ success: false, message: 'Failed to retrieve anonymized outcome analytics' });
+    }
+  }
+
+  /**
+   * Synchronized CSV export matching backend date range filters
+   * GET /api/admin/analytics/export
+   */
+  async exportOutcomeAnalyticsCsv(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const range = (req.query.range as string) || 'all';
+      const dateFrom = (req.query.dateFrom as string) || undefined;
+      const dateTo = (req.query.dateTo as string) || undefined;
+      const stats = await consultationService.getAnonymizedOutcomeStats({ range, dateFrom, dateTo });
+
+      const rows: string[][] = [
+        ['Section', 'Metric', 'Value'],
+        ['Filter', 'Range', stats.filter?.range || range],
+        ['Filter', 'Date From', stats.filter?.dateFrom || 'All'],
+        ['Filter', 'Date To', stats.filter?.dateTo || 'Now'],
+        ['Platform', 'Verified Doctors', String(stats.verifiedDoctors || 0)],
+        ['Platform', 'Total Consultations', String(stats.totalConsultations || 0)],
+      ];
+      for (const [k, v] of Object.entries(stats.byOutcome || {})) {
+        rows.push(['Clinical Outcomes', k, String(v)]);
+      }
+      for (const [k, v] of Object.entries(stats.aiAdoption || {})) {
+        rows.push(['AI Conversations By Mode', k, String(v)]);
+      }
+      for (const [k, v] of Object.entries(stats.feedbackSummary || {})) {
+        rows.push(['AI Feedback Summary', k, String(v)]);
+      }
+      for (const [k, v] of Object.entries(stats.knowledgeSummary || {})) {
+        rows.push(['Medical Knowledge Status', k, String(v)]);
+      }
+      for (const d of stats.doctorActivity || []) {
+        rows.push([
+          'Doctor Activity',
+          `${d.doctorName} (${d.verificationStatus})`,
+          `Consultations: ${d.consultationsInRange}; AI Chats: ${d.aiChatsInRange}; Patients: ${d.totalPatientsManaged}`,
+        ]);
+      }
+
+      const escapeCsv = (val: string) => `"${String(val).replace(/"/g, '""')}"`;
+      const csv = rows.map((r) => r.map(escapeCsv).join(',')).join('\n');
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="electropathy-admin-report-${range}.csv"`);
+      res.status(200).send(csv);
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: 'Failed to export analytics CSV.' });
     }
   }
 
@@ -715,6 +944,16 @@ export class AdminController {
         uploadedByAdminId: adminId,
       });
 
+      const validDocTypes = ['reference_book', 'clinical_guideline', 'formulation_compendium', 'research_paper'];
+      const cleanDocType = validDocTypes.includes(req.body.documentType) ? req.body.documentType : 'reference_book';
+      if (result.document?.id) {
+        await prisma.knowledgeDocument.update({
+          where: { id: result.document.id },
+          data: { documentType: cleanDocType },
+        });
+        result.document.documentType = cleanDocType;
+      }
+
       const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
       await auditService.log(adminId, 'ADMIN_STAGED_DATASET', result.document.id, {
         fileName: result.document.fileName,
@@ -734,10 +973,60 @@ export class AdminController {
   async listDatasets(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const status = (req.query.reviewStatus as string) || 'all';
-      const documents = await datasetIngestionService.listDatasets(status);
+      const documentType = (req.query.documentType as string) || '';
+      const search = ((req.query.search as string) || '').trim().toLowerCase();
+      let documents = await datasetIngestionService.listDatasets(status);
+      if (documentType && documentType !== 'all') {
+        documents = documents.filter((d: any) => d.documentType === documentType);
+      }
+      if (search) {
+        documents = documents.filter(
+          (d: any) =>
+            String(d.title || '').toLowerCase().includes(search) ||
+            String(d.fileName || '').toLowerCase().includes(search) ||
+            String(d.sourceName || '').toLowerCase().includes(search)
+        );
+      }
       res.status(200).json({ success: true, documents });
     } catch (error: any) {
       res.status(500).json({ success: false, message: 'Failed to list datasets.' });
+    }
+  }
+
+  async getDatasetVersions(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const docId = req.params.docId as string;
+      const doc = await prisma.knowledgeDocument.findUnique({ where: { id: docId } });
+      if (!doc) {
+        res.status(404).json({ success: false, message: 'Reference document not found.' });
+        return;
+      }
+      const versions = await prisma.knowledgeDocument.findMany({
+        where: {
+          OR: [
+            { id: doc.id },
+            ...(doc.previousVersionId ? [{ id: doc.previousVersionId }] : []),
+            { fileName: doc.fileName, collectionType: doc.collectionType },
+          ],
+        },
+        orderBy: { version: 'desc' },
+        select: {
+          id: true,
+          title: true,
+          fileName: true,
+          version: true,
+          reviewStatus: true,
+          status: true,
+          documentType: true,
+          publicationDate: true,
+          reviewComments: true,
+          verifiedAt: true,
+          createdAt: true,
+        },
+      });
+      res.status(200).json({ success: true, versions });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: 'Failed to load document version history.' });
     }
   }
 
@@ -802,36 +1091,64 @@ export class AdminController {
   }
 
   /**
-   * Initiate secure account recovery / temporary password reset for a Doctor (Admin only)
+   * Issue a secure 24-hour single-use password recovery link for a Doctor (replaces plaintext temporary password)
    * POST /api/admin/doctors/:id/reset-password
    */
   async resetDoctorPassword(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const adminId = req.user?.id;
       const doctorId = req.params.id as string;
-      const { newPassword } = req.body;
-      if (!newPassword || String(newPassword).trim().length < 8) {
-        res.status(400).json({ success: false, message: 'Temporary password (min 8 characters) is required.' });
-        return;
-      }
-      const doc = await prisma.doctor.findUnique({ where: { id: doctorId } });
+      const doc = await prisma.doctor.findUnique({
+        where: { id: doctorId },
+        include: { user: { select: { id: true, fullName: true, email: true } } },
+      });
       if (!doc) {
         res.status(404).json({ success: false, message: 'Doctor profile not found.' });
         return;
       }
-      const bcryptModule = await import('bcryptjs');
-      const passwordHash = await bcryptModule.default.hash(String(newPassword).trim(), 12);
-      await prisma.user.update({ where: { id: doc.userId }, data: { passwordHash } });
+
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+      await prisma.$transaction([
+        prisma.passwordResetToken.updateMany({
+          where: { userId: doc.userId, usedAt: null },
+          data: { usedAt: new Date() },
+        }),
+        prisma.passwordResetToken.create({
+          data: {
+            userId: doc.userId,
+            tokenHash,
+            expiresAt,
+            createdByAdminId: adminId || null,
+          },
+        }),
+      ]);
+
       await tokenService.revokeUserTokens(doc.userId);
       if (adminId) {
-        await auditService.log(adminId, 'ADMIN_RESET_DOCTOR_PASSWORD', doctorId, {}, undefined, {
+        await auditService.log(adminId, 'ADMIN_ISSUED_PASSWORD_RESET_LINK', doctorId, { expiresAt }, undefined, {
           actorRole: 'admin',
-          maskedSummary: 'Initiated password reset for doctor account',
+          maskedSummary: `Issued 24h single-use password recovery link for Dr. ${doc.user?.fullName || doctorId}`,
         });
       }
-      res.status(200).json({ success: true, message: 'Doctor password updated and existing sessions revoked.' });
+
+      const clientOrigin =
+        process.env.CLIENT_URL ||
+        (process.env.CORS_ORIGIN ? (process.env.CORS_ORIGIN.split(',')[0] || '').trim() : '') ||
+        'http://localhost:5173';
+      const resetUrl = `${clientOrigin}/?resetToken=${rawToken}`;
+
+      res.status(200).json({
+        success: true,
+        message: 'Single-use password recovery link generated (expires in 24 hours). Existing doctor sessions revoked.',
+        expiresAt: expiresAt.toISOString(),
+        resetToken: rawToken,
+        resetUrl,
+      });
     } catch (error: any) {
-      res.status(500).json({ success: false, message: error.message || 'Failed to reset doctor password.' });
+      res.status(500).json({ success: false, message: error.message || 'Failed to generate password recovery link.' });
     }
   }
 
@@ -839,23 +1156,209 @@ export class AdminController {
    * Sanitized AI Quality Feedback Reports (Zero patient PII or clinical conversation text)
    * GET /api/admin/ai/feedback
    */
-  async getFeedbackReports(_req: AuthenticatedRequest, res: Response): Promise<void> {
+  async getFeedbackReports(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const feedback = await prisma.aIRecommendation.findMany({
-        where: { doctorFeedback: { not: null } },
-        orderBy: { createdAt: 'desc' },
-        take: 40,
+      const status = (req.query.status as string) || 'all';
+      const category = (req.query.category as string) || 'all';
+      const where: any = { doctorFeedback: { not: null } };
+      if (status !== 'all') where.resolutionStatus = status;
+      if (category !== 'all') where.feedbackCategory = category;
+
+      const [feedback, grouped] = await Promise.all([
+        prisma.aIRecommendation.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          take: 60,
+          select: {
+            id: true,
+            recommendationType: true,
+            doctorFeedback: true,
+            feedbackCategory: true,
+            feedbackReason: true,
+            resolutionStatus: true,
+            resolutionNotes: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        }),
+        prisma.aIRecommendation.groupBy({
+          by: ['resolutionStatus'],
+          where: { doctorFeedback: { not: null } },
+          _count: { id: true },
+        }),
+      ]);
+
+      res.status(200).json({
+        success: true,
+        feedback,
+        summary: grouped.reduce((acc: Record<string, number>, g: any) => {
+          acc[g.resolutionStatus || 'open'] = g._count.id;
+          return acc;
+        }, {}),
+      });
+    } catch {
+      res.status(500).json({ success: false, message: 'Failed to load sanitized AI feedback.' });
+    }
+  }
+
+  async resolveFeedback(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id;
+      const id = req.params.id as string;
+      const { resolutionStatus, resolutionNotes } = req.body;
+      if (!['open', 'reviewed', 'resolved'].includes(resolutionStatus)) {
+        res.status(400).json({ success: false, message: 'resolutionStatus must be open, reviewed, or resolved.' });
+        return;
+      }
+      const existing = await prisma.aIRecommendation.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ success: false, message: 'Feedback entry not found.' });
+        return;
+      }
+      const updated = await prisma.aIRecommendation.update({
+        where: { id },
+        data: {
+          resolutionStatus,
+          resolutionNotes: resolutionNotes !== undefined ? String(resolutionNotes).trim() || null : existing.resolutionNotes,
+          resolvedByAdminId: adminId || null,
+        },
         select: {
           id: true,
           recommendationType: true,
           doctorFeedback: true,
+          feedbackCategory: true,
           feedbackReason: true,
-          createdAt: true,
+          resolutionStatus: true,
+          resolutionNotes: true,
+          updatedAt: true,
         },
       });
-      res.status(200).json({ success: true, feedback });
+      if (adminId) {
+        await auditService.log(adminId, 'ADMIN_RESOLVED_AI_FEEDBACK', id, { resolutionStatus });
+      }
+      res.status(200).json({ success: true, feedback: updated });
+    } catch (error: any) {
+      res.status(400).json({ success: false, message: error.message || 'Failed to update feedback.' });
+    }
+  }
+
+  async listKnowledgeRequests(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const status = (req.query.status as string) || 'all';
+      const where: any = {};
+      if (status !== 'all') where.status = status;
+
+      const rawRequests = await prisma.knowledgeImprovementRequest.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: 60,
+      });
+
+      const doctorIds = Array.from(new Set(rawRequests.map((r) => r.doctorId)));
+      const docs = doctorIds.length
+        ? await prisma.doctor.findMany({
+            where: { id: { in: doctorIds } },
+            select: { id: true, clinicName: true, user: { select: { fullName: true } } },
+          })
+        : [];
+      const docMap = new Map(docs.map((d) => [d.id, d]));
+
+      const requests = rawRequests.map((r) => ({
+        ...r,
+        doctor: docMap.get(r.doctorId) || null,
+      }));
+      res.status(200).json({ success: true, requests });
     } catch {
-      res.status(500).json({ success: false, message: 'Failed to load sanitized AI feedback.' });
+      res.status(500).json({ success: false, message: 'Failed to load knowledge improvement requests.' });
+    }
+  }
+
+  async resolveKnowledgeRequest(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id;
+      const id = req.params.id as string;
+      const statusAliasMap: Record<string, string> = {
+        pending: 'submitted',
+        submitted: 'submitted',
+        under_review: 'under_review',
+        fulfilled: 'resolved',
+        resolved: 'resolved',
+        declined: 'rejected',
+        rejected: 'rejected',
+      };
+      const normalizedStatus = statusAliasMap[String(req.body.status || '').toLowerCase()];
+      const { adminNotes } = req.body;
+      if (!normalizedStatus) {
+        res.status(400).json({ success: false, message: 'Invalid knowledge request status.' });
+        return;
+      }
+      const existing = await prisma.knowledgeImprovementRequest.findUnique({ where: { id } });
+      if (!existing) {
+        res.status(404).json({ success: false, message: 'Knowledge request not found.' });
+        return;
+      }
+      const updated = await prisma.knowledgeImprovementRequest.update({
+        where: { id },
+        data: {
+          status: normalizedStatus,
+          adminNotes: adminNotes !== undefined ? String(adminNotes).trim() || null : existing.adminNotes,
+          reviewedByAdminId: adminId || null,
+        },
+      });
+      if (adminId) {
+        await auditService.log(adminId, 'ADMIN_UPDATED_KNOWLEDGE_REQUEST', id, { status: normalizedStatus });
+      }
+      res.status(200).json({ success: true, request: updated });
+    } catch (error: any) {
+      res.status(400).json({ success: false, message: error.message || 'Failed to update knowledge request.' });
+    }
+  }
+
+  async getPlatformSettings(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const rows = await prisma.platformSetting.findMany();
+      const map: Record<string, any> = {
+        ai_quality_preferences: { ...DEFAULT_PLATFORM_SETTINGS.ai_quality_preferences },
+        platform_branding: { ...DEFAULT_PLATFORM_SETTINGS.platform_branding },
+        notification_defaults: { ...DEFAULT_PLATFORM_SETTINGS.notification_defaults },
+      };
+      for (const row of rows) {
+        if (map[row.key] && row.value && typeof row.value === 'object') {
+          map[row.key] = { ...map[row.key], ...(row.value as Record<string, any>) };
+        } else {
+          map[row.key] = row.value;
+        }
+      }
+      res.status(200).json({ success: true, settings: map });
+    } catch {
+      res.status(500).json({ success: false, message: 'Failed to load platform settings.' });
+    }
+  }
+
+  async updatePlatformSettings(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id;
+      const { settingKey, settingValue } = req.body;
+      const allowedKeys = ['ai_quality_preferences', 'platform_branding', 'notification_defaults'];
+      if (!allowedKeys.includes(settingKey) || !settingValue || typeof settingValue !== 'object') {
+        res.status(400).json({ success: false, message: 'Valid settingKey and settingValue object are required.' });
+        return;
+      }
+      const merged = {
+        ...(DEFAULT_PLATFORM_SETTINGS as any)[settingKey],
+        ...settingValue,
+      };
+      const saved = await prisma.platformSetting.upsert({
+        where: { key: settingKey },
+        update: { value: merged, updatedByAdminId: adminId || null },
+        create: { key: settingKey, value: merged, updatedByAdminId: adminId || null },
+      });
+      if (adminId) {
+        await auditService.log(adminId, 'ADMIN_UPDATED_PLATFORM_SETTING', saved.id, { settingKey });
+      }
+      res.status(200).json({ success: true, settingKey: saved.key, settingValue: saved.value });
+    } catch (error: any) {
+      res.status(400).json({ success: false, message: error.message || 'Failed to save platform setting.' });
     }
   }
 

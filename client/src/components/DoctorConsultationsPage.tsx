@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { ConsultationDetail, DoctorPatientSummary } from '../types';
 import { ConsultationDetailView } from './ConsultationDetailView';
-import { Stethoscope, Plus, Search, Calendar, ChevronRight, Loader2, RefreshCw } from 'lucide-react';
+import { Stethoscope, Plus, Search, Calendar, ChevronRight, Loader2, RefreshCw, Download } from 'lucide-react';
 
 interface DoctorConsultationsPageProps {
   initialConsultationId?: string | null;
@@ -10,8 +10,8 @@ interface DoctorConsultationsPageProps {
 }
 
 const STATUS_BADGE: Record<string, { label: string; bg: string; color: string }> = {
+  draft: { label: 'Draft', bg: '#F1F5F9', color: '#475569' },
   in_progress: { label: 'In Progress', bg: '#E0F2FE', color: '#0369A1' },
-  draft: { label: 'In Progress', bg: '#E0F2FE', color: '#0369A1' },
   follow_up_required: { label: 'Follow-up Required', bg: '#FEF3C7', color: '#B45309' },
   completed: { label: 'Completed', bg: '#D1FAE5', color: '#047857' },
 };
@@ -212,6 +212,7 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
           style={{ padding: '8px 10px', borderRadius: '10px', fontSize: '0.82rem' }}
         >
           <option value="all">All Statuses</option>
+          <option value="draft">Draft</option>
           <option value="in_progress">In Progress</option>
           <option value="follow_up_required">Follow-up Required</option>
           <option value="completed">Completed</option>
@@ -318,7 +319,7 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                       <Calendar size={13} />
                       {new Date(c.visitDate).toLocaleDateString()}
@@ -326,6 +327,17 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
                     <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '3px 9px', borderRadius: '999px', background: badge.bg, color: badge.color }}>
                       {badge.label}
                     </span>
+                    <button
+                      type="button"
+                      title="Download Consultation PDF"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        api.downloadConsultationReportPdf(c.id, `consultation-${c.patient?.patientCode || c.id.slice(0, 6)}.pdf`);
+                      }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '7px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      <Download size={12} /> PDF
+                    </button>
                     <ChevronRight size={16} color="#94A3B8" />
                   </div>
                 </div>

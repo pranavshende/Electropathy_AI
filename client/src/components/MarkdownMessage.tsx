@@ -22,10 +22,10 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
             <h1 style={{
               fontSize: '1.15rem',
               fontWeight: 800,
-              color: isUser ? '#FFFFFF' : '#0F2942',
+              color: isUser ? '#FFFFFF' : 'var(--text-main)',
               marginTop: '12px',
               marginBottom: '6px',
-              borderBottom: isUser ? '1px solid rgba(255,255,255,0.2)' : '1px solid #E2E8F0',
+              borderBottom: isUser ? '1px solid rgba(255,255,255,0.2)' : '1px solid var(--border-light)',
               paddingBottom: '4px'
             }}>
               {children}
@@ -35,7 +35,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
             <h2 style={{
               fontSize: '1.05rem',
               fontWeight: 800,
-              color: isUser ? '#FFFFFF' : '#0F4C81',
+              color: isUser ? '#FFFFFF' : 'var(--primary)',
               marginTop: '10px',
               marginBottom: '6px'
             }}>
@@ -46,7 +46,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
             <h3 style={{
               fontSize: '0.96rem',
               fontWeight: 700,
-              color: isUser ? '#FFFFFF' : '#0F4C81',
+              color: isUser ? '#FFFFFF' : 'var(--primary)',
               marginTop: '10px',
               marginBottom: '4px',
               display: 'flex',
@@ -60,7 +60,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
             <h4 style={{
               fontSize: '0.9rem',
               fontWeight: 700,
-              color: isUser ? '#FFFFFF' : '#1E293B',
+              color: isUser ? '#FFFFFF' : 'var(--text-main)',
               marginTop: '8px',
               marginBottom: '4px'
             }}>
@@ -71,7 +71,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
             <p style={{
               margin: '0 0 8px 0',
               lineHeight: 1.55,
-              color: isUser ? '#FFFFFF' : '#1E293B',
+              color: isUser ? '#FFFFFF' : 'var(--text-main)',
               wordBreak: 'break-word'
             }}>
               {children}
@@ -104,7 +104,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
           li: ({ children }) => (
             <li style={{
               lineHeight: 1.55,
-              color: isUser ? 'rgba(255,255,255,0.95)' : '#334155',
+              color: isUser ? 'rgba(255,255,255,0.95)' : 'var(--text-main)',
               wordBreak: 'break-word'
             }}>
               {children}
@@ -113,7 +113,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
           strong: ({ children }) => (
             <strong style={{
               fontWeight: 700,
-              color: isUser ? '#FFFFFF' : '#0F172A'
+              color: isUser ? '#FFFFFF' : 'var(--text-main)'
             }}>
               {children}
             </strong>
@@ -121,7 +121,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
           em: ({ children }) => (
             <em style={{
               fontStyle: 'italic',
-              color: isUser ? 'rgba(255,255,255,0.85)' : '#64748B'
+              color: isUser ? 'rgba(255,255,255,0.85)' : 'var(--text-muted)'
             }}>
               {children}
             </em>
@@ -131,9 +131,9 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
               margin: '8px 0',
               padding: '8px 12px',
               borderLeft: isUser ? '3px solid #FFFFFF' : '3px solid #F59E0B',
-              backgroundColor: isUser ? 'rgba(255,255,255,0.12)' : '#FEF3C7',
+              backgroundColor: isUser ? 'rgba(255,255,255,0.12)' : 'var(--warning-light)',
               borderRadius: '0 8px 8px 0',
-              color: isUser ? '#FFFFFF' : '#92400E',
+              color: isUser ? '#FFFFFF' : 'var(--warning)',
               fontSize: '0.84rem',
               lineHeight: 1.45
             }}>
@@ -146,7 +146,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
                 width: '100%',
                 borderCollapse: 'collapse',
                 fontSize: '0.82rem',
-                border: isUser ? '1px solid rgba(255,255,255,0.2)' : '1px solid #CBD5E1'
+                border: isUser ? '1px solid rgba(255,255,255,0.2)' : '1px solid var(--border-medium)'
               }}>
                 {children}
               </table>
@@ -154,11 +154,11 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
           ),
           th: ({ children }) => (
             <th style={{
-              backgroundColor: isUser ? 'rgba(255,255,255,0.15)' : '#F1F5F9',
-              color: isUser ? '#FFFFFF' : '#0F2942',
+              backgroundColor: isUser ? 'rgba(255,255,255,0.15)' : 'var(--bg-subtle)',
+              color: isUser ? '#FFFFFF' : 'var(--text-main)',
               fontWeight: 700,
               padding: '6px 10px',
-              border: isUser ? '1px solid rgba(255,255,255,0.2)' : '1px solid #E2E8F0',
+              border: isUser ? '1px solid rgba(255,255,255,0.2)' : '1px solid var(--border-medium)',
               textAlign: 'left'
             }}>
               {children}
@@ -167,8 +167,8 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
           td: ({ children }) => (
             <td style={{
               padding: '6px 10px',
-              border: isUser ? '1px solid rgba(255,255,255,0.15)' : '1px solid #E2E8F0',
-              color: isUser ? '#FFFFFF' : '#334155'
+              border: isUser ? '1px solid rgba(255,255,255,0.15)' : '1px solid var(--border-light)',
+              color: isUser ? '#FFFFFF' : 'var(--text-main)'
             }}>
               {children}
             </td>
@@ -179,7 +179,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
               target="_blank" 
               rel="noopener noreferrer" 
               style={{
-                color: isUser ? '#FFFFFF' : '#0284C7',
+                color: isUser ? '#FFFFFF' : 'var(--primary)',
                 textDecoration: 'underline',
                 fontWeight: 600
               }}
@@ -189,8 +189,8 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
           ),
           code: ({ children }) => (
             <code style={{
-              backgroundColor: isUser ? 'rgba(255,255,255,0.18)' : '#F1F5F9',
-              color: isUser ? '#FFFFFF' : '#0F4C81',
+              backgroundColor: isUser ? 'rgba(255,255,255,0.18)' : 'var(--bg-subtle)',
+              color: isUser ? '#FFFFFF' : 'var(--primary)',
               padding: '1px 5px',
               borderRadius: '4px',
               fontSize: '0.85em',
@@ -202,7 +202,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
           hr: () => (
             <hr style={{
               border: 'none',
-              borderTop: isUser ? '1px solid rgba(255,255,255,0.2)' : '1px solid #E2E8F0',
+              borderTop: isUser ? '1px solid rgba(255,255,255,0.2)' : '1px solid var(--border-light)',
               margin: '12px 0'
             }} />
           )

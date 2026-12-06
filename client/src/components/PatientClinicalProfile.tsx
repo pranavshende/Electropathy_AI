@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { DoctorPatientProfile } from '../types';
 import { ConsultationDetailView } from './ConsultationDetailView';
+import { useTranslation } from '../i18n/LanguageContext';
 import {
   ArrowLeft,
   AlertTriangle,
@@ -47,15 +48,15 @@ interface PatientClinicalProfileProps {
 }
 
 // 8-Tab Longitudinal Patient Profile (merges Patient History & Diagnoses/Investigations cleanly)
-const PROFILE_TABS: Array<{ id: ProfileTab; label: string }> = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'history', label: 'Medical History' },
-  { id: 'consultations', label: 'Consultations' },
-  { id: 'treatments', label: 'Treatments & Medications' },
-  { id: 'vitals', label: 'Vitals & Investigations' },
-  { id: 'documents', label: 'Reports & Documents' },
-  { id: 'ai_conversations', label: 'AI Conversations' },
-  { id: 'followups', label: 'Follow-ups' },
+const PROFILE_TABS: Array<{ id: ProfileTab; en: string; hi: string; mr: string }> = [
+  { id: 'overview', en: 'Overview', hi: 'सारांश', mr: 'सारांश' },
+  { id: 'history', en: 'Medical History', hi: 'चिकित्सा इतिहास', mr: 'वैद्यकीय इतिहास' },
+  { id: 'consultations', en: 'Consultations', hi: 'परामर्श', mr: 'सल्लामसलत' },
+  { id: 'treatments', en: 'Treatments & Medications', hi: 'उपचार एवं दवाएं', mr: 'उपचार व औषधे' },
+  { id: 'vitals', en: 'Vitals & Investigations', hi: 'वाइटल्स एवं जांच', mr: 'वाइटल्स व तपासण्या' },
+  { id: 'documents', en: 'Reports & Documents', hi: 'रिपोर्ट एवं दस्तावेज़', mr: 'अहवाल व कागदपत्रे' },
+  { id: 'ai_conversations', en: 'AI Conversations', hi: 'एआई संवाद', mr: 'एआय संभाषणे' },
+  { id: 'followups', en: 'Follow-ups', hi: 'फॉलो-अप', mr: 'फॉलो-अप' },
 ];
 
 export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
@@ -66,10 +67,11 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
   onRefresh,
   onAskAiAboutPatient,
 }) => {
+  const { tr, trStatus } = useTranslation();
   const [activeTab, setActiveTab] = useState<ProfileTab>(
     PROFILE_TABS.some((t) => t.id === initialTab) ? initialTab : 'overview'
   );
-  const [consultations, setConsultations] = useState<any[]>([]);
+  const [consultations, setConsultations] = useState<any[]>(() => (patient as any).consultations || []);
   const [aiConversations, setAiConversations] = useState<any[]>([]);
   const [followUps, setFollowUps] = useState<any[]>([]);
   const [activeConsultation, setActiveConsultation] = useState<any | null>(null);
@@ -429,7 +431,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
           onClick={onBack}
           style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', border: 'none', background: 'none', color: '#0D9488', fontWeight: 700, cursor: 'pointer', padding: 0 }}
         >
-          <ArrowLeft size={14} /> Patients
+          <ArrowLeft size={14} /> {tr('Patients', 'रोगी', 'रुग्ण')}
         </button>
         <span>/</span>
         <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>{patient.fullName}</span>
@@ -439,15 +441,15 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
       {isArchived && (
         <div style={{ padding: '12px 16px', borderRadius: '12px', background: '#FEF3C7', border: '1px solid #F59E0B', color: '#92400E', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
           <div style={{ fontSize: '0.84rem' }}>
-            <strong>Archived Patient Record</strong> — New clinical updates are paused until restored.
-            {patient.archiveReason && <span> Reason: {patient.archiveReason}</span>}
+            <strong>{tr('Archived Patient Record', 'संग्रहीत रोगी रिकॉर्ड', 'संग्रहित रुग्ण नोंद')}</strong> — {tr('New clinical updates are paused until restored.', 'पुनर्स्थापित होने तक नए क्लिनिकल अपडेट रोके गए हैं।', 'पुनर्संचयित करेपर्यंत नवीन क्लिनिकल बदल थांबवले आहेत.')}
+            {patient.archiveReason && <span> {tr('Reason:', 'कारण:', 'कारण:')} {patient.archiveReason}</span>}
           </div>
           <button
             type="button"
             onClick={handleRestorePatient}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFFFFF', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}
           >
-            <RotateCcw size={14} /> Restore Patient
+            <RotateCcw size={14} /> {tr('Restore Patient', 'रोगी पुनर्स्थापित करें', 'रुग्ण पुनर्संचयित करा')}
           </button>
         </div>
       )}
@@ -457,32 +459,32 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
         <div style={{ padding: '12px 16px', borderRadius: '12px', background: '#DEF7EC', border: '1px solid #84E1BC', color: '#03543F', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '0.86rem' }}>
             <CheckCircle2 size={18} />
-            <span>Patient registered ({patient.patientCode}). Ready to begin first clinical visit.</span>
+            <span>{tr(`Patient registered (${patient.patientCode}). Ready to begin first clinical visit.`, `रोगी पंजीकृत (${patient.patientCode})। पहली क्लिनिकल विजिट शुरू करने के लिए तैयार।`, `रुग्ण नोंदणी झाली (${patient.patientCode}). पहिली क्लिनिकल भेट सुरू करण्यासाठी तयार.`)}</span>
           </div>
           <button
             type="button"
             onClick={handleStartConsultation}
             style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer', fontSize: '0.82rem' }}
           >
-            + Start Consultation Now
+            {tr('+ Start Consultation Now', '+ अभी परामर्श शुरू करें', '+ आत्ता सल्लामसलत सुरू करा')}
           </button>
         </div>
       )}
 
       {/* Patient Header Card */}
-      <div className="theme-card" style={{ backgroundColor: '#FFFFFF', borderRadius: '16px', border: '1px solid var(--border-light)', padding: '18px 20px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+      <div className="theme-card" style={{ backgroundColor: 'var(--bg-surface)', borderRadius: '16px', border: '1px solid var(--border-light)', padding: '18px 20px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
         <div>
           {editingDemo ? (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              <input className="input-field" value={demoForm.fullName} onChange={(e) => setDemoForm({ ...demoForm, fullName: e.target.value })} placeholder="Full Name" style={{ width: '180px' }} />
-              <input className="input-field" type="number" value={demoForm.age} onChange={(e) => setDemoForm({ ...demoForm, age: e.target.value })} placeholder="Age" style={{ width: '80px' }} />
-              <input className="input-field" value={demoForm.phone} onChange={(e) => setDemoForm({ ...demoForm, phone: e.target.value })} placeholder="Phone" style={{ width: '140px' }} />
-              <input className="input-field" value={demoForm.city} onChange={(e) => setDemoForm({ ...demoForm, city: e.target.value })} placeholder="City" style={{ width: '120px' }} />
+              <input className="input-field" value={demoForm.fullName} onChange={(e) => setDemoForm({ ...demoForm, fullName: e.target.value })} placeholder={tr('Full Name', 'पूरा नाम', 'पूर्ण नाव')} style={{ width: '180px' }} />
+              <input className="input-field" type="number" value={demoForm.age} onChange={(e) => setDemoForm({ ...demoForm, age: e.target.value })} placeholder={tr('Age', 'आयु', 'वय')} style={{ width: '80px' }} />
+              <input className="input-field" value={demoForm.phone} onChange={(e) => setDemoForm({ ...demoForm, phone: e.target.value })} placeholder={tr('Phone', 'फ़ोन', 'फोन')} style={{ width: '140px' }} />
+              <input className="input-field" value={demoForm.city} onChange={(e) => setDemoForm({ ...demoForm, city: e.target.value })} placeholder={tr('City', 'शहर', 'शहर')} style={{ width: '120px' }} />
               <button type="button" onClick={handleSaveDemo} style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                <Save size={14} /> Save Amendment
+                <Save size={14} /> {tr('Save Amendment', 'संशोधन सहेजें', 'सुधारणा जतन करा')}
               </button>
-              <button type="button" onClick={() => setEditingDemo(false)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>
-                Cancel
+              <button type="button" onClick={() => setEditingDemo(false)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer' }}>
+                {tr('Cancel', 'रद्द करें', 'रद्द करा')}
               </button>
             </div>
           ) : (
@@ -493,13 +495,13 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                   {patient.patientCode}
                 </span>
                 {!isArchived && (
-                  <button type="button" onClick={() => setEditingDemo(true)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--text-muted)' }} title="Amend basic info">
+                  <button type="button" onClick={() => setEditingDemo(true)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--text-muted)' }} title={tr('Amend basic info', 'बुनियादी जानकारी संशोधित करें', 'प्राथमिक माहिती सुधारा')}>
                     <Edit2 size={14} />
                   </button>
                 )}
               </div>
               <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '3px' }}>
-                {patient.age ? `${patient.age} yrs` : 'Age unspecified'} • {patient.gender || 'Unspecified'} • {patient.phone || 'No phone'} • {patient.city || 'Location N/A'}
+                {patient.age ? `${patient.age} ${tr('yrs', 'वर्ष', 'वर्षे')}` : tr('Age unspecified', 'आयु अनिर्दिष्ट', 'वय अनिर्दिष्ट')} • {patient.gender || tr('Unspecified', 'अनिर्दिष्ट', 'अनिर्दिष्ट')} • {patient.phone || tr('No phone', 'फ़ोन नहीं', 'फोन नाही')} • {patient.city || tr('Location N/A', 'स्थान उपलब्ध नहीं', 'ठिकाण उपलब्ध नाही')}
               </div>
             </>
           )}
@@ -514,7 +516,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
               className="btn-primary"
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', fontSize: '0.82rem' }}
             >
-              <Stethoscope size={15} /> Start Consultation
+              <Stethoscope size={15} /> {tr('Start Consultation', 'परामर्श शुरू करें', 'सल्लामसलत सुरू करा')}
             </button>
           )}
           {onAskAiAboutPatient && !isArchived && (
@@ -524,7 +526,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
               className="btn-accent"
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', fontSize: '0.82rem' }}
             >
-              <MessageSquareHeart size={15} /> Ask AI About Patient
+              <MessageSquareHeart size={15} /> {tr('Ask AI About Patient', 'रोगी के बारे में एआई से पूछें', 'रुग्णाबद्दल एआयला विचारा')}
             </button>
           )}
           <button
@@ -534,7 +536,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
             className="btn-secondary"
             style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 12px', fontSize: '0.8rem' }}
           >
-            <Download size={14} /> {downloadingPdf ? 'Generating...' : 'Download Summary PDF'}
+            <Download size={14} /> {downloadingPdf ? tr('Generating...', 'तैयार हो रहा है...', 'तयार होत आहे...') : tr('Download Summary PDF', 'सारांश PDF डाउनलोड करें', 'सारांश PDF डाउनलोड करा')}
           </button>
           {!isArchived && (
             <button
@@ -543,7 +545,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
               className="btn-danger-outline"
               style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '8px 12px', fontSize: '0.8rem' }}
             >
-              <Archive size={14} /> Archive
+              <Archive size={14} /> {tr('Archive', 'संग्रहीत करें', 'संग्रहित करा')}
             </button>
           )}
         </div>
@@ -553,7 +555,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
       {patient.allergies && patient.allergies.length > 0 && (
         <div style={{ padding: '10px 14px', borderRadius: '10px', background: 'var(--danger-light)', border: '1px solid var(--danger-border)', color: 'var(--danger)', fontSize: '0.82rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <AlertTriangle size={16} />
-          <span>Known Allergies: {patient.allergies.map((a) => `${a.allergen} (${a.severity || 'moderate'})`).join(' • ')}</span>
+          <span>{tr('Known Allergies:', 'ज्ञात एलर्जी:', 'माहित असलेल्या अ‍ॅलर्जी:')} {patient.allergies.map((a) => `${a.allergen} (${a.severity || 'moderate'})`).join(' • ')}</span>
         </div>
       )}
 
@@ -562,15 +564,15 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
 
       {/* 8-Tab Classic Underline Navigation Bar */}
       <div className="classic-tabs" style={{ overflowX: 'auto' }}>
-        {PROFILE_TABS.map((t) => (
+        {PROFILE_TABS.map((tab) => (
           <button
-            key={t.id}
+            key={tab.id}
             type="button"
-            onClick={() => setActiveTab(t.id)}
-            className={`classic-tab ${activeTab === t.id ? 'active' : ''}`}
+            onClick={() => setActiveTab(tab.id)}
+            className={`classic-tab ${activeTab === tab.id ? 'active' : ''}`}
             style={{ whiteSpace: 'nowrap' }}
           >
-            {t.label}
+            {tr(tab.en, tab.hi, tab.mr)}
           </button>
         ))}
       </div>
@@ -579,67 +581,67 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
       {activeTab === 'overview' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {!isArchived && (
-            <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '14px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              <button type="button" onClick={handleStartConsultation} style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
-                Start Consultation
+            <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '14px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              <button type="button" onClick={handleStartConsultation} className="btn-primary" style={{ padding: '8px 14px', fontSize: '0.78rem', cursor: 'pointer' }}>
+                {tr('Start Consultation', 'परामर्श शुरू करें', 'सल्लामसलत सुरू करा')}
               </button>
               {onAskAiAboutPatient && (
-                <button type="button" onClick={() => onAskAiAboutPatient(patient.id, consultations[0]?.id || null)} style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#0B2D3E', color: '#FFF', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
-                  Ask AI About Patient
+                <button type="button" onClick={() => onAskAiAboutPatient(patient.id, consultations[0]?.id || null)} className="btn-accent" style={{ padding: '8px 14px', fontSize: '0.78rem', cursor: 'pointer' }}>
+                  {tr('Ask AI About Patient', 'रोगी के बारे में एआई से पूछें', 'रुग्णाबद्दल एआयला विचारा')}
                 </button>
               )}
-              <button type="button" onClick={() => { setActiveTab('vitals'); setShowVitalsForm(true); }} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
-                Record Vitals
+              <button type="button" onClick={() => { setActiveTab('vitals'); setShowVitalsForm(true); }} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', color: 'var(--text-main)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
+                {tr('Record Vitals', 'वाइटल्स दर्ज करें', 'वाइटल्स नोंदवा')}
               </button>
-              <button type="button" onClick={() => { setActiveTab('history'); setShowHistoryForm(true); }} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
-                Update Medical History
+              <button type="button" onClick={() => { setActiveTab('history'); setShowHistoryForm(true); }} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', color: 'var(--text-main)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
+                {tr('Update Medical History', 'चिकित्सा इतिहास अपडेट करें', 'वैद्यकीय इतिहास अद्यतनित करा')}
               </button>
-              <button type="button" onClick={() => setActiveTab('documents')} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
-                Upload Report
+              <button type="button" onClick={() => setActiveTab('documents')} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', color: 'var(--text-main)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
+                {tr('Upload Report', 'रिपोर्ट अपलोड करें', 'अहवाल अपलोड करा')}
               </button>
-              <button type="button" onClick={() => setShowFollowUpModal(true)} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
-                Schedule Follow-up
+              <button type="button" onClick={() => setShowFollowUpModal(true)} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', color: 'var(--text-main)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
+                {tr('Schedule Follow-up', 'फॉलो-अप निर्धारित करें', 'फॉलो-अप निश्चित करा')}
               </button>
             </div>
           )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px' }}>
-            <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
-              <h4 style={{ margin: '0 0 8px', fontWeight: 800 }}>Clinical Snapshot</h4>
+            <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+              <h4 style={{ margin: '0 0 8px', fontWeight: 800 }}>{tr('Clinical Snapshot', 'क्लिनिकल सारांश', 'क्लिनिकल सारांश')}</h4>
               <div style={{ fontSize: '0.82rem', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <div><strong>Allergies:</strong> {patient.allergies.length ? patient.allergies.map((a) => a.allergen).join(', ') : 'None reported'}</div>
-                <div><strong>Active Conditions:</strong> {patient.medicalHistory.length ? patient.medicalHistory.map((h) => h.condition).join(', ') : 'None recorded'}</div>
-                <div><strong>Current Meds:</strong> {patient.medications.length ? patient.medications.map((m) => `${m.medicationName} ${m.dosage || ''}`).join(', ') : 'None recorded'}</div>
+                <div><strong>{tr('Allergies:', 'एलर्जी:', 'अ‍ॅलर्जी:')}</strong> {patient.allergies.length ? patient.allergies.map((a) => a.allergen).join(', ') : tr('None reported', 'कोई नहीं दर्ज', 'नोंदवलेली नाही')}</div>
+                <div><strong>{tr('Active Conditions:', 'सक्रिय स्थितियां:', 'सक्रिय आजार:')}</strong> {patient.medicalHistory.length ? patient.medicalHistory.map((h) => h.condition).join(', ') : tr('None recorded', 'कोई दर्ज नहीं', 'नोंदवलेले नाही')}</div>
+                <div><strong>{tr('Current Meds:', 'वर्तमान दवाएं:', 'सध्याची औषधे:')}</strong> {patient.medications.length ? patient.medications.map((m) => `${m.medicationName} ${m.dosage || ''}`).join(', ') : tr('None recorded', 'कोई दर्ज नहीं', 'नोंदवलेली नाहीत')}</div>
                 <div>
-                  <strong>Latest Vitals:</strong>{' '}
+                  <strong>{tr('Latest Vitals:', 'नवीनतम वाइटल्स:', 'नवीनतम वाइटल्स:')}</strong>{' '}
                   {latestVitals
                     ? `BP ${latestVitals.bloodPressureSys || '-'}/${latestVitals.bloodPressureDia || '-'}, HR ${latestVitals.heartRate || '-'}, Temp ${latestVitals.temperatureC || '-'}°C, SpO2 ${latestVitals.spo2 || '-'}%, BMI ${latestVitals.bmi || '-'}`
-                    : 'Not recorded yet'}
+                    : tr('Not recorded yet', 'अभी दर्ज नहीं', 'अद्याप नोंदवलेले नाहीत')}
                 </div>
               </div>
             </div>
 
-            <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
-              <h4 style={{ margin: '0 0 8px', fontWeight: 800 }}>Recent Consultations ({consultations.length})</h4>
+            <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+              <h4 style={{ margin: '0 0 8px', fontWeight: 800 }}>{tr(`Recent Consultations (${consultations.length})`, `हाल के परामर्श (${consultations.length})`, `अलीकडील सल्लामसलत (${consultations.length})`)}</h4>
               {consultations.length === 0 ? (
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No visits yet.</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{tr('No visits yet.', 'अभी तक कोई विजिट नहीं।', 'अद्याप कोणतीही भेट नाही.')}</div>
               ) : (
                 consultations.slice(0, 4).map((c) => (
                   <div key={c.id} onClick={() => openConsultation(c.id)} style={{ padding: '7px 0', borderBottom: '1px solid var(--border-light)', cursor: 'pointer', fontSize: '0.8rem' }}>
-                    <strong>{new Date(c.visitDate).toLocaleDateString()}</strong> — {c.chiefComplaint || 'Visit'} ({c.status})
+                    <strong>{new Date(c.visitDate).toLocaleDateString()}</strong> — {c.chiefComplaint || tr('Visit', 'विजिट', 'भेट')} ({trStatus(c.status)})
                   </div>
                 ))
               )}
             </div>
 
-            <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
-              <h4 style={{ margin: '0 0 8px', fontWeight: 800 }}>Upcoming Follow-ups ({followUps.length})</h4>
+            <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+              <h4 style={{ margin: '0 0 8px', fontWeight: 800 }}>{tr(`Upcoming Follow-ups (${followUps.length})`, `आगामी फॉलो-अप (${followUps.length})`, `आगामी फॉलो-अप (${followUps.length})`)}</h4>
               {followUps.length === 0 ? (
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No follow-ups scheduled.</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{tr('No follow-ups scheduled.', 'कोई फॉलो-अप निर्धारित नहीं।', 'कोणतेही फॉलो-अप नियोजित नाही.')}</div>
               ) : (
                 followUps.slice(0, 4).map((f) => (
                   <div key={f.id} style={{ padding: '7px 0', borderBottom: '1px solid var(--border-light)', fontSize: '0.8rem' }}>
-                    <strong>{new Date(f.scheduledDate).toLocaleDateString()} {f.scheduledTime || ''}</strong> — {f.purpose} ({f.status})
+                    <strong>{new Date(f.scheduledDate).toLocaleDateString()} {f.scheduledTime || ''}</strong> — {f.purpose} ({trStatus(f.status)})
                   </div>
                 ))
               )}
@@ -652,29 +654,29 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
       {activeTab === 'history' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
-            <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+            <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                <h4 style={{ margin: 0, fontWeight: 800 }}>Conditions &amp; Family History ({patient.medicalHistory.length})</h4>
+                <h4 style={{ margin: 0, fontWeight: 800 }}>{tr(`Conditions & Family History (${patient.medicalHistory.length})`, `बीमारियां व पारिवारिक इतिहास (${patient.medicalHistory.length})`, `आजार व कौटुंबिक इतिहास (${patient.medicalHistory.length})`)}</h4>
                 {!isArchived && (
-                  <button type="button" onClick={() => setShowHistoryForm(!showHistoryForm)} style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}>
-                    <Plus size={13} /> Add Condition
+                  <button type="button" onClick={() => setShowHistoryForm(!showHistoryForm)} style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', color: 'var(--text-main)', background: 'var(--bg-elevated)' }}>
+                    <Plus size={13} /> {tr('Add Condition', 'स्थिति जोड़ें', 'स्थिती जोडा')}
                   </button>
                 )}
               </div>
               {showHistoryForm && (
                 <form onSubmit={handleAddHistory} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px', padding: '10px', background: 'var(--bg-page)', borderRadius: '10px' }}>
-                  <input className="input-field" placeholder="Condition (e.g., Hypertension)" value={newHistory.condition} onChange={(e) => setNewHistory({ ...newHistory, condition: e.target.value })} required />
+                  <input className="input-field" placeholder={tr('Condition (e.g., Hypertension)', 'स्थिति (उदा. उच्च रक्तचाप)', 'आजार (उदा. उच्च रक्तदाब)')} value={newHistory.condition} onChange={(e) => setNewHistory({ ...newHistory, condition: e.target.value })} required />
                   <select className="input-field" value={newHistory.status} onChange={(e) => setNewHistory({ ...newHistory, status: e.target.value })}>
-                    <option value="current">Current</option>
-                    <option value="historical">Historical</option>
-                    <option value="family_history">Family History</option>
-                    <option value="resolved">Resolved</option>
+                    <option value="current">{tr('Current', 'वर्तमान', 'सध्याचा')}</option>
+                    <option value="historical">{tr('Historical', 'ऐतिहासिक', 'मागील')}</option>
+                    <option value="family_history">{tr('Family History', 'पारिवारिक इतिहास', 'कौटुंबिक इतिहास')}</option>
+                    <option value="resolved">{tr('Resolved', 'ठीक हो चुका', 'बरे झालेले')}</option>
                   </select>
-                  <button type="submit" style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save Condition</button>
+                  <button type="submit" style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>{tr('Save Condition', 'स्थिति सहेजें', 'स्थिती जतन करा')}</button>
                 </form>
               )}
               {patient.medicalHistory.length === 0 ? (
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No medical history recorded.</div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{tr('No medical history recorded.', 'कोई चिकित्सा इतिहास दर्ज नहीं।', 'वैद्यकीय इतिहास नोंदवलेला नाही.')}</div>
               ) : (
                 patient.medicalHistory.map((h) => (
                   <div key={h.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--border-light)', fontSize: '0.82rem', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
@@ -689,13 +691,13 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                           setAmendModal({
                             entityType: 'medical_history',
                             entityId: h.id,
-                            label: `Amend Condition: ${h.condition}`,
+                            label: `${tr('Amend Condition:', 'स्थिति संशोधित करें:', 'स्थिती सुधारा:')} ${h.condition}`,
                             fields: { condition: h.condition, status: h.status, description: h.description || '' },
                           })
                         }
-                        style={{ border: 'none', background: 'none', color: '#0F4C81', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', alignSelf: 'flex-start' }}
+                        style={{ border: 'none', background: 'none', color: 'var(--primary)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', alignSelf: 'flex-start' }}
                       >
-                        Amend
+                        {tr('Amend', 'संशोधित करें', 'सुधारा')}
                       </button>
                     )}
                   </div>
@@ -703,28 +705,28 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
               )}
             </div>
 
-            <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+            <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                <h4 style={{ margin: 0, fontWeight: 800 }}>Known Allergies ({patient.allergies.length})</h4>
+                <h4 style={{ margin: 0, fontWeight: 800 }}>{tr(`Known Allergies (${patient.allergies.length})`, `ज्ञात एलर्जी (${patient.allergies.length})`, `माहित अ‍ॅलर्जी (${patient.allergies.length})`)}</h4>
                 {!isArchived && (
-                  <button type="button" onClick={() => setShowAllergyForm(!showAllergyForm)} style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}>
-                    <Plus size={13} /> Add Allergy
+                  <button type="button" onClick={() => setShowAllergyForm(!showAllergyForm)} style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', color: 'var(--text-main)', background: 'var(--bg-elevated)' }}>
+                    <Plus size={13} /> {tr('Add Allergy', 'एलर्जी जोड़ें', 'अ‍ॅलर्जी जोडा')}
                   </button>
                 )}
               </div>
               {showAllergyForm && (
                 <form onSubmit={handleAddAllergy} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px', padding: '10px', background: 'var(--bg-page)', borderRadius: '10px' }}>
-                  <input className="input-field" placeholder="Allergen (e.g., Penicillin)" value={newAllergy.allergen} onChange={(e) => setNewAllergy({ ...newAllergy, allergen: e.target.value })} required />
+                  <input className="input-field" placeholder={tr('Allergen (e.g., Penicillin)', 'एलर्जी कारक (उदा. पेनिसिलिन)', 'अ‍ॅलर्जी घटक (उदा. पेनिसिलिन)')} value={newAllergy.allergen} onChange={(e) => setNewAllergy({ ...newAllergy, allergen: e.target.value })} required />
                   <select className="input-field" value={newAllergy.severity} onChange={(e) => setNewAllergy({ ...newAllergy, severity: e.target.value })}>
-                    <option value="mild">Mild</option>
-                    <option value="moderate">Moderate</option>
-                    <option value="severe">Severe</option>
+                    <option value="mild">{tr('Mild', 'हल्का', 'सौम्य')}</option>
+                    <option value="moderate">{tr('Moderate', 'मध्यम', 'मध्यम')}</option>
+                    <option value="severe">{tr('Severe', 'गंभीर', 'तीव्र')}</option>
                   </select>
-                  <button type="submit" style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#DC2626', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save Allergy</button>
+                  <button type="submit" style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#DC2626', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>{tr('Save Allergy', 'एलर्जी सहेजें', 'अ‍ॅलर्जी जतन करा')}</button>
                 </form>
               )}
               {patient.allergies.length === 0 ? (
-                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No known allergies recorded.</div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{tr('No known allergies recorded.', 'कोई ज्ञात एलर्जी दर्ज नहीं।', 'कोणतीही अ‍ॅलर्जी नोंदवलेली नाही.')}</div>
               ) : (
                 patient.allergies.map((a) => (
                   <div key={a.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--border-light)', fontSize: '0.82rem', display: 'flex', justifyContent: 'space-between' }}>
@@ -738,13 +740,13 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                           setAmendModal({
                             entityType: 'allergy',
                             entityId: a.id,
-                            label: `Amend Allergy: ${a.allergen}`,
+                            label: `${tr('Amend Allergy:', 'एलर्जी संशोधित करें:', 'अ‍ॅलर्जी सुधारा:')} ${a.allergen}`,
                             fields: { allergen: a.allergen, severity: a.severity || 'moderate', reaction: a.reaction || '' },
                           })
                         }
-                        style={{ border: 'none', background: 'none', color: '#0F4C81', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                        style={{ border: 'none', background: 'none', color: 'var(--primary)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
                       >
-                        Amend
+                        {tr('Amend', 'संशोधित करें', 'सुधारा')}
                       </button>
                     )}
                   </div>
@@ -753,43 +755,43 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
             </div>
 
             {/* Lifestyle Information */}
-            <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+            <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                <h4 style={{ margin: 0, fontWeight: 800 }}>Lifestyle Information</h4>
+                <h4 style={{ margin: 0, fontWeight: 800 }}>{tr('Lifestyle Information', 'जीवनशैली जानकारी', 'जीवनशैली माहिती')}</h4>
                 {!isArchived && (
-                  <button type="button" onClick={() => setShowLifestyleForm(!showLifestyleForm)} style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}>
-                    <Edit2 size={12} /> Update
+                  <button type="button" onClick={() => setShowLifestyleForm(!showLifestyleForm)} style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', color: 'var(--text-main)', background: 'var(--bg-elevated)' }}>
+                    <Edit2 size={12} /> {tr('Update', 'अपडेट करें', 'अद्यतनित करा')}
                   </button>
                 )}
               </div>
               {showLifestyleForm ? (
                 <form onSubmit={handleSaveLifestyle} style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                  <input className="input-field" placeholder="Diet" value={lifestyleForm.diet} onChange={(e) => setLifestyleForm({ ...lifestyleForm, diet: e.target.value })} />
-                  <input className="input-field" placeholder="Sleep Pattern" value={lifestyleForm.sleep} onChange={(e) => setLifestyleForm({ ...lifestyleForm, sleep: e.target.value })} />
-                  <input className="input-field" placeholder="Physical Activity" value={lifestyleForm.physicalActivity} onChange={(e) => setLifestyleForm({ ...lifestyleForm, physicalActivity: e.target.value })} />
-                  <input className="input-field" placeholder="Stress Factors" value={lifestyleForm.stressFactors} onChange={(e) => setLifestyleForm({ ...lifestyleForm, stressFactors: e.target.value })} />
-                  <input className="input-field" placeholder="Substance Use" value={lifestyleForm.substanceUse} onChange={(e) => setLifestyleForm({ ...lifestyleForm, substanceUse: e.target.value })} />
-                  <button type="submit" style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save Lifestyle</button>
+                  <input className="input-field" placeholder={tr('Diet', 'आहार', 'आहार')} value={lifestyleForm.diet} onChange={(e) => setLifestyleForm({ ...lifestyleForm, diet: e.target.value })} />
+                  <input className="input-field" placeholder={tr('Sleep Pattern', 'नींद की स्थिति', 'झोपेचे प्रमाण')} value={lifestyleForm.sleep} onChange={(e) => setLifestyleForm({ ...lifestyleForm, sleep: e.target.value })} />
+                  <input className="input-field" placeholder={tr('Physical Activity', 'शारीरिक गतिविधि', 'शारीरिक हालचाल')} value={lifestyleForm.physicalActivity} onChange={(e) => setLifestyleForm({ ...lifestyleForm, physicalActivity: e.target.value })} />
+                  <input className="input-field" placeholder={tr('Stress Factors', 'तनाव के कारण', 'तणावाचे घटक')} value={lifestyleForm.stressFactors} onChange={(e) => setLifestyleForm({ ...lifestyleForm, stressFactors: e.target.value })} />
+                  <input className="input-field" placeholder={tr('Substance Use', 'नशे की आदत', 'व्यसन माहिती')} value={lifestyleForm.substanceUse} onChange={(e) => setLifestyleForm({ ...lifestyleForm, substanceUse: e.target.value })} />
+                  <button type="submit" style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>{tr('Save Lifestyle', 'जीवनशैली सहेजें', 'जीवनशैली जतन करा')}</button>
                 </form>
               ) : (
                 <div style={{ fontSize: '0.82rem', display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                  <div><strong>Diet:</strong> {currentLifestyle?.diet || 'Not recorded'}</div>
-                  <div><strong>Sleep:</strong> {currentLifestyle?.sleep || 'Not recorded'}</div>
-                  <div><strong>Physical Activity:</strong> {currentLifestyle?.physicalActivity || 'Not recorded'}</div>
-                  <div><strong>Stress Factors:</strong> {currentLifestyle?.stressFactors || 'Not recorded'}</div>
-                  <div><strong>Substance Use:</strong> {currentLifestyle?.substanceUse || 'Not recorded'}</div>
+                  <div><strong>{tr('Diet:', 'आहार:', 'आहार:')}</strong> {currentLifestyle?.diet || tr('Not recorded', 'दर्ज नहीं', 'नोंदवलेले नाही')}</div>
+                  <div><strong>{tr('Sleep:', 'नींद:', 'झोप:')}</strong> {currentLifestyle?.sleep || tr('Not recorded', 'दर्ज नहीं', 'नोंदवलेले नाही')}</div>
+                  <div><strong>{tr('Physical Activity:', 'शारीरिक गतिविधि:', 'शारीरिक हालचाल:')}</strong> {currentLifestyle?.physicalActivity || tr('Not recorded', 'दर्ज नहीं', 'नोंदवलेले नाही')}</div>
+                  <div><strong>{tr('Stress Factors:', 'तनाव के कारण:', 'तणावाचे घटक:')}</strong> {currentLifestyle?.stressFactors || tr('Not recorded', 'दर्ज नहीं', 'नोंदवलेले नाही')}</div>
+                  <div><strong>{tr('Substance Use:', 'नशे की आदत:', 'व्यसन माहिती:')}</strong> {currentLifestyle?.substanceUse || tr('Not recorded', 'दर्ज नहीं', 'नोंदवलेले नाही')}</div>
                 </div>
               )}
             </div>
           </div>
 
           {/* Merged Chronological Clinical History & Amendments Timeline */}
-          <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+          <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
             <h4 style={{ margin: '0 0 10px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <History size={16} color="#0D9488" /> Chronological Clinical Timeline ({patient.timelineEvents.length})
+              <History size={16} color="#0D9488" /> {tr(`Chronological Clinical Timeline (${patient.timelineEvents.length})`, `कालानुक्रमिक क्लिनिकल टाइमलाइन (${patient.timelineEvents.length})`, `कालक्रमानुसार क्लिनिकल नोंदी (${patient.timelineEvents.length})`)}
             </h4>
             {patient.timelineEvents.length === 0 ? (
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No timeline events yet.</div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{tr('No timeline events yet.', 'अभी तक कोई टाइमलाइन घटना नहीं।', 'अद्याप कोणतीही नोंद नाही.')}</div>
             ) : (
               patient.timelineEvents.map((ev) => (
                 <div key={ev.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--border-light)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', fontSize: '0.82rem' }}>
@@ -807,35 +809,35 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
       {/* TAB 3: CONSULTATIONS & CONFIRMED DIAGNOSES */}
       {activeTab === 'consultations' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+          <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-              <h4 style={{ margin: 0, fontWeight: 800 }}>Consultation Visits ({consultations.length})</h4>
+              <h4 style={{ margin: 0, fontWeight: 800 }}>{tr(`Consultation Visits (${consultations.length})`, `परामर्श विजिट (${consultations.length})`, `सल्लामसलत भेटी (${consultations.length})`)}</h4>
               {!isArchived && (
-                <button type="button" onClick={handleStartConsultation} style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}>
-                  + New Consultation
+                <button type="button" onClick={handleStartConsultation} className="btn-primary" style={{ padding: '8px 14px', fontSize: '0.8rem', cursor: 'pointer' }}>
+                  {tr('+ New Consultation', '+ नया परामर्श', '+ नवीन सल्लामसलत')}
                 </button>
               )}
             </div>
             {consultations.length === 0 ? (
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No consultations recorded yet.</div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{tr('No consultations recorded yet.', 'अभी तक कोई परामर्श दर्ज नहीं।', 'अद्याप कोणतीही सल्लामसलत नोंदवलेली नाही.')}</div>
             ) : (
               consultations.map((c) => (
                 <div key={c.id} style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--border-light)', marginBottom: '8px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                   <div onClick={() => openConsultation(c.id)} style={{ cursor: 'pointer', flex: 1 }}>
-                    <div style={{ fontWeight: 700 }}>{c.chiefComplaint || 'Clinical Consultation'}</div>
+                    <div style={{ fontWeight: 700 }}>{c.chiefComplaint || tr('Clinical Consultation', 'क्लिनिकल परामर्श', 'क्लिनिकल सल्लामसलत')}</div>
                     <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                      {new Date(c.visitDate).toLocaleString()} • Outcome: {c.outcomeStatus}
-                      {c.confirmedDiagnoses?.length ? ` • Dx: ${c.confirmedDiagnoses.map((d: any) => d.diagnosisName).join(', ')}` : ''}
+                      {new Date(c.visitDate).toLocaleString()} • {tr('Outcome:', 'परिणाम:', 'निष्कर्ष:')} {trStatus(c.outcomeStatus)}
+                      {c.confirmedDiagnoses?.length ? ` • ${tr('Dx:', 'निदान:', 'निदान:')} ${c.confirmedDiagnoses.map((d: any) => d.diagnosisName).join(', ')}` : ''}
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span style={{ padding: '3px 9px', borderRadius: '999px', background: '#E0F2FE', color: '#0369A1', fontSize: '0.72rem', fontWeight: 700 }}>
-                      {c.status}
+                      {trStatus(c.status)}
                     </span>
                     <button
                       type="button"
                       onClick={() => api.downloadConsultationReportPdf(c.id, `consultation-${patient.patientCode}-${c.id.slice(0, 6)}.pdf`)}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
                     >
                       <Download size={12} /> PDF
                     </button>
@@ -845,19 +847,19 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
             )}
           </div>
 
-          <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+          <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
             <h4 style={{ margin: '0 0 12px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <ClipboardCheck size={16} color="#0F766E" /> Confirmed Diagnoses ({allConfirmedDiagnoses.length})
+              <ClipboardCheck size={16} color="#0F766E" /> {tr(`Confirmed Diagnoses (${allConfirmedDiagnoses.length})`, `पुष्ट निदान (${allConfirmedDiagnoses.length})`, `निश्चित निदान (${allConfirmedDiagnoses.length})`)}
             </h4>
             {allConfirmedDiagnoses.length === 0 ? (
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No confirmed diagnoses recorded across visits yet.</div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{tr('No confirmed diagnoses recorded across visits yet.', 'अभी तक कोई पुष्ट निदान दर्ज नहीं है।', 'अद्याप कोणतेही निश्चित निदान नोंदवलेले नाही.')}</div>
             ) : (
               allConfirmedDiagnoses.map((d: any) => (
                 <div key={d.id} style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-light)', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
                   <div>
                     <div style={{ fontWeight: 800, color: '#047857' }}>{d.diagnosisName}</div>
                     {d.clinicalJustification && <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{d.clinicalJustification}</div>}
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Confirmed {new Date(d.confirmedAt).toLocaleDateString()}</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{tr('Confirmed', 'पुष्ट:', 'निश्चित:')} {new Date(d.confirmedAt).toLocaleDateString()}</div>
                   </div>
                   {!isArchived && (
                     <button
@@ -866,13 +868,13 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                         setAmendModal({
                           entityType: 'confirmed_diagnosis',
                           entityId: d.id,
-                          label: `Formal Diagnosis Amendment`,
+                          label: tr('Formal Diagnosis Amendment', 'औपचारिक निदान संशोधन', 'औपचारिक निदान सुधारणा'),
                           fields: { diagnosisName: d.diagnosisName, clinicalJustification: d.clinicalJustification || '' },
                         })
                       }
-                      style={{ border: 'none', background: 'none', color: '#0F4C81', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', alignSelf: 'flex-start' }}
+                      style={{ border: 'none', background: 'none', color: 'var(--primary)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', alignSelf: 'flex-start' }}
                     >
-                      Amend
+                      {tr('Amend', 'संशोधित करें', 'सुधारा')}
                     </button>
                   )}
                 </div>
@@ -885,27 +887,27 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
       {/* TAB 4: TREATMENTS & MEDICATIONS */}
       {activeTab === 'treatments' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
-          <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+          <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
               <h4 style={{ margin: 0, fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Pill size={15} color="#0D9488" /> Medications ({patient.medications.length})
+                <Pill size={15} color="#0D9488" /> {tr(`Medications (${patient.medications.length})`, `दवाएं (${patient.medications.length})`, `औषधे (${patient.medications.length})`)}
               </h4>
               {!isArchived && (
-                <button type="button" onClick={() => setShowMedForm(!showMedForm)} style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}>
-                  <Plus size={13} /> Add Medication
+                <button type="button" onClick={() => setShowMedForm(!showMedForm)} style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', color: 'var(--text-main)', background: 'var(--bg-elevated)' }}>
+                  <Plus size={13} /> {tr('Add Medication', 'दवा जोड़ें', 'औषध जोडा')}
                 </button>
               )}
             </div>
             {showMedForm && (
               <form onSubmit={handleAddMed} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px', padding: '10px', background: 'var(--bg-page)', borderRadius: '10px' }}>
-                <input className="input-field" placeholder="Medication / Remedy Name" value={newMed.medicationName} onChange={(e) => setNewMed({ ...newMed, medicationName: e.target.value })} required />
-                <input className="input-field" placeholder="Dosage (e.g., 500mg / D3)" value={newMed.dosage} onChange={(e) => setNewMed({ ...newMed, dosage: e.target.value })} />
-                <input className="input-field" placeholder="Frequency (e.g., BID)" value={newMed.frequency} onChange={(e) => setNewMed({ ...newMed, frequency: e.target.value })} />
-                <button type="submit" style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save Medication</button>
+                <input className="input-field" placeholder={tr('Medication / Remedy Name', 'दवा / औषधि का नाम', 'औषधाचे नाव')} value={newMed.medicationName} onChange={(e) => setNewMed({ ...newMed, medicationName: e.target.value })} required />
+                <input className="input-field" placeholder={tr('Dosage (e.g., 500mg / D3)', 'खुराक (उदा. 500mg / D3)', 'मात्रा (उदा. 500mg / D3)')} value={newMed.dosage} onChange={(e) => setNewMed({ ...newMed, dosage: e.target.value })} />
+                <input className="input-field" placeholder={tr('Frequency (e.g., BID)', 'आवृत्ति (उदा. दिन में दो बार)', 'वारंवारता (उदा. दिवसातून दोनदा)')} value={newMed.frequency} onChange={(e) => setNewMed({ ...newMed, frequency: e.target.value })} />
+                <button type="submit" style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>{tr('Save Medication', 'दवा सहेजें', 'औषध जतन करा')}</button>
               </form>
             )}
             {patient.medications.length === 0 ? (
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No active medications logged.</div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{tr('No active medications logged.', 'कोई सक्रिय दवा दर्ज नहीं है।', 'कोणतीही सक्रिय औषधे नोंदवलेली नाहीत.')}</div>
             ) : (
               patient.medications.map((m) => (
                 <div key={m.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--border-light)', fontSize: '0.82rem', display: 'flex', justifyContent: 'space-between' }}>
@@ -920,7 +922,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                         setAmendModal({
                           entityType: 'medication',
                           entityId: m.id,
-                          label: `Amend Medication: ${m.medicationName}`,
+                          label: `${tr('Amend Medication:', 'दवा संशोधित करें:', 'औषध सुधारा:')} ${m.medicationName}`,
                           fields: {
                             medicationName: m.medicationName,
                             dosage: m.dosage || '',
@@ -929,9 +931,9 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                           },
                         })
                       }
-                      style={{ border: 'none', background: 'none', color: '#0F4C81', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                      style={{ border: 'none', background: 'none', color: 'var(--primary)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
                     >
-                      Amend
+                      {tr('Amend', 'संशोधित करें', 'सुधारा')}
                     </button>
                   )}
                 </div>
@@ -939,16 +941,16 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
             )}
           </div>
 
-          <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
-            <h4 style={{ margin: '0 0 10px', fontWeight: 800 }}>Doctor-Reviewed Treatment Plans ({allTreatmentPlans.length})</h4>
+          <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+            <h4 style={{ margin: '0 0 10px', fontWeight: 800 }}>{tr(`Doctor-Reviewed Treatment Plans (${allTreatmentPlans.length})`, `चिकित्सक-स्वीकृत उपचार योजनाएं (${allTreatmentPlans.length})`, `डॉक्टरांनी मंजूर केलेल्या उपचार योजना (${allTreatmentPlans.length})`)}</h4>
             {allTreatmentPlans.length === 0 ? (
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No saved treatment plans yet.</div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{tr('No saved treatment plans yet.', 'अभी तक कोई सहेजी गई उपचार योजना नहीं है।', 'अद्याप कोणतीही उपचार योजना जतन केलेली नाही.')}</div>
             ) : (
               allTreatmentPlans.map((tp: any) => (
                 <div key={tp.id} style={{ padding: '10px', borderRadius: '10px', border: '1px solid var(--border-light)', marginBottom: '8px', fontSize: '0.8rem' }}>
                   <div style={{ fontWeight: 700, display: 'flex', justifyContent: 'space-between' }}>
-                    <span>{new Date(tp.createdAt).toLocaleDateString()} • {tp.approvalStatus}</span>
-                    {tp.approvedAt && <span style={{ color: '#047857', fontSize: '0.72rem' }}>Reviewed {new Date(tp.approvedAt).toLocaleDateString()}</span>}
+                    <span>{new Date(tp.createdAt).toLocaleDateString()} • {trStatus(tp.approvalStatus)}</span>
+                    {tp.approvedAt && <span style={{ color: '#047857', fontSize: '0.72rem' }}>{tr('Reviewed', 'समीक्षित:', 'तपासलेले:')} {new Date(tp.approvedAt).toLocaleDateString()}</span>}
                   </div>
                   {tp.items?.map((it: any) => (
                     <div key={it.id} style={{ color: 'var(--text-muted)' }}>
@@ -965,21 +967,21 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
       {/* TAB 5: VITALS & INVESTIGATIONS */}
       {activeTab === 'vitals' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+          <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
               <div>
                 <h4 style={{ margin: 0, fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <HeartPulse size={16} color="#0D9488" /> Vitals &amp; Trend Summary ({patient.clinicalObservations.length})
+                  <HeartPulse size={16} color="#0D9488" /> {tr(`Vitals & Trend Summary (${patient.clinicalObservations.length})`, `वाइटल्स और ट्रेंड सारांश (${patient.clinicalObservations.length})`, `वाइटल्स व कल सारांश (${patient.clinicalObservations.length})`)}
                 </h4>
                 {latestVitals && prevVitals && (
                   <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '3px' }}>
-                    Trend vs prior: BP {prevVitals.bloodPressureSys || '-'}/{prevVitals.bloodPressureDia || '-'} → {latestVitals.bloodPressureSys || '-'}/{latestVitals.bloodPressureDia || '-'} • Weight {prevVitals.weightKg || '-'}kg → {latestVitals.weightKg || '-'}kg
+                    {tr('Trend vs prior:', 'पिछले से तुलना:', 'मागीलपेक्षा बदल:')} BP {prevVitals.bloodPressureSys || '-'}/{prevVitals.bloodPressureDia || '-'} → {latestVitals.bloodPressureSys || '-'}/{latestVitals.bloodPressureDia || '-'} • {tr('Weight', 'वज़न', 'वजन')} {prevVitals.weightKg || '-'}kg → {latestVitals.weightKg || '-'}kg
                   </div>
                 )}
               </div>
               {!isArchived && (
-                <button type="button" onClick={() => setShowVitalsForm(!showVitalsForm)} style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
-                  + Record Vitals
+                <button type="button" onClick={() => setShowVitalsForm(!showVitalsForm)} className="btn-primary" style={{ padding: '7px 14px', fontSize: '0.78rem', cursor: 'pointer' }}>
+                  {tr('+ Record Vitals', '+ वाइटल्स दर्ज करें', '+ वाइटल्स नोंदवा')}
                 </button>
               )}
             </div>
@@ -988,23 +990,23 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
               <form onSubmit={handleAddVitals} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px', marginBottom: '14px', padding: '12px', background: 'var(--bg-page)', borderRadius: '10px' }}>
                 <input className="input-field" type="number" placeholder="BP Sys" value={vitalsForm.bloodPressureSys} onChange={(e) => setVitalsForm({ ...vitalsForm, bloodPressureSys: e.target.value })} />
                 <input className="input-field" type="number" placeholder="BP Dia" value={vitalsForm.bloodPressureDia} onChange={(e) => setVitalsForm({ ...vitalsForm, bloodPressureDia: e.target.value })} />
-                <input className="input-field" type="number" placeholder="Pulse (bpm)" value={vitalsForm.heartRate} onChange={(e) => setVitalsForm({ ...vitalsForm, heartRate: e.target.value })} />
-                <input className="input-field" type="number" step="0.1" placeholder="Temp (°C)" value={vitalsForm.temperatureC} onChange={(e) => setVitalsForm({ ...vitalsForm, temperatureC: e.target.value })} />
+                <input className="input-field" type="number" placeholder={tr('Pulse (bpm)', 'नाड़ी (bpm)', 'नाडी (bpm)')} value={vitalsForm.heartRate} onChange={(e) => setVitalsForm({ ...vitalsForm, heartRate: e.target.value })} />
+                <input className="input-field" type="number" step="0.1" placeholder={tr('Temp (°C)', 'तापमान (°C)', 'तापमान (°C)')} value={vitalsForm.temperatureC} onChange={(e) => setVitalsForm({ ...vitalsForm, temperatureC: e.target.value })} />
                 <input className="input-field" type="number" placeholder="SpO2 (%)" value={vitalsForm.spo2} onChange={(e) => setVitalsForm({ ...vitalsForm, spo2: e.target.value })} />
-                <input className="input-field" type="number" step="0.1" placeholder="Height (cm)" value={vitalsForm.heightCm} onChange={(e) => setVitalsForm({ ...vitalsForm, heightCm: e.target.value })} />
-                <input className="input-field" type="number" step="0.1" placeholder="Weight (kg)" value={vitalsForm.weightKg} onChange={(e) => setVitalsForm({ ...vitalsForm, weightKg: e.target.value })} />
-                <button type="submit" style={{ padding: '8px 12px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save Vitals</button>
+                <input className="input-field" type="number" step="0.1" placeholder={tr('Height (cm)', 'ऊंचाई (cm)', 'उंची (cm)')} value={vitalsForm.heightCm} onChange={(e) => setVitalsForm({ ...vitalsForm, heightCm: e.target.value })} />
+                <input className="input-field" type="number" step="0.1" placeholder={tr('Weight (kg)', 'वज़न (kg)', 'वजन (kg)')} value={vitalsForm.weightKg} onChange={(e) => setVitalsForm({ ...vitalsForm, weightKg: e.target.value })} />
+                <button type="submit" style={{ padding: '8px 12px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>{tr('Save Vitals', 'वाइटल्स सहेजें', 'वाइटल्स जतन करा')}</button>
               </form>
             )}
 
             {patient.clinicalObservations.length === 0 ? (
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No vitals recorded yet.</div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{tr('No vitals recorded yet.', 'अभी तक कोई वाइटल्स दर्ज नहीं हैं।', 'अद्याप कोणतेही वाइटल्स नोंदवलेले नाहीत.')}</div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {patient.clinicalObservations.map((v) => (
                   <div key={v.id} style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-light)', fontSize: '0.82rem', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px' }}>
                     <div>
-                      <strong>BP:</strong> {v.bloodPressureSys || '-'}/{v.bloodPressureDia || '-'} • <strong>Pulse:</strong> {v.heartRate || '-'} • <strong>Temp:</strong> {v.temperatureC || '-'}°C • <strong>SpO2:</strong> {v.spo2 || '-'}% • <strong>BMI:</strong> {v.bmi || '-'}
+                      <strong>BP:</strong> {v.bloodPressureSys || '-'}/{v.bloodPressureDia || '-'} • <strong>{tr('Pulse:', 'नाड़ी:', 'नाडी:')}</strong> {v.heartRate || '-'} • <strong>{tr('Temp:', 'ताप:', 'तापमान:')}</strong> {v.temperatureC || '-'}°C • <strong>SpO2:</strong> {v.spo2 || '-'}% • <strong>BMI:</strong> {v.bmi || '-'}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                       <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{new Date(v.recordedAt).toLocaleString()}</span>
@@ -1015,7 +1017,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                             setAmendModal({
                               entityType: 'vital_observation',
                               entityId: v.id,
-                              label: 'Amend Vital Measurement',
+                              label: tr('Amend Vital Measurement', 'वाइटल माप संशोधित करें', 'वाइटल मोजमाप सुधारा'),
                               fields: {
                                 bloodPressureSys: v.bloodPressureSys ? String(v.bloodPressureSys) : '',
                                 bloodPressureDia: v.bloodPressureDia ? String(v.bloodPressureDia) : '',
@@ -1025,9 +1027,9 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                               },
                             })
                           }
-                          style={{ border: 'none', background: 'none', color: '#0F4C81', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                          style={{ border: 'none', background: 'none', color: 'var(--primary)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
                         >
-                          Amend
+                          {tr('Amend', 'संशोधित करें', 'सुधारा')}
                         </button>
                       )}
                     </div>
@@ -1037,20 +1039,20 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
             )}
           </div>
 
-          <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+          <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
             <h4 style={{ margin: '0 0 10px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <FlaskConical size={16} color="#0F4C81" /> Ordered &amp; Completed Investigations ({patientInvestigations.length})
+              <FlaskConical size={16} color="var(--primary)" /> {tr(`Ordered & Completed Investigations (${patientInvestigations.length})`, `निर्देशित व पूर्ण जांचें (${patientInvestigations.length})`, `सुचवलेल्या व पूर्ण तपासण्या (${patientInvestigations.length})`)}
             </h4>
             {patientInvestigations.length === 0 ? (
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No investigations ordered yet. Order tests inside any Consultation.</div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{tr('No investigations ordered yet. Order tests inside any Consultation.', 'अभी तक कोई जांच निर्देशित नहीं की गई। किसी भी परामर्श के भीतर टेस्ट जोड़ें।', 'अद्याप कोणतीही तपासणी सुचवलेली नाही. कोणत्याही सल्लामसलतीमध्ये चाचण्या जोडा.')}</div>
             ) : (
               patientInvestigations.map((inv: any) => (
                 <div key={inv.id} style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-light)', marginBottom: '8px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', fontSize: '0.82rem' }}>
                   <div>
-                    <strong>{inv.testName}</strong> <span style={{ color: 'var(--text-muted)' }}>({inv.urgency} • {inv.status})</span>
+                    <strong>{inv.testName}</strong> <span style={{ color: 'var(--text-muted)' }}>({trStatus(inv.urgency)} • {trStatus(inv.status)})</span>
                     {inv.resultSummary && (
                       <div style={{ marginTop: '3px', color: '#0F766E', fontWeight: 600 }}>
-                        Result: {inv.resultSummary} {inv.units || ''} {inv.referenceRange ? `(Ref: ${inv.referenceRange})` : ''}
+                        {tr('Result:', 'परिणाम:', 'निष्कर्ष:')} {inv.resultSummary} {inv.units || ''} {inv.referenceRange ? `(Ref: ${inv.referenceRange})` : ''}
                       </div>
                     )}
                   </div>
@@ -1063,7 +1065,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                           setAmendModal({
                             entityType: 'investigation',
                             entityId: inv.id,
-                            label: `Update / Amend Investigation: ${inv.testName}`,
+                            label: `${tr('Update / Amend Investigation:', 'जांच अपडेट/संशोधित करें:', 'तपासणी अद्यतनित करा:')} ${inv.testName}`,
                             fields: {
                               status: inv.status,
                               urgency: inv.urgency,
@@ -1073,9 +1075,9 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                             },
                           })
                         }
-                        style={{ border: 'none', background: 'none', color: '#0F4C81', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                        style={{ border: 'none', background: 'none', color: 'var(--primary)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
                       >
-                        Update / Amend
+                        {tr('Update / Amend', 'अपडेट / संशोधित करें', 'अद्यतनित / सुधारा')}
                       </button>
                     )}
                   </div>
@@ -1088,27 +1090,27 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
 
       {/* TAB 6: REPORTS & DOCUMENTS */}
       {activeTab === 'documents' && (
-        <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+        <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
           <h4 style={{ margin: '0 0 12px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <FileText size={16} color="#0F4C81" /> Reports &amp; Clinical Documents ({patient.medicalDocuments.length})
+            <FileText size={16} color="var(--primary)" /> {tr(`Reports & Clinical Documents (${patient.medicalDocuments.length})`, `रिपोर्ट और क्लिनिकल दस्तावेज़ (${patient.medicalDocuments.length})`, `अहवाल आणि क्लिनिकल कागदपत्रे (${patient.medicalDocuments.length})`)}
           </h4>
           {!isArchived && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '14px', alignItems: 'center' }}>
               <select className="input-field" value={docType} onChange={(e) => setDocType(e.target.value)} style={{ width: '160px' }}>
-                <option value="lab_report">Lab Report</option>
-                <option value="prescription">Prior Prescription</option>
-                <option value="discharge_summary">Discharge Summary</option>
-                <option value="other">Other Clinical Document</option>
+                <option value="lab_report">{tr('Lab Report', 'लैब रिपोर्ट', 'लॅब अहवाल')}</option>
+                <option value="prescription">{tr('Prior Prescription', 'पिछला पर्चा', 'पूर्वीची औषध चिठ्ठी')}</option>
+                <option value="discharge_summary">{tr('Discharge Summary', 'डिस्चार्ज सारांश', 'डिस्चार्ज सारांश')}</option>
+                <option value="other">{tr('Other Clinical Document', 'अन्य क्लिनिकल दस्तावेज़', 'इतर क्लिनिकल कागदपत्र')}</option>
               </select>
-              <input className="input-field" placeholder="Notes (optional)" value={docNotes} onChange={(e) => setDocNotes(e.target.value)} style={{ flex: 1, minWidth: '160px' }} />
+              <input className="input-field" placeholder={tr('Notes (optional)', 'नोट्स (वैकल्पिक)', 'नोंदी (ऐच्छिक)')} value={docNotes} onChange={(e) => setDocNotes(e.target.value)} style={{ flex: 1, minWidth: '160px' }} />
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: '10px', background: '#157A8C', color: '#FFFFFF', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}>
-                <Upload size={14} /> {uploadingDoc ? 'Uploading...' : 'Upload PDF / Image'}
+                <Upload size={14} /> {uploadingDoc ? tr('Uploading...', 'अपलोड हो रहा है...', 'अपलोड होत आहे...') : tr('Upload PDF / Image', 'PDF / इमेज अपलोड करें', 'PDF / इमेज अपलोड करा')}
                 <input type="file" accept=".pdf,image/png,image/jpeg,image/webp" onChange={handleFileUpload} disabled={uploadingDoc} style={{ display: 'none' }} />
               </label>
             </div>
           )}
           {patient.medicalDocuments.length === 0 ? (
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No reports uploaded yet.</div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{tr('No reports uploaded yet.', 'अभी तक कोई रिपोर्ट अपलोड नहीं हुई है।', 'अद्याप कोणताही अहवाल अपलोड केलेला नाही.')}</div>
           ) : (
             patient.medicalDocuments.map((doc) => (
               <div key={doc.id} style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--border-light)', marginBottom: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -1121,7 +1123,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                   </div>
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <button type="button" onClick={() => handleOpenDocument(doc.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: '1px solid #BAE6FD', background: '#E0F2FE', color: '#0369A1', fontWeight: 700, fontSize: '0.76rem', cursor: 'pointer' }}>
-                      <Eye size={13} /> View / Download
+                      <Eye size={13} /> {tr('View / Download', 'देखें / डाउनलोड', 'पहा / डाउनलोड करा')}
                     </button>
                     {!isArchived && (
                       <button
@@ -1131,20 +1133,20 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#0B2D3E', color: '#FFFFFF', fontWeight: 700, fontSize: '0.76rem', cursor: 'pointer' }}
                       >
                         {analyzingDocId === doc.id ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-                        <span>{analyzingDocId === doc.id ? 'Analyzing...' : 'Analyze Report'}</span>
+                        <span>{analyzingDocId === doc.id ? tr('Analyzing...', 'विश्लेषण हो रहा है...', 'विश्लेषण सुरू आहे...') : tr('Analyze Report', 'रिपोर्ट विश्लेषण', 'अहवाल विश्लेषण करा')}</span>
                       </button>
                     )}
                   </div>
                 </div>
                 {doc.aiAnalysisResult && (
-                  <div style={{ padding: '10px', borderRadius: '8px', background: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: '0.78rem' }}>
-                    <div style={{ fontWeight: 800, color: '#0F4C81', marginBottom: '4px' }}>
-                      AI Report Analysis ({doc.aiAnalysisResult.reportType || doc.documentType}) — Clinician Review Required
+                  <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-elevated)', border: '1px solid var(--border-light)', fontSize: '0.78rem' }}>
+                    <div style={{ fontWeight: 800, color: 'var(--primary)', marginBottom: '4px' }}>
+                      {tr(`AI Report Analysis (${doc.aiAnalysisResult.reportType || doc.documentType}) — Clinician Review Required`, `एआई रिपोर्ट विश्लेषण (${doc.aiAnalysisResult.reportType || doc.documentType}) — चिकित्सक समीक्षा आवश्यक`, `एआय अहवाल विश्लेषण (${doc.aiAnalysisResult.reportType || doc.documentType}) — डॉक्टरांचे पुनरावलोकन आवश्यक`)}
                     </div>
                     {doc.aiAnalysisResult.summary && <div style={{ marginBottom: '4px' }}>{doc.aiAnalysisResult.summary}</div>}
                     {Array.isArray(doc.aiAnalysisResult.flaggedValues) && doc.aiAnalysisResult.flaggedValues.length > 0 && (
                       <div style={{ color: '#991B1B', fontWeight: 600 }}>
-                        Flagged: {doc.aiAnalysisResult.flaggedValues.join('; ')}
+                        {tr('Flagged:', 'चिह्नित:', 'चिन्हांकित:')} {doc.aiAnalysisResult.flaggedValues.join('; ')}
                       </div>
                     )}
                     {doc.aiAnalysisResult.uncertaintyNotice && (
@@ -1160,29 +1162,29 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
 
       {/* TAB 7: PATIENT-SPECIFIC AI CONVERSATIONS */}
       {activeTab === 'ai_conversations' && (
-        <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+        <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
             <h4 style={{ margin: 0, fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <MessageSquareHeart size={16} color="#0D9488" /> Patient AI Conversations ({aiConversations.length})
+              <MessageSquareHeart size={16} color="#0D9488" /> {tr(`Patient AI Conversations (${aiConversations.length})`, `रोगी एआई संवाद (${aiConversations.length})`, `रुग्ण एआय संभाषणे (${aiConversations.length})`)}
             </h4>
             {onAskAiAboutPatient && !isArchived && (
-              <button type="button" onClick={() => onAskAiAboutPatient(patient.id, consultations[0]?.id || null)} style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#0B2D3E', color: '#FFF', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
-                + New Patient Conversation
+              <button type="button" onClick={() => onAskAiAboutPatient(patient.id, consultations[0]?.id || null)} className="btn-primary" style={{ padding: '7px 14px', fontSize: '0.78rem', cursor: 'pointer' }}>
+                {tr('+ New Patient Conversation', '+ नया रोगी संवाद', '+ नवीन रुग्ण संभाषण')}
               </button>
             )}
           </div>
           {aiConversations.length === 0 ? (
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No patient-specific AI conversations yet.</div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{tr('No patient-specific AI conversations yet.', 'अभी तक कोई रोगी-विशिष्ट एआई संवाद नहीं।', 'अद्याप कोणतेही रुग्ण-विशिष्ट एआय संभाषण नाही.')}</div>
           ) : (
             aiConversations.map((c) => (
               <div key={c.id} style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-light)', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>{c.title || 'Consultation AI Thread'}</div>
+                  <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>{c.title || tr('Consultation AI Thread', 'परामर्श एआई थ्रेड', 'सल्लामसलत एआय संवाद')}</div>
                   <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{new Date(c.updatedAt).toLocaleString()}</div>
                 </div>
                 {c.consultationId && (
-                  <button type="button" onClick={() => openConsultation(c.consultationId)} style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}>
-                    Resume Consultation
+                  <button type="button" onClick={() => openConsultation(c.consultationId)} style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-elevated)', color: 'var(--text-main)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}>
+                    {tr('Resume Consultation', 'परामर्श फिर से शुरू करें', 'सल्लामसलत सुरू ठेवा')}
                   </button>
                 )}
               </div>
@@ -1193,19 +1195,19 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
 
       {/* TAB 8: FOLLOW-UPS */}
       {activeTab === 'followups' && (
-        <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+        <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
             <h4 style={{ margin: 0, fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <CalendarClock size={16} color="#0D9488" /> Follow-ups &amp; Appointments ({followUps.length})
+              <CalendarClock size={16} color="#0D9488" /> {tr(`Follow-ups & Appointments (${followUps.length})`, `फॉलो-अप व अपॉइंटमेंट (${followUps.length})`, `फॉलो-अप व अपॉइंटमेंट्स (${followUps.length})`)}
             </h4>
             {!isArchived && (
-              <button type="button" onClick={() => setShowFollowUpModal(true)} style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
-                + Schedule Follow-up
+              <button type="button" onClick={() => setShowFollowUpModal(true)} className="btn-primary" style={{ padding: '7px 14px', fontSize: '0.78rem', cursor: 'pointer' }}>
+                {tr('+ Schedule Follow-up', '+ फॉलो-अप निर्धारित करें', '+ फॉलो-अप निश्चित करा')}
               </button>
             )}
           </div>
           {followUps.length === 0 ? (
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>No follow-ups scheduled for this patient.</div>
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{tr('No follow-ups scheduled for this patient.', 'इस रोगी के लिए कोई फॉलो-अप निर्धारित नहीं है।', 'या रुग्णासाठी कोणताही फॉलो-अप नियोजित नाही.')}</div>
           ) : (
             followUps.map((f) => (
               <div key={f.id} style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-light)', marginBottom: '8px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', fontSize: '0.82rem' }}>
@@ -1214,7 +1216,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ padding: '3px 8px', borderRadius: '999px', background: '#E0F2FE', color: '#0369A1', fontSize: '0.72rem', fontWeight: 700 }}>
-                    {f.status}
+                    {trStatus(f.status)}
                   </span>
                   {f.status === 'scheduled' && !isArchived && (
                     <>
@@ -1226,7 +1228,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                         }}
                         style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #84E1BC', background: '#DEF7EC', color: '#03543F', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
                       >
-                        Complete
+                        {tr('Complete', 'पूर्ण करें', 'पूर्ण करा')}
                       </button>
                       <button
                         type="button"
@@ -1236,7 +1238,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                         }}
                         style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #FECACA', background: '#FEE2E2', color: '#991B1B', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
                       >
-                        Cancel
+                        {tr('Cancel', 'रद्द करें', 'रद्द करा')}
                       </button>
                     </>
                   )}
@@ -1250,23 +1252,27 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
       {/* Archive Patient Modal */}
       {showArchiveModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', zIndex: 95, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={() => setShowArchiveModal(false)}>
-          <form onSubmit={handleArchiveSubmit} onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '16px', padding: '20px', width: '100%', maxWidth: '420px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#991B1B' }}>Archive Patient Record</h3>
+          <form onSubmit={handleArchiveSubmit} onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '20px', width: '100%', maxWidth: '420px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#991B1B' }}>{tr('Archive Patient Record', 'रोगी रिकॉर्ड संग्रहीत करें', 'रुग्ण नोंद संग्रहित करा')}</h3>
             <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              Archiving removes {patient.fullName} from active patient searches while preserving all consultations, lab documents, and AI history.
+              {tr(
+                `Archiving removes ${patient.fullName} from active patient searches while preserving all consultations, lab documents, and AI history.`,
+                `संग्रहीत करने से ${patient.fullName} सक्रिय खोजों से हट जाएंगे लेकिन सभी परामर्श, लैब रिपोर्ट और एआई इतिहास सुरक्षित रहेंगे।`,
+                `संग्रहित केल्यास ${patient.fullName} सक्रिय शोधांमधून काढले जातील, पण सर्व सल्लामसलत, लॅब कागदपत्रे आणि एआय इतिहास सुरक्षित राहतील.`
+              )}
             </p>
             <input
               required
               minLength={3}
               value={archiveReason}
               onChange={(e) => setArchiveReason(e.target.value)}
-              placeholder="Reason for archive (e.g., Duplicate record, inactive patient)"
+              placeholder={tr('Reason for archive (e.g., Duplicate record, inactive patient)', 'संग्रहीत करने का कारण (उदा. डुप्लिकेट रिकॉर्ड)', 'संग्रहित करण्याचे कारण (उदा. दुबार नोंद)')}
               className="input-field"
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button type="button" onClick={() => setShowArchiveModal(false)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>Cancel</button>
+              <button type="button" onClick={() => setShowArchiveModal(false)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer' }}>{tr('Cancel', 'रद्द करें', 'रद्द करा')}</button>
               <button type="submit" disabled={archiving} style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#DC2626', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
-                {archiving ? 'Archiving...' : 'Confirm Archive'}
+                {archiving ? tr('Archiving...', 'संग्रहीत हो रहा है...', 'संग्रहित होत आहे...') : tr('Confirm Archive', 'संग्रह पुष्टि करें', 'संग्रह निश्चित करा')}
               </button>
             </div>
           </form>
@@ -1276,7 +1282,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
       {/* Audited Amendment Modal */}
       {amendModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', zIndex: 95, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={() => setAmendModal(null)}>
-          <form onSubmit={handleAmendSubmit} onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '16px', padding: '20px', width: '100%', maxWidth: '460px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <form onSubmit={handleAmendSubmit} onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '20px', width: '100%', maxWidth: '460px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800 }}>{amendModal.label}</h3>
             {Object.entries(amendModal.fields).map(([key, val]) => (
               <div key={key}>
@@ -1295,20 +1301,20 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
               </div>
             ))}
             <div>
-              <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, marginBottom: '3px' }}>Clinical Reason for Amendment *</label>
+              <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, marginBottom: '3px' }}>{tr('Clinical Reason for Amendment *', 'संशोधन का क्लिनिकल कारण *', 'सुधारणेचे क्लिनिकल कारण *')}</label>
               <input
                 required
                 minLength={3}
                 className="input-field"
                 value={amendReason}
                 onChange={(e) => setAmendReason(e.target.value)}
-                placeholder="Reason for correction (audit-logged)"
+                placeholder={tr('Reason for correction (audit-logged)', 'सुधार का कारण (ऑडिट-लॉग्ड)', 'सुधारणेचे कारण (ऑडिट-लॉग्ड)')}
               />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button type="button" onClick={() => setAmendModal(null)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>Cancel</button>
-              <button type="submit" disabled={amending} style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#0F4C81', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
-                {amending ? 'Recording...' : 'Save Amendment'}
+              <button type="button" onClick={() => setAmendModal(null)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer' }}>{tr('Cancel', 'रद्द करें', 'रद्द करा')}</button>
+              <button type="submit" disabled={amending} className="btn-primary" style={{ padding: '7px 14px', fontWeight: 700, cursor: 'pointer' }}>
+                {amending ? tr('Recording...', 'दर्ज हो रहा है...', 'नोंदवत आहे...') : tr('Save Amendment', 'संशोधन सहेजें', 'सुधारणा जतन करा')}
               </button>
             </div>
           </form>
@@ -1318,14 +1324,14 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
       {/* Quick Follow-Up Modal */}
       {showFollowUpModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={() => setShowFollowUpModal(false)}>
-          <form onSubmit={handleScheduleFollowUp} onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '16px', padding: '20px', width: '100%', maxWidth: '400px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Schedule Follow-up: {patient.fullName}</h3>
+          <form onSubmit={handleScheduleFollowUp} onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '20px', width: '100%', maxWidth: '400px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>{tr('Schedule Follow-up:', 'फॉलो-अप निर्धारित करें:', 'फॉलो-अप निश्चित करा:')} {patient.fullName}</h3>
             <input type="date" value={followUpForm.scheduledDate} onChange={(e) => setFollowUpForm({ ...followUpForm, scheduledDate: e.target.value })} required className="input-field" />
             <input type="time" value={followUpForm.scheduledTime} onChange={(e) => setFollowUpForm({ ...followUpForm, scheduledTime: e.target.value })} className="input-field" />
-            <input value={followUpForm.purpose} onChange={(e) => setFollowUpForm({ ...followUpForm, purpose: e.target.value })} placeholder="Follow-up purpose" required className="input-field" />
+            <input value={followUpForm.purpose} onChange={(e) => setFollowUpForm({ ...followUpForm, purpose: e.target.value })} placeholder={tr('Follow-up purpose', 'फॉलो-अप का उद्देश्य', 'फॉलो-अपचा हेतू')} required className="input-field" />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button type="button" onClick={() => setShowFollowUpModal(false)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>Cancel</button>
-              <button type="submit" style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save</button>
+              <button type="button" onClick={() => setShowFollowUpModal(false)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer' }}>{tr('Cancel', 'रद्द करें', 'रद्द करा')}</button>
+              <button type="submit" className="btn-primary" style={{ padding: '7px 14px', fontWeight: 700, cursor: 'pointer' }}>{tr('Save', 'सहेजें', 'जतन करा')}</button>
             </div>
           </form>
         </div>

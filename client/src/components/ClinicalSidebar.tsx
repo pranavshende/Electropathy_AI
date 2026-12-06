@@ -64,7 +64,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
   onLanguageChange,
 }) => {
   const { theme, toggleTheme } = useTheme();
-  const { language, setLanguage } = useTranslation();
+  const { language, setLanguage, t, tr } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -134,7 +134,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#F1F5F9', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}
       >
         <UserIcon size={14} color="#5EEAD4" />
-        <span>My Profile</span>
+        <span>{tr('My Profile', 'मेरी प्रोफ़ाइल', 'माझी प्रोफाइल')}</span>
       </button>
 
       <button
@@ -144,13 +144,13 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#F1F5F9', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}
       >
         <Building2 size={14} color="#5EEAD4" />
-        <span>Clinic Information</span>
+        <span>{tr('Clinic Information', 'क्लिनिक जानकारी', 'क्लिनिक माहिती')}</span>
       </button>
 
       <div style={{ padding: '6px 10px', display: 'flex', flexDirection: 'column', gap: '5px', borderTop: '1px solid rgba(255,255,255,0.08)', borderBottom: '1px solid rgba(255,255,255,0.08)', margin: '2px 0' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: '#CBD5E1', fontWeight: 600 }}>
           <Languages size={13} color="#5EEAD4" />
-          <span>Language</span>
+          <span>{tr('Language', 'भाषा', 'भाषा')}</span>
         </div>
         <div style={{ display: 'flex', background: 'rgba(255,255,255,0.08)', padding: '2px', borderRadius: '7px' }}>
           {(['en', 'hi', 'mr'] as Language[]).map((lang) => (
@@ -170,7 +170,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
                 color: language === lang ? '#FFFFFF' : '#94A3B8',
               }}
             >
-              {lang.toUpperCase()}
+              {lang === 'en' ? 'EN' : lang === 'hi' ? 'हिं' : 'मरा'}
             </button>
           ))}
         </div>
@@ -195,9 +195,11 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
         >
           <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             {theme === 'dark' ? <Sun size={13} color="#FDE047" /> : <Moon size={13} color="#BAE6FD" />}
-            <span>Appearance</span>
+            <span>{tr('Appearance', 'थीम', 'थीम')}</span>
           </span>
-          <span style={{ fontSize: '0.68rem', color: '#94A3B8' }}>{theme === 'dark' ? 'Dark' : 'Light'}</span>
+          <span style={{ fontSize: '0.68rem', color: '#94A3B8' }}>
+            {theme === 'dark' ? tr('Dark', 'डार्क', 'गडद') : tr('Light', 'लाइट', 'प्रकाशमान')}
+          </span>
         </button>
       </div>
 
@@ -208,7 +210,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#F1F5F9', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}
       >
         <ShieldCheck size={14} color="#5EEAD4" />
-        <span>Account Security</span>
+        <span>{tr('Account Security', 'खाता सुरक्षा', 'खाते सुरक्षा')}</span>
       </button>
 
       <button
@@ -218,7 +220,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#F1F5F9', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}
       >
         <Lock size={14} color="#5EEAD4" />
-        <span>Change Password</span>
+        <span>{tr('Change Password', 'पासवर्ड बदलें', 'पासवर्ड बदला')}</span>
       </button>
 
       <button
@@ -248,7 +250,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
         }}
       >
         <LogOut size={14} />
-        <span>Sign Out</span>
+        <span>{t.common.signOut}</span>
       </button>
     </div>
   );
@@ -295,9 +297,9 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
             {(!collapsed || isMobileDrawer) && (
               <div style={{ overflow: 'hidden' }}>
                 <div className="font-editorial" style={{ fontWeight: 600, fontSize: '1.08rem', color: '#F8FAFC', whiteSpace: 'nowrap', letterSpacing: '-0.01em' }}>
-                  Electropathy AI
+                  {t.common.appTitle}
                 </div>
-                <div style={{ fontSize: '0.68rem', color: '#93A1B1', fontWeight: 500, letterSpacing: '0.03em' }}>Clinical Workspace</div>
+                <div style={{ fontSize: '0.68rem', color: '#93A1B1', fontWeight: 500, letterSpacing: '0.03em' }}>{t.nav.workspace}</div>
               </div>
             )}
           </div>
@@ -332,12 +334,13 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
           {PRIMARY_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
+            const label = t.nav[item.id];
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => handleSelect(item.id)}
-                title={collapsed && !isMobileDrawer ? item.label : undefined}
+                title={collapsed && !isMobileDrawer ? label : undefined}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -358,7 +361,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
                 }}
               >
                 <Icon size={16} style={{ flexShrink: 0, color: active ? '#5EEAD4' : 'currentColor', opacity: active ? 1 : 0.8 }} />
-                {(!collapsed || isMobileDrawer) && <span style={{ whiteSpace: 'nowrap' }}>{item.label}</span>}
+                {(!collapsed || isMobileDrawer) && <span style={{ whiteSpace: 'nowrap' }}>{label}</span>}
               </button>
             );
           })}
@@ -431,7 +434,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
                   {user.fullName || 'Doctor'}
                 </div>
                 <div style={{ fontSize: '0.68rem', color: '#94A3B8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {user.doctorProfile?.clinicName || 'Profile & Preferences'}
+                  {user.doctorProfile?.clinicName || tr('Profile & Preferences', 'प्रोफ़ाइल व प्राथमिकताएं', 'प्रोफाइल व प्राधान्ये')}
                 </div>
               </div>
             )}
@@ -504,7 +507,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
               alt="Electropathy AI"
               style={{ width: '28px', height: '28px', borderRadius: '7px', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.16)' }}
             />
-            <div className="font-editorial" style={{ fontWeight: 700, fontSize: '1rem', color: '#F8FAFC' }}>Electropathy AI</div>
+            <div className="font-editorial" style={{ fontWeight: 700, fontSize: '1rem', color: '#F8FAFC' }}>{t.common.appTitle}</div>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -522,7 +525,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
               cursor: 'pointer',
             }}
           >
-            AI Assistant
+            {t.nav.ai_assistant}
           </button>
           <button
             type="button"

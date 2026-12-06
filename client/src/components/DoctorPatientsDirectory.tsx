@@ -5,7 +5,6 @@ import { DoctorPatientRegistrationModal } from './DoctorPatientRegistrationModal
 import { PatientClinicalProfile } from './PatientClinicalProfile';
 import {
   Search,
-  UserPlus,
   Users,
   AlertTriangle,
   FileText,
@@ -14,6 +13,7 @@ import {
   Loader2,
   Calendar,
 } from 'lucide-react';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface DoctorPatientsDirectoryProps {
   initialPatientId?: string | null;
@@ -28,6 +28,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
   onClearInitial,
   onAskAiAboutPatient,
 }) => {
+  const { tr, trStatus } = useTranslation();
   const [patients, setPatients] = useState<DoctorPatientSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -81,9 +82,9 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
 
   if (loadingProfile) {
     return (
-      <div style={{ padding: '60px', textAlign: 'center', color: '#0F4C81', fontWeight: 600 }}>
+      <div style={{ padding: '60px', textAlign: 'center', color: 'var(--primary)', fontWeight: 600 }}>
         <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px' }} />
-        Loading patient clinical profile...
+        {tr('Loading patient clinical profile...', 'रोगी का क्लिनिकल प्रोफ़ाइल लोड हो रहा है...', 'रुग्णाचे क्लिनिकल प्रोफाइल लोड होत आहे...')}
       </div>
     );
   }
@@ -122,10 +123,14 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
         <div>
           <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Users size={22} color="#0D9488" />
-            <span>Patients ({total})</span>
+            <span>{tr('Patients', 'रोगी', 'रुग्ण')} ({total})</span>
           </h2>
           <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-            Manage your registered clinic patients, vitals, clinical history, and consultations
+            {tr(
+              'Manage your registered clinic patients, vitals, clinical history, and consultations',
+              'अपने पंजीकृत क्लिनिक रोगियों, वाइटल्स, क्लिनिकल इतिहास और परामर्शों का प्रबंधन करें',
+              'तुमच्या नोंदणीकृत क्लिनिक रुग्णांची माहिती, वाइटल्स, क्लिनिकल इतिहास आणि सल्लामसलती व्यवस्थापित करा'
+            )}
           </div>
         </div>
 
@@ -141,8 +146,8 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
             fontSize: '0.84rem',
           }}
         >
-          <UserPlus size={15} />
-          <span>+ Add Patient</span>
+          <Users size={15} />
+          <span>{tr('+ Add Patient', '+ रोगी जोड़ें', '+ रुग्ण जोडा')}</span>
         </button>
       </div>
 
@@ -180,7 +185,11 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
           <Search size={15} color="#5C6773" />
           <input
             type="text"
-            placeholder="Search by patient name, patient ID (PAT-...), or phone..."
+            placeholder={tr(
+              'Search by patient name, patient ID (PAT-...), or phone...',
+              'रोगी के नाम, आईडी (PAT-...) या फ़ोन से खोजें...',
+              'रुग्णाचे नाव, आयडी (PAT-...) किंवा फोनवरून शोधा...'
+            )}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             style={{
@@ -204,10 +213,10 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
           }}
           style={{ width: '140px', padding: '9px 10px' }}
         >
-          <option value="all">All Genders</option>
-          <option value="male">Male</option>
-          <option value="female">Female</option>
-          <option value="other">Other</option>
+          <option value="all">{tr('All Genders', 'सभी लिंग', 'सर्व लिंग')}</option>
+          <option value="male">{trStatus('male')}</option>
+          <option value="female">{trStatus('female')}</option>
+          <option value="other">{trStatus('other')}</option>
         </select>
 
         <div style={{ display: 'flex', background: 'var(--bg-subtle)', padding: '3px', borderRadius: '10px', border: '1px solid var(--border-light)' }}>
@@ -230,7 +239,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
                 color: archivedFilter === mode ? '#FFFFFF' : 'var(--text-muted)',
               }}
             >
-              {mode === 'active' ? 'Active' : 'Archived'}
+              {mode === 'active' ? trStatus('active') : trStatus('archived')}
             </button>
           ))}
         </div>
@@ -248,7 +257,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
             cursor: 'pointer',
           }}
         >
-          Search
+          {tr('Search', 'खोजें', 'शोधा')}
         </button>
       </form>
 
@@ -256,13 +265,13 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
       {loading ? (
         <div style={{ padding: '48px', textAlign: 'center', color: 'var(--text-muted)' }}>
           <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px' }} />
-          Loading patients...
+          {tr('Loading patients...', 'रोगी लोड हो रहे हैं...', 'रुग्ण यादी लोड होत आहे...')}
         </div>
       ) : patients.length === 0 ? (
         <div
           className="theme-card"
           style={{
-            backgroundColor: '#FFFFFF',
+            backgroundColor: 'var(--bg-surface)',
             borderRadius: '16px',
             border: '1px dashed var(--border-medium)',
             padding: '48px 24px',
@@ -270,9 +279,15 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
           }}
         >
           <Users size={34} color="#94A3B8" style={{ margin: '0 auto 10px' }} />
-          <div style={{ fontWeight: 700, color: 'var(--text-main)', marginBottom: '4px' }}>No matching patients found</div>
+          <div style={{ fontWeight: 700, color: 'var(--text-main)', marginBottom: '4px' }}>
+            {tr('No matching patients found', 'कोई मेल खाने वाला रोगी नहीं मिला', 'जुळणारे रुग्ण आढळले नाहीत')}
+          </div>
           <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '14px' }}>
-            Register a patient to begin recording clinical history, vitals, and consultations.
+            {tr(
+              'Register a patient to begin recording clinical history, vitals, and consultations.',
+              'क्लिनिकल इतिहास, वाइटल्स और परामर्श दर्ज करना शुरू करने के लिए रोगी को पंजीकृत करें।',
+              'क्लिनिकल इतिहास, वाइटल्स आणि सल्लामसलत नोंदवण्यासाठी रुग्णाची नोंदणी करा.'
+            )}
           </div>
           <button
             type="button"
@@ -287,7 +302,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
               cursor: 'pointer',
             }}
           >
-            + Add First Patient
+            {tr('+ Add First Patient', '+ पहला रोगी जोड़ें', '+ पहिला रुग्ण जोडा')}
           </button>
         </div>
       ) : (
@@ -303,7 +318,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
                   onClick={() => openPatientProfile(p.id, false)}
                   className="theme-card"
                   style={{
-                    backgroundColor: '#FFFFFF',
+                    backgroundColor: 'var(--bg-surface)',
                     borderRadius: '14px',
                     border: '1px solid var(--border-light)',
                     padding: '16px',
@@ -318,8 +333,8 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
                       <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--text-main)' }}>{p.fullName}</div>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
                         <strong style={{ color: '#0D9488' }}>{p.patientCode}</strong>
-                        {p.age ? ` • ${p.age} yrs` : ''}
-                        {p.gender ? ` • ${p.gender}` : ''}
+                        {p.age ? ` • ${p.age} ${tr('yrs', 'वर्ष', 'वर्षे')}` : ''}
+                        {p.gender ? ` • ${trStatus(p.gender)}` : ''}
                         {p.city ? ` • ${p.city}` : ''}
                       </div>
                     </div>
@@ -328,11 +343,16 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
 
                   <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                     <span>
-                      Last Consultation: <strong>{lastConsult?.visitDate ? new Date(lastConsult.visitDate).toLocaleDateString() : 'None yet'}</strong>
+                      {tr('Last Consultation:', 'पिछला परामर्श:', 'मागील सल्लामसलत:')}{' '}
+                      <strong>
+                        {lastConsult?.visitDate
+                          ? new Date(lastConsult.visitDate).toLocaleDateString()
+                          : tr('None yet', 'अभी कोई नहीं', 'अद्याप नाही')}
+                      </strong>
                     </span>
                     {nextFollowUp?.scheduledDate && (
-                      <span style={{ color: '#0369A1', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <Calendar size={12} /> Follow-up: {new Date(nextFollowUp.scheduledDate).toLocaleDateString()}
+                      <span style={{ color: 'var(--primary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <Calendar size={12} /> {tr('Follow-up:', 'फ़ॉलो-अप:', 'पाठपुरावा:')} {new Date(nextFollowUp.scheduledDate).toLocaleDateString()}
                       </span>
                     )}
                   </div>
@@ -347,7 +367,9 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
                         fontWeight: 700,
                       }}
                     >
-                      {p.consentStatus === 'consented' ? 'Active' : 'Consent Pending'}
+                      {p.consentStatus === 'consented'
+                        ? trStatus('active')
+                        : tr('Consent Pending', 'सहमति लंबित', 'संमती प्रलंबित')}
                     </span>
                     {p.allergies && p.allergies.length > 0 && (
                       <span
@@ -363,7 +385,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
                         }}
                       >
                         <AlertTriangle size={11} />
-                        {p.allergies.length} Allergy
+                        {p.allergies.length} {tr('Allergy', 'एलर्जी', 'अ‍ॅलर्जी')}
                       </span>
                     )}
                     {latestVitals && (
@@ -381,8 +403,8 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
                       >
                         <HeartPulse size={11} />
                         {latestVitals.bloodPressureSys && latestVitals.bloodPressureDia
-                          ? `BP ${latestVitals.bloodPressureSys}/${latestVitals.bloodPressureDia}`
-                          : 'Vitals Logged'}
+                          ? `${tr('BP', 'बीपी', 'रक्तदाब')} ${latestVitals.bloodPressureSys}/${latestVitals.bloodPressureDia}`
+                          : tr('Vitals Logged', 'वाइटल्स दर्ज', 'वाइटल्स नोंदवले')}
                       </span>
                     )}
                     <span
@@ -392,13 +414,13 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
                         gap: '4px',
                         padding: '3px 8px',
                         borderRadius: '999px',
-                        background: '#F1F5F9',
-                        color: '#475569',
+                        background: 'var(--bg-subtle)',
+                        color: 'var(--text-muted)',
                         fontWeight: 600,
                       }}
                     >
                       <FileText size={11} />
-                      {p._count?.medicalDocuments || 0} Reports
+                      {p._count?.medicalDocuments || 0} {tr('Reports', 'रिपोर्ट', 'अहवाल')}
                     </span>
                   </div>
                 </div>
@@ -408,14 +430,14 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
 
           {totalPages > 1 && (
             <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', marginTop: '18px' }}>
-              <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', cursor: 'pointer' }}>
-                Previous
+              <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)', cursor: 'pointer' }}>
+                {tr('Previous', 'पिछला', 'मागील')}
               </button>
               <span style={{ alignSelf: 'center', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                Page {page} of {totalPages}
+                {tr(`Page ${page} of ${totalPages}`, `पृष्ठ ${page} / ${totalPages}`, `पान ${page} / ${totalPages}`)}
               </span>
-              <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', cursor: 'pointer' }}>
-                Next
+              <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)', cursor: 'pointer' }}>
+                {tr('Next', 'अगला', 'पुढील')}
               </button>
             </div>
           )}

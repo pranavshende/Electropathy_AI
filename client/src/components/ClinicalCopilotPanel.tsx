@@ -38,28 +38,32 @@ interface ClinicalCopilotPanelProps {
   intakeIncomplete?: boolean;
 }
 
-function formatReadableExtraction(entityType: string, data: Record<string, any>): { label: string; summary: string } {
+function formatReadableExtraction(
+  entityType: string,
+  data: Record<string, any>,
+  tr: (en: string, hi: string, mr: string) => string
+): { label: string; summary: string } {
   const labels: Record<string, string> = {
-    allergy: 'Allergy',
-    symptom: 'Symptom',
-    medical_history: 'Medical History',
-    medication: 'Medication',
-    vital_observation: 'Vital Sign',
+    allergy: tr('Allergy', 'एलर्जी', 'अ‍ॅलर्जी'),
+    symptom: tr('Symptom', 'लक्षण', 'लक्षण'),
+    medical_history: tr('Medical History', 'चिकित्सा इतिहास', 'वैद्यकीय इतिहास'),
+    medication: tr('Medication', 'दवा', 'औषध'),
+    vital_observation: tr('Vital Sign', 'वाइटल संकेत', 'वाइटल नोंद'),
   };
   const parts: string[] = [];
-  if (data?.allergen) parts.push(`Allergen: ${data.allergen}`);
-  if (data?.symptom) parts.push(`Symptom: ${data.symptom}`);
-  if (data?.condition) parts.push(`Condition: ${data.condition}`);
-  if (data?.medicationName || data?.name) parts.push(`Medication: ${data.medicationName || data.name}`);
-  if (data?.bloodPressureSys || data?.bloodPressureDia) parts.push(`BP: ${data.bloodPressureSys || '?'}/${data.bloodPressureDia || '?'} mmHg`);
-  if (data?.heartRate) parts.push(`HR: ${data.heartRate} bpm`);
-  if (data?.temperatureC) parts.push(`Temp: ${data.temperatureC}°C`);
+  if (data?.allergen) parts.push(`${tr('Allergen:', 'एलर्जेन:', 'अ‍ॅलर्जी घटक:')} ${data.allergen}`);
+  if (data?.symptom) parts.push(`${tr('Symptom:', 'लक्षण:', 'लक्षण:')} ${data.symptom}`);
+  if (data?.condition) parts.push(`${tr('Condition:', 'स्थिति:', 'स्थिती:')} ${data.condition}`);
+  if (data?.medicationName || data?.name) parts.push(`${tr('Medication:', 'दवा:', 'औषध:')} ${data.medicationName || data.name}`);
+  if (data?.bloodPressureSys || data?.bloodPressureDia) parts.push(`${tr('BP:', 'बीपी:', 'रक्तदाब:')} ${data.bloodPressureSys || '?'}/${data.bloodPressureDia || '?'} mmHg`);
+  if (data?.heartRate) parts.push(`${tr('HR:', 'हृदय गति:', 'हृदय गती:')} ${data.heartRate} bpm`);
+  if (data?.temperatureC) parts.push(`${tr('Temp:', 'तापमान:', 'तापमान:')} ${data.temperatureC}°C`);
   if (data?.spo2) parts.push(`SpO2: ${data.spo2}%`);
-  if (data?.severity) parts.push(`Severity: ${data.severity}`);
-  if (data?.dosage) parts.push(`Dose: ${data.dosage}`);
-  if (data?.duration) parts.push(`Duration: ${data.duration}`);
+  if (data?.severity) parts.push(`${tr('Severity:', 'गंभीरता:', 'तीव्रता:')} ${data.severity}`);
+  if (data?.dosage) parts.push(`${tr('Dose:', 'खुराक:', 'मात्रा:')} ${data.dosage}`);
+  if (data?.duration) parts.push(`${tr('Duration:', 'अवधि:', 'कालावधी:')} ${data.duration}`);
   return {
-    label: labels[entityType] || 'Clinical Update',
+    label: labels[entityType] || tr('Clinical Update', 'क्लिनिकल अपडेट', 'क्लिनिकल अपडेट'),
     summary: parts.length > 0 ? parts.join(' • ') : Object.entries(data || {}).map(([k, v]) => `${k}: ${v}`).join(' • '),
   };
 }
@@ -76,7 +80,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
   onOpenIntakeStep,
   intakeIncomplete = false,
 }) => {
-  const { language, setLanguage } = useTranslation();
+  const { language, setLanguage, tr, trStatus } = useTranslation();
   const [activeMode, setActiveMode] = useState<'patient_consultation' | 'general_knowledge'>(mode);
   const [query, setQuery] = useState('');
   const [lastFailedQuery, setLastFailedQuery] = useState<string | null>(null);
@@ -317,7 +321,9 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
     const res = await api.createDoctorImprovementRequest(knowReqForm);
     if (res.success) {
       setKnowReqForm({ category: 'missing_topic', topic: '', details: '' });
-      setKnowReqStatus('Submitted to editorial team cleanly.');
+      setKnowReqStatus(
+        tr('Submitted to editorial team cleanly.', 'संपादकीय टीम को सफलतापूर्वक भेजा गया।', 'संपादकीय टीमकडे यशस्वीरित्या पाठवले.')
+      );
       setTimeout(() => {
         setShowKnowReqModal(false);
         setKnowReqStatus(null);
@@ -357,12 +363,14 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
           {activeMode === 'patient_consultation' ? <Stethoscope size={18} color="#5EEAD4" /> : <BookOpen size={18} color="#5EEAD4" />}
           <div>
             <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>
-              {activeMode === 'patient_consultation' ? 'Patient Consultation Assistant' : 'General Medical Assistant'}
+              {activeMode === 'patient_consultation'
+                ? tr('Patient Consultation Assistant', 'रोगी परामर्श सहायक', 'रुग्ण सल्लामसलत सहाय्यक')
+                : tr('General Medical Assistant', 'सामान्य चिकित्सा सहायक', 'सामान्य वैद्यकीय सहाय्यक')}
             </div>
             <div style={{ fontSize: '0.72rem', color: '#CBD5E1' }}>
               {activeMode === 'patient_consultation'
-                ? `${patientLabel || 'Active Patient Visit'} • Context isolated strictly to this patient`
-                : 'General clinical & Electropathy reference • Separate from patient records'}
+                ? `${patientLabel || tr('Active Patient Visit', 'सक्रिय रोगी विज़िट', 'सक्रिय रुग्ण भेट')} • ${tr('Context isolated strictly to this patient', 'संदर्भ केवल इसी रोगी तक सीमित है', 'संदर्भ केवळ या रुग्णापुरता मर्यादित आहे')}`
+                : tr('General clinical & Electropathy reference • Separate from patient records', 'सामान्य क्लिनिकल और इलेक्ट्रोपैथी संदर्भ • रोगी रिकॉर्ड से अलग', 'सामान्य क्लिनिकल व इलेक्ट्रोपॅथी संदर्भ • रुग्ण नोंदींपासून वेगळे')}
             </div>
           </div>
         </div>
@@ -370,7 +378,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
           <button
             type="button"
             onClick={() => setShowKnowReqModal(true)}
-            title="Request missing topic or correction"
+            title={tr('Request missing topic or correction', 'छूटा हुआ विषय या सुधार का अनुरोध करें', 'गहाळ विषय किंवा दुरुस्तीची विनंती करा')}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -385,12 +393,12 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
               cursor: 'pointer',
             }}
           >
-            <Flag size={11} /> Request Knowledge Update
+            <Flag size={11} /> {tr('Request Knowledge Update', 'ज्ञान अपडेट अनुरोध', 'माहिती अद्यतन विनंती')}
           </button>
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value as any)}
-            aria-label="Response language"
+            aria-label={tr('Response language', 'उत्तर की भाषा', 'उत्तराची भाषा')}
             style={{
               background: 'rgba(255,255,255,0.12)',
               color: '#FFFFFF',
@@ -402,8 +410,8 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
             }}
           >
             <option value="en" style={{ color: '#0F172A' }}>English</option>
-            <option value="hi" style={{ color: '#0F172A' }}>Hindi</option>
-            <option value="mr" style={{ color: '#0F172A' }}>Marathi</option>
+            <option value="hi" style={{ color: '#0F172A' }}>हिन्दी (Hindi)</option>
+            <option value="mr" style={{ color: '#0F172A' }}>मराठी (Marathi)</option>
           </select>
         </div>
       </div>
@@ -412,38 +420,47 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
       {activeMode === 'patient_consultation' && pendingExtractions.length > 0 && (
         <div
           style={{
-            backgroundColor: '#FFFBEB',
-            borderBottom: '1px solid #FDE68A',
+            backgroundColor: 'var(--bg-elevated)',
+            borderBottom: '1px solid var(--border-medium)',
             padding: '10px 14px',
             display: 'flex',
             flexDirection: 'column',
             gap: '6px',
           }}
         >
-          <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#92400E', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Sparkles size={14} />
-            <span>Suggested Medical Record Updates ({pendingExtractions.length})</span>
+            <span>
+              {tr(
+                `Suggested Medical Record Updates (${pendingExtractions.length})`,
+                `सुझाए गए मेडिकल रिकॉर्ड अपडेट (${pendingExtractions.length})`,
+                `सुचवलेले वैद्यकीय नोंद बदल (${pendingExtractions.length})`
+              )}
+            </span>
           </div>
           {pendingExtractions.map((ext) => {
-            const readable = formatReadableExtraction(ext.entityType, ext.extractedData || {});
+            const readable = formatReadableExtraction(ext.entityType, ext.extractedData || {}, tr);
             const isEditing = editingExtId === ext.id;
             return (
               <div
                 key={ext.id}
                 style={{
-                  background: '#FFFFFF',
+                  background: 'var(--bg-surface)',
                   padding: '8px 10px',
                   borderRadius: '8px',
-                  border: '1px solid #FCD34D',
+                  border: '1px solid var(--border-medium)',
                   fontSize: '0.76rem',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <div>
-                    <strong style={{ color: '#B45309' }}>Type: {readable.label}</strong> — {readable.summary}
+                  <div style={{ color: 'var(--text-main)' }}>
+                    <strong style={{ color: 'var(--accent)' }}>
+                      {tr('Type:', 'प्रकार:', 'प्रकार:')} {readable.label}
+                    </strong>{' '}
+                    — {readable.summary}
                     {ext.originalStatement && (
-                      <div style={{ fontSize: '0.7rem', color: '#64748B', marginTop: '2px' }}>
-                        Source: &ldquo;{ext.originalStatement}&rdquo;
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                        {tr('Source:', 'स्रोत:', 'स्रोत:')} &ldquo;{ext.originalStatement}&rdquo;
                       </div>
                     )}
                   </div>
@@ -453,7 +470,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                       onClick={() => handleReviewExtraction(ext.id, 'confirm')}
                       style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '6px', border: 'none', background: '#059669', color: '#FFF', fontWeight: 700, cursor: 'pointer', fontSize: '0.72rem' }}
                     >
-                      <CheckCircle2 size={12} /> Confirm
+                      <CheckCircle2 size={12} /> {tr('Confirm', 'पुष्टि करें', 'निश्चित करा')}
                     </button>
                     <button
                       type="button"
@@ -465,22 +482,22 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                         });
                         setEditingExtFields(initial);
                       }}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#0F4C81', fontWeight: 700, cursor: 'pointer', fontSize: '0.72rem' }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-medium)', background: 'var(--bg-elevated)', color: 'var(--primary)', fontWeight: 700, cursor: 'pointer', fontSize: '0.72rem' }}
                     >
-                      <Edit2 size={11} /> Edit &amp; Confirm
+                      <Edit2 size={11} /> {tr('Edit & Confirm', 'संपादित कर पुष्टि करें', 'संपादित करून निश्चित करा')}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleReviewExtraction(ext.id, 'reject')}
                       style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#991B1B', fontWeight: 700, cursor: 'pointer', fontSize: '0.72rem' }}
                     >
-                      <XCircle size={12} /> Dismiss
+                      <XCircle size={12} /> {tr('Dismiss', 'खारिज करें', 'नाकारा')}
                     </button>
                   </div>
                 </div>
 
                 {isEditing && (
-                  <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #E2E8F0', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                  <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid var(--border-light)', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
                     {Object.entries(editingExtFields).map(([k, v]) => (
                       <input
                         key={k}
@@ -496,7 +513,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                       onClick={() => handleReviewExtraction(ext.id, 'confirm', editingExtFields)}
                       style={{ padding: '4px 10px', borderRadius: '6px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, fontSize: '0.72rem', cursor: 'pointer' }}
                     >
-                      Save Confirmed
+                      {tr('Save Confirmed', 'पुष्ट कर सहेजें', 'निश्चित करून जतन करा')}
                     </button>
                   </div>
                 )}
@@ -509,21 +526,45 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
       {/* Messages & Streaming Output */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
         {messages.length === 0 && !streamingText && (
-          <div style={{ textAlign: 'center', padding: '32px 16px', color: '#64748B', fontSize: '0.84rem' }}>
-            <Brain size={32} color="#0284C7" style={{ margin: '0 auto 10px' }} />
-            <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: '4px' }}>
+          <div style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+            <Brain size={32} color="var(--primary)" style={{ margin: '0 auto 10px' }} />
+            <div style={{ fontWeight: 700, color: 'var(--text-main)', marginBottom: '4px' }}>
               {activeMode === 'patient_consultation' && intakeIncomplete
-                ? 'Step 1 First: Enter Patient Symptoms, Exam Notes & Vitals'
+                ? tr(
+                    'Step 1 First: Enter Patient Symptoms, Exam Notes & Vitals',
+                    'चरण 1 पहले: रोगी के लक्षण, जांच नोट्स और वाइटल्स दर्ज करें',
+                    'पायरी १ प्रथम: रुग्णाची लक्षणे, तपासणी नोंदी आणि वाइटल्स भरा'
+                  )
                 : activeMode === 'patient_consultation'
-                  ? 'Clinical details ready — ask for differential diagnosis or review'
-                  : 'Ask general medical, symptom, or Electropathy literature questions'}
+                  ? tr(
+                      'Clinical details ready — ask for differential diagnosis or review',
+                      'क्लिनिकल विवरण तैयार हैं — संभावित निदान या समीक्षा पूछें',
+                      'क्लिनिकल तपशील तयार आहेत — संभाव्य निदान किंवा पुनरावलोकन विचारा'
+                    )
+                  : tr(
+                      'Ask general medical, symptom, or Electropathy literature questions',
+                      'सामान्य चिकित्सा, लक्षण या इलेक्ट्रोपैथी साहित्य के प्रश्न पूछें',
+                      'सामान्य वैद्यकीय, लक्षणे किंवा इलेक्ट्रोपॅथी साहित्याचे प्रश्न विचारा'
+                    )}
             </div>
             <div>
               {activeMode === 'patient_consultation' && intakeIncomplete
-                ? 'Record presenting symptoms, duration, and vitals in Step 1 above (or type detailed symptoms below) before running clinical analysis.'
+                ? tr(
+                    'Record presenting symptoms, duration, and vitals in Step 1 above (or type detailed symptoms below) before running clinical analysis.',
+                    'क्लिनिकल विश्लेषण चलाने से पहले ऊपर चरण 1 में वर्तमान लक्षण, अवधि और वाइटल्स दर्ज करें (या नीचे विस्तृत लक्षण लिखें)।',
+                    'क्लिनिकल विश्लेषण सुरू करण्यापूर्वी वर पायरी १ मध्ये सद्य लक्षणे, कालावधी आणि वाइटल्स नोंदवा (किंवा खाली सविस्तर लक्षणे लिहा).'
+                  )
                 : activeMode === 'patient_consultation'
-                  ? 'Generates possible differential diagnoses, investigations, warning signs, and treatment options for clinician review.'
-                  : 'General conversations remain completely separate from patient charts.'}
+                  ? tr(
+                      'Generates possible differential diagnoses, investigations, warning signs, and treatment options for clinician review.',
+                      'चिकित्सक की समीक्षा के लिए संभावित विभेदक निदान, जांच, चेतावनी संकेत और उपचार विकल्प तैयार करता है।',
+                      'डॉक्टरांच्या तपासणीसाठी संभाव्य निदान, तपासण्या, धोक्याची चिन्हे आणि उपचार पर्याय तयार करते.'
+                    )
+                  : tr(
+                      'General conversations remain completely separate from patient charts.',
+                      'सामान्य बातचीत रोगी के चार्ट से पूरी तरह अलग रहती है।',
+                      'सामान्य संभाषणे रुग्णांच्या नोंदींपासून पूर्णपणे वेगळी राहतात.'
+                    )}
             </div>
             {activeMode === 'patient_consultation' && intakeIncomplete && onOpenIntakeStep && (
               <div style={{ marginTop: '12px' }}>
@@ -532,7 +573,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                   onClick={onOpenIntakeStep}
                   style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#0F4C81', color: '#FFFFFF', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}
                 >
-                  Open Step 1 Clinical Intake →
+                  {tr('Open Step 1 Clinical Intake →', 'चरण 1 क्लिनिकल इनटेक खोलें →', 'पायरी १ क्लिनिकल माहिती उघडा →')}
                 </button>
               </div>
             )}
@@ -574,13 +615,17 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                   <MarkdownMessage content={m.content} />
 
                   {payload?.needsMoreInfo && (!payload?.differentials || payload.differentials.length === 0) && (
-                    <div style={{ background: '#FFFBEB', borderRadius: '10px', padding: '12px', border: '1px solid #FCD34D', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      <div style={{ fontWeight: 800, fontSize: '0.8rem', color: '#92400E' }}>
-                        Step 1 Required: Complete Clinical Details Before Analysis
+                    <div style={{ background: 'var(--bg-surface)', borderRadius: '10px', padding: '12px', border: '1px solid #F59E0B', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ fontWeight: 800, fontSize: '0.8rem', color: 'var(--accent)' }}>
+                        {tr(
+                          'Step 1 Required: Complete Clinical Details Before Analysis',
+                          'चरण 1 आवश्यक: विश्लेषण से पहले क्लिनिकल विवरण पूरा करें',
+                          'पायरी १ आवश्यक: विश्लेषणापूर्वी क्लिनिकल तपशील पूर्ण करा'
+                        )}
                       </div>
                       {Array.isArray(payload.missingDetails) && payload.missingDetails.length > 0 && (
-                        <div style={{ fontSize: '0.75rem', color: '#78350F' }}>
-                          <strong>Missing on chart:</strong> {payload.missingDetails.join(' • ')}
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-main)' }}>
+                          <strong>{tr('Missing on chart:', 'चार्ट में अधूरी जानकारी:', 'चार्टवर गहाळ माहिती:')}</strong> {payload.missingDetails.join(' • ')}
                         </div>
                       )}
                       {onOpenIntakeStep && (
@@ -590,7 +635,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                             onClick={onOpenIntakeStep}
                             style={{ padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#0F4C81', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
                           >
-                            Fill Clinical Details &amp; Vitals First →
+                            {tr('Fill Clinical Details & Vitals First →', 'पहले क्लिनिकल विवरण और वाइटल्स भरें →', 'प्रथम क्लिनिकल तपशील व वाइटल्स भरा →')}
                           </button>
                         </div>
                       )}
@@ -598,11 +643,13 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                   )}
 
                   {payload?.followUpQuestions?.length > 0 && (
-                    <div style={{ background: '#EFF6FF', borderRadius: '10px', padding: '10px', border: '1px solid #BFDBFE' }}>
-                      <div style={{ fontWeight: 800, fontSize: '0.76rem', color: '#1E40AF', marginBottom: '4px' }}>
-                        {payload?.needsMoreInfo ? 'Details Needed to Proceed:' : 'Targeted Follow-Up Questions:'}
+                    <div style={{ background: 'var(--bg-surface)', borderRadius: '10px', padding: '10px', border: '1px solid var(--border-medium)' }}>
+                      <div style={{ fontWeight: 800, fontSize: '0.76rem', color: 'var(--primary)', marginBottom: '4px' }}>
+                        {payload?.needsMoreInfo
+                          ? tr('Details Needed to Proceed:', 'आगे बढ़ने के लिए आवश्यक विवरण:', 'पुढे जाण्यासाठी आवश्यक तपशील:')
+                          : tr('Targeted Follow-Up Questions:', 'लक्षित अनुवर्ती प्रश्न:', 'संबंधित पाठपुरावा प्रश्न:')}
                       </div>
-                      <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.78rem', color: '#1E3A8A' }}>
+                      <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.78rem', color: 'var(--text-main)' }}>
                         {payload.followUpQuestions.map((q: string, idx: number) => (
                           <li key={idx}>{q}</li>
                         ))}
@@ -611,19 +658,23 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                   )}
 
                   {payload?.treatmentDraft && (
-                    <div style={{ background: '#FFFFFF', borderRadius: '10px', padding: '10px', border: '1px solid #CBD5E1' }}>
-                      <div style={{ fontWeight: 800, fontSize: '0.78rem', color: '#0F4C81', marginBottom: '6px' }}>
-                        Suggested Treatment Options (Requires Clinician Approval)
+                    <div style={{ background: 'var(--bg-surface)', borderRadius: '10px', padding: '10px', border: '1px solid var(--border-medium)' }}>
+                      <div style={{ fontWeight: 800, fontSize: '0.78rem', color: 'var(--primary)', marginBottom: '6px' }}>
+                        {tr(
+                          'Suggested Treatment Options (Requires Clinician Approval)',
+                          'सुझाए गए उपचार विकल्प (चिकित्सक अनुमोदन आवश्यक)',
+                          'सुचवलेले उपचार पर्याय (डॉक्टरांची मान्यता आवश्यक)'
+                        )}
                       </div>
                       {payload.treatmentDraft.evidenceBasedOptions?.length > 0 && (
                         <div style={{ fontSize: '0.76rem', marginBottom: '4px' }}>
-                          <strong>Evidence-Based Medical Options:</strong>{' '}
+                          <strong>{tr('Evidence-Based Medical Options:', 'साक्ष्य-आधारित चिकित्सा विकल्प:', 'पुराव्यावर आधारित वैद्यकीय पर्याय:')}</strong>{' '}
                           {payload.treatmentDraft.evidenceBasedOptions.map((o: any) => o.name).join(', ')}
                         </div>
                       )}
                       {payload.treatmentDraft.electropathyOptions?.length > 0 && (
                         <div style={{ fontSize: '0.76rem', marginBottom: '4px' }}>
-                          <strong>Electropathy Reference Options:</strong>{' '}
+                          <strong>{tr('Electropathy Reference Options:', 'इलेक्ट्रोपैथी संदर्भ विकल्प:', 'इलेक्ट्रोपॅथी संदर्भ पर्याय:')}</strong>{' '}
                           {payload.treatmentDraft.electropathyOptions
                             .map((o: any) => `${o.remedyCode} ${o.name} (${o.dilution || 'D3'})`)
                             .join(', ')}
@@ -631,7 +682,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                       )}
                       {payload.treatmentDraft.risksAndContraindications?.length > 0 && (
                         <div style={{ fontSize: '0.74rem', color: '#B45309' }}>
-                          <strong>Contraindications &amp; Precautions:</strong>{' '}
+                          <strong>{tr('Contraindications & Precautions:', 'सावधानियाँ और निषेध:', 'काळजी आणि निर्बंध:')}</strong>{' '}
                           {payload.treatmentDraft.risksAndContraindications.join(' • ')}
                         </div>
                       )}
@@ -643,48 +694,52 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                   )}
 
                   {payload?.citations?.length > 0 && (
-                    <div style={{ fontSize: '0.74rem', color: '#475569', background: '#F1F5F9', padding: '8px 10px', borderRadius: '8px' }}>
-                      <strong>Referenced Sources:</strong>{' '}
-                      {payload.citations.map((c: any) => c.citation || c.category || 'Clinical Reference').join(' • ')}
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', background: 'var(--bg-surface)', border: '1px solid var(--border-light)', padding: '8px 10px', borderRadius: '8px' }}>
+                      <strong>{tr('Referenced Sources:', 'संदर्भित स्रोत:', 'संदर्भित स्रोत:')}</strong>{' '}
+                      {payload.citations.map((c: any) => c.citation || c.category || tr('Clinical Reference', 'क्लिनिकल संदर्भ', 'क्लिनिकल संदर्भ')).join(' • ')}
                     </div>
                   )}
 
                   {/* Copy, Regenerate & Persistent Feedback Actions */}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', paddingTop: '4px', borderTop: '1px dashed #E2E8F0' }}>
-                    <span style={{ fontSize: '0.68rem', color: '#64748B' }}>
-                      Clinical review required. Electropathy material reflects reference literature and not validated efficacy.
+                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', paddingTop: '4px', borderTop: '1px dashed var(--border-medium)' }}>
+                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                      {tr(
+                        'Clinical review required. Electropathy material reflects reference literature and not validated efficacy.',
+                        'क्लिनिकल समीक्षा आवश्यक है। इलेक्ट्रोपैथी सामग्री संदर्भ साहित्य को दर्शाती है, प्रमाणित प्रभावशीलता को नहीं।',
+                        'क्लिनिकल तपासणी आवश्यक आहे. इलेक्ट्रोपॅथी माहिती संदर्भ साहित्यावर आधारित आहे, प्रमाणित परिणामांवर नाही.'
+                      )}
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                       {isLastAssistant && !loading && (
                         <button
                           type="button"
                           onClick={handleRegenerateLast}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: '0.7rem', cursor: 'pointer', color: '#334155' }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', fontSize: '0.7rem', cursor: 'pointer', color: 'var(--text-main)' }}
                         >
-                          <RefreshCw size={11} /> Regenerate
+                          <RefreshCw size={11} /> {tr('Regenerate', 'पुनः उत्पन्न करें', 'पुन्हा तयार करा')}
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => handleCopy(m.id, m.content)}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: '0.7rem', cursor: 'pointer', color: '#334155' }}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 8px', borderRadius: '6px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', fontSize: '0.7rem', cursor: 'pointer', color: 'var(--text-main)' }}
                       >
                         {copiedId === m.id ? <Check size={12} color="#10B981" /> : <Copy size={12} />}
-                        <span>{copiedId === m.id ? 'Copied' : 'Copy'}</span>
+                        <span>{copiedId === m.id ? tr('Copied', 'कॉपी किया गया', 'कॉपी झाले') : tr('Copy', 'कॉपी', 'कॉपी')}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => persistFeedback(m.id, payload?.recommendationId, 'useful')}
-                        title="Useful"
-                        style={{ padding: '3px 7px', borderRadius: '6px', border: '1px solid #CBD5E1', background: feedbackGiven[m.id] === 'useful' ? '#D1FAE5' : '#FFFFFF', cursor: 'pointer' }}
+                        title={tr('Useful', 'उपयोगी', 'उपयुक्त')}
+                        style={{ padding: '3px 7px', borderRadius: '6px', border: '1px solid var(--border-medium)', background: feedbackGiven[m.id] === 'useful' ? '#D1FAE5' : 'var(--bg-surface)', cursor: 'pointer' }}
                       >
                         <ThumbsUp size={12} color="#047857" />
                       </button>
                       <button
                         type="button"
                         onClick={() => setFeedbackModalMsg({ msgId: m.id, recId: payload?.recommendationId })}
-                        title="Report Issue / Needs Review"
-                        style={{ padding: '3px 7px', borderRadius: '6px', border: '1px solid #CBD5E1', background: feedbackGiven[m.id] && feedbackGiven[m.id] !== 'useful' ? '#FEE2E2' : '#FFFFFF', cursor: 'pointer' }}
+                        title={tr('Report Issue / Needs Review', 'समस्या रिपोर्ट करें / समीक्षा आवश्यक', 'समस्या नोंदवा / तपासणी आवश्यक')}
+                        style={{ padding: '3px 7px', borderRadius: '6px', border: '1px solid var(--border-medium)', background: feedbackGiven[m.id] && feedbackGiven[m.id] !== 'useful' ? '#FEE2E2' : 'var(--bg-surface)', cursor: 'pointer' }}
                       >
                         <ThumbsDown size={12} color="#B91C1C" />
                       </button>
@@ -698,13 +753,13 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
 
         {/* Progressive Live Streaming Bubble */}
         {loading && (
-          <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #BAE6FD', borderRadius: '14px', padding: '12px 14px', fontSize: '0.84rem' }}>
+          <div style={{ backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-medium)', borderRadius: '14px', padding: '12px 14px', fontSize: '0.84rem', color: 'var(--text-main)' }}>
             {streamingText ? (
               <MarkdownMessage content={streamingText} />
             ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#0369A1', fontWeight: 600 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--primary)', fontWeight: 600 }}>
                 <Loader2 size={15} className="animate-spin" />
-                <span>Preparing response...</span>
+                <span>{tr('Preparing response...', 'उत्तर तैयार किया जा रहा है...', 'उत्तर तयार करत आहे...')}</span>
               </div>
             )}
           </div>
@@ -712,7 +767,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
 
         {/* Structured Differential Diagnosis Cards (deduplicated by condition name) */}
         {activeMode === 'patient_consultation' && differentials.length > 0 && (
-          <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: '12px' }}>
+          <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: '12px' }}>
             {(() => {
               const seen = new Set<string>();
               const uniqueDdx = differentials.filter((d) => {
@@ -723,17 +778,21 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
               });
               return (
                 <>
-                  <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#0F172A', marginBottom: '8px' }}>
-                    Possible Differential Diagnoses ({uniqueDdx.length})
+                  <div style={{ fontWeight: 800, fontSize: '0.82rem', color: 'var(--text-main)', marginBottom: '8px' }}>
+                    {tr(
+                      `Possible Differential Diagnoses (${uniqueDdx.length})`,
+                      `संभावित विभेदक निदान (${uniqueDdx.length})`,
+                      `संभाव्य विभेदक निदान (${uniqueDdx.length})`
+                    )}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {uniqueDdx.map((ddx) => (
-                <div key={ddx.id} style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', backgroundColor: '#FFFFFF', fontSize: '0.78rem' }}>
+                <div key={ddx.id} style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-medium)', backgroundColor: 'var(--bg-surface)', fontSize: '0.78rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                    <div style={{ fontWeight: 800, color: '#0F172A' }}>
+                    <div style={{ fontWeight: 800, color: 'var(--text-main)' }}>
                       {ddx.conditionName}{' '}
                       <span style={{ fontSize: '0.68rem', padding: '2px 7px', borderRadius: '999px', background: '#FEF3C7', color: '#92400E' }}>
-                        {ddx.clinicalUrgency}
+                        {trStatus(ddx.clinicalUrgency)}
                       </span>
                     </div>
                     {ddx.doctorStatus !== 'promoted_to_confirmed' ? (
@@ -742,20 +801,22 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                         onClick={() => handlePromoteDdx(ddx.id)}
                         style={{ padding: '4px 10px', borderRadius: '6px', border: 'none', background: '#0F4C81', color: '#FFF', fontWeight: 700, fontSize: '0.72rem', cursor: 'pointer' }}
                       >
-                        Confirm Diagnosis
+                        {tr('Confirm Diagnosis', 'निदान की पुष्टि करें', 'निदान निश्चित करा')}
                       </button>
                     ) : (
-                      <span style={{ color: '#059669', fontWeight: 700, fontSize: '0.72rem' }}>✓ Confirmed</span>
+                      <span style={{ color: '#059669', fontWeight: 700, fontSize: '0.72rem' }}>
+                        {tr('✓ Confirmed', '✓ पुष्ट', '✓ निश्चित')}
+                      </span>
                     )}
                   </div>
                   {Array.isArray(ddx.supportingFindings) && ddx.supportingFindings.length > 0 && (
-                    <div style={{ color: '#475569', marginTop: '4px' }}>
-                      <strong>Supporting:</strong> {ddx.supportingFindings.join(', ')}
+                    <div style={{ color: 'var(--text-muted)', marginTop: '4px' }}>
+                      <strong>{tr('Supporting:', 'सहायक लक्षण:', 'सहाय्यक लक्षणे:')}</strong> {ddx.supportingFindings.join(', ')}
                     </div>
                   )}
                   {Array.isArray(ddx.suggestedInvestigations) && ddx.suggestedInvestigations.length > 0 && (
-                    <div style={{ color: '#0369A1', marginTop: '2px' }}>
-                      <strong>Suggested Workup:</strong> {ddx.suggestedInvestigations.join(', ')}
+                    <div style={{ color: 'var(--primary)', marginTop: '2px' }}>
+                      <strong>{tr('Suggested Workup:', 'सुझाई गई जांच:', 'सुचवलेल्या तपासण्या:')}</strong> {ddx.suggestedInvestigations.join(', ')}
                     </div>
                   )}
                 </div>
@@ -779,7 +840,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
               onClick={() => sendMessageText(lastFailedQuery)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: '6px', border: 'none', background: '#991B1B', color: '#FFFFFF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
             >
-              <RefreshCw size={12} /> Retry
+              <RefreshCw size={12} /> {tr('Retry', 'पुनः प्रयास करें', 'पुन्हा प्रयत्न करा')}
             </button>
           )}
         </div>
@@ -788,18 +849,20 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
       {/* Input Bar with Optional Report Attachment & Stop Generating */}
       <form
         onSubmit={handleSend}
-        style={{ padding: '12px', borderTop: '1px solid #E2E8F0', background: '#F8FAFC', display: 'flex', flexDirection: 'column', gap: '8px' }}
+        style={{ padding: '12px', borderTop: '1px solid var(--border-light)', background: 'var(--bg-elevated)', display: 'flex', flexDirection: 'column', gap: '8px' }}
       >
         {activeMode === 'patient_consultation' && patientDocuments.length > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem' }}>
-            <Paperclip size={13} color="#0F4C81" />
+            <Paperclip size={13} color="var(--primary)" />
             <select
               value={attachedDocId}
               onChange={(e) => setAttachedDocId(e.target.value)}
               className="input-field"
               style={{ flex: 1, padding: '4px 8px', fontSize: '0.74rem' }}
             >
-              <option value="">Attach an uploaded patient medical report (optional)...</option>
+              <option value="">
+                {tr('Attach an uploaded patient medical report (optional)...', 'अपलोड की गई रोगी मेडिकल रिपोर्ट संलग्न करें (वैकल्पिक)...', 'अपलोड केलेला रुग्ण वैद्यकीय अहवाल जोडा (पर्यायी)...')}
+              </option>
               {patientDocuments.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.originalName} ({d.documentType})
@@ -813,8 +876,16 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
             className="input-field"
             placeholder={
               activeMode === 'patient_consultation'
-                ? 'Enter clinical findings, vitals, or ask to review attached report...'
-                : 'Ask general medical or Electropathy reference question...'
+                ? tr(
+                    'Enter clinical findings, vitals, or ask to review attached report...',
+                    'क्लिनिकल निष्कर्ष, वाइटल्स दर्ज करें या संलग्न रिपोर्ट की समीक्षा करने को कहें...',
+                    'क्लिनिकल निष्कर्ष, वाइटल्स नोंदवा किंवा जोडलेला अहवाल तपासण्यास सांगा...'
+                  )
+                : tr(
+                    'Ask general medical or Electropathy reference question...',
+                    'सामान्य चिकित्सा या इलेक्ट्रोपैथी संदर्भ प्रश्न पूछें...',
+                    'सामान्य वैद्यकीय किंवा इलेक्ट्रोपॅथी संदर्भ प्रश्न विचारा...'
+                  )
             }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -827,7 +898,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
               onClick={handleStopStreaming}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 16px', borderRadius: '10px', border: 'none', background: '#DC2626', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}
             >
-              <Square size={14} /> Stop
+              <Square size={14} /> {tr('Stop', 'रोकें', 'थांबवा')}
             </button>
           ) : (
             <button
@@ -835,7 +906,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
               className="btn-primary"
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 16px' }}
             >
-              <Send size={15} /> Ask Assistant
+              <Send size={15} /> {tr('Ask Assistant', 'सहायक से पूछें', 'सहाय्यकाला विचारा')}
             </button>
           )}
         </div>
@@ -852,27 +923,33 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
               setFeedbackReason('');
               setFeedbackModalMsg(null);
             }}
-            style={{ background: '#FFFFFF', borderRadius: '14px', padding: '18px', width: '100%', maxWidth: '400px', display: 'flex', flexDirection: 'column', gap: '10px' }}
+            style={{ background: 'var(--bg-surface)', color: 'var(--text-main)', borderRadius: '14px', padding: '18px', width: '100%', maxWidth: '400px', display: 'flex', flexDirection: 'column', gap: '10px' }}
           >
-            <h4 style={{ margin: 0, fontWeight: 800 }}>Submit AI Quality Feedback</h4>
+            <h4 style={{ margin: 0, fontWeight: 800 }}>
+              {tr('Submit AI Quality Feedback', 'एआई गुणवत्ता प्रतिक्रिया सबमिट करें', 'एआय गुणवत्ता अभिप्राय सबमिट करा')}
+            </h4>
             <select className="input-field" value={feedbackCategory} onChange={(e) => setFeedbackCategory(e.target.value)}>
-              <option value="not_helpful">Not Useful</option>
-              <option value="incorrect_information">Incorrect Information</option>
-              <option value="missing_reference">Missing Reference</option>
-              <option value="incomplete_response">Incomplete Response</option>
-              <option value="safety_concern">Potential Safety Concern</option>
-              <option value="other">Other Feedback</option>
+              <option value="not_helpful">{tr('Not Useful', 'उपयोगी नहीं', 'उपयुक्त नाही')}</option>
+              <option value="incorrect_information">{tr('Incorrect Information', 'गलत जानकारी', 'चुकीची माहिती')}</option>
+              <option value="missing_reference">{tr('Missing Reference', 'संदर्भ गायब', 'संदर्भ उपलब्ध नाही')}</option>
+              <option value="incomplete_response">{tr('Incomplete Response', 'अधूरा उत्तर', 'अपूर्ण उत्तर')}</option>
+              <option value="safety_concern">{tr('Potential Safety Concern', 'संभावित सुरक्षा चिंता', 'संभाव्य सुरक्षिततेची चिंता')}</option>
+              <option value="other">{tr('Other Feedback', 'अन्य प्रतिक्रिया', 'इतर अभिप्राय')}</option>
             </select>
             <textarea
               className="input-field"
               rows={3}
-              placeholder="Optional non-identifying note for reviewers (avoid patient names)"
+              placeholder={tr('Optional non-identifying note for reviewers (avoid patient names)', 'समीक्षकों के लिए वैकल्पिक नोट (रोगी के नाम से बचें)', 'तपासनीसांसाठी पर्यायी टीप (रुग्णाचे नाव टाळा)')}
               value={feedbackReason}
               onChange={(e) => setFeedbackReason(e.target.value)}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button type="button" onClick={() => setFeedbackModalMsg(null)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #CBD5E1' }}>Cancel</button>
-              <button type="submit" className="btn-primary" style={{ padding: '6px 14px' }}>Submit Feedback</button>
+              <button type="button" onClick={() => setFeedbackModalMsg(null)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)' }}>
+                {tr('Cancel', 'रद्द करें', 'रद्द करा')}
+              </button>
+              <button type="submit" className="btn-primary" style={{ padding: '6px 14px' }}>
+                {tr('Submit Feedback', 'प्रतिक्रिया भेजें', 'अभिप्राय पाठवा')}
+              </button>
             </div>
           </form>
         </div>
@@ -884,22 +961,28 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
           <form
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleSubmitKnowReq}
-            style={{ background: '#FFFFFF', borderRadius: '14px', padding: '18px', width: '100%', maxWidth: '420px', display: 'flex', flexDirection: 'column', gap: '10px' }}
+            style={{ background: 'var(--bg-surface)', color: 'var(--text-main)', borderRadius: '14px', padding: '18px', width: '100%', maxWidth: '420px', display: 'flex', flexDirection: 'column', gap: '10px' }}
           >
-            <h4 style={{ margin: 0, fontWeight: 800 }}>Request Medical Library Update</h4>
+            <h4 style={{ margin: 0, fontWeight: 800 }}>
+              {tr('Request Medical Library Update', 'चिकित्सा पुस्तकालय अपडेट का अनुरोध करें', 'वैद्यकीय ग्रंथालय अद्यतनाची विनंती करा')}
+            </h4>
             <select className="input-field" value={knowReqForm.category} onChange={(e) => setKnowReqForm({ ...knowReqForm, category: e.target.value })}>
-              <option value="missing_topic">Missing Medical Topic</option>
-              <option value="missing_reference">Missing Electropathy Reference</option>
-              <option value="outdated_info">Outdated Information</option>
-              <option value="incorrect_content">Incorrect Reference Content</option>
-              <option value="clinical_guideline">Additional Clinical Guideline</option>
+              <option value="missing_topic">{tr('Missing Medical Topic', 'छूटा हुआ चिकित्सा विषय', 'गहाळ वैद्यकीय विषय')}</option>
+              <option value="missing_reference">{tr('Missing Electropathy Reference', 'इलेक्ट्रोपैथी संदर्भ गायब', 'गहाळ इलेक्ट्रोपॅथी संदर्भ')}</option>
+              <option value="outdated_info">{tr('Outdated Information', 'पुरानी जानकारी', 'जुनी माहिती')}</option>
+              <option value="incorrect_content">{tr('Incorrect Reference Content', 'गलत संदर्भ सामग्री', 'चुकीची संदर्भ माहिती')}</option>
+              <option value="clinical_guideline">{tr('Additional Clinical Guideline', 'अतिरिक्त क्लिनिकल दिशानिर्देश', 'अतिरिक्त क्लिनिकल मार्गदर्शक तत्त्वे')}</option>
             </select>
-            <input required className="input-field" placeholder="Topic / Reference Name" value={knowReqForm.topic} onChange={(e) => setKnowReqForm({ ...knowReqForm, topic: e.target.value })} />
-            <textarea required className="input-field" rows={3} placeholder="Describe what should be added or updated..." value={knowReqForm.details} onChange={(e) => setKnowReqForm({ ...knowReqForm, details: e.target.value })} />
-            {knowReqStatus && <div style={{ color: '#03543F', fontSize: '0.8rem', fontWeight: 700 }}>{knowReqStatus}</div>}
+            <input required className="input-field" placeholder={tr('Topic / Reference Name', 'विषय / संदर्भ का नाम', 'विषय / संदर्भाचे नाव')} value={knowReqForm.topic} onChange={(e) => setKnowReqForm({ ...knowReqForm, topic: e.target.value })} />
+            <textarea required className="input-field" rows={3} placeholder={tr('Describe what should be added or updated...', 'बताएं कि क्या जोड़ा या अपडेट किया जाना चाहिए...', 'काय जोडले किंवा अद्यतनित केले पाहिजे ते सांगा...')} value={knowReqForm.details} onChange={(e) => setKnowReqForm({ ...knowReqForm, details: e.target.value })} />
+            {knowReqStatus && <div style={{ color: '#059669', fontSize: '0.8rem', fontWeight: 700 }}>{knowReqStatus}</div>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button type="button" onClick={() => setShowKnowReqModal(false)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #CBD5E1' }}>Close</button>
-              <button type="submit" className="btn-primary" style={{ padding: '6px 14px' }}>Submit Request</button>
+              <button type="button" onClick={() => setShowKnowReqModal(false)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)' }}>
+                {tr('Close', 'बंद करें', 'बंद करा')}
+              </button>
+              <button type="submit" className="btn-primary" style={{ padding: '6px 14px' }}>
+                {tr('Submit Request', 'अनुरोध भेजें', 'विनंती पाठवा')}
+              </button>
             </div>
           </form>
         </div>

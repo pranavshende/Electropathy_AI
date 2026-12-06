@@ -53,31 +53,97 @@ interface CopilotStructuredOutput {
   extractedFacts: ExtractedClinicalFact[];
 }
 
-const RED_FLAG_PATTERNS: Array<{ pattern: RegExp; alert: string }> = [
-  { pattern: /\b(chest pain|angina|crushing pain|radiating.*arm|jaw pain)\b/i, alert: 'URGENT RED FLAG: Possible acute coronary syndrome / cardiopulmonary emergency.' },
-  { pattern: /\b(shortness of breath|dyspnea|respiratory distress|severe hypoxia|cyanosis)\b/i, alert: 'URGENT RED FLAG: Acute respiratory compromise — assess airway, breathing, SpO2 immediately.' },
-  { pattern: /\b(hemiplegia|facial droop|slurred speech|sudden weakness|neurological deficit|stroke|seizure|unconscious)\b/i, alert: 'URGENT RED FLAG: Acute neurological deficit / emergency — immediate stroke or seizure protocol required.' },
-  { pattern: /\b(anaphylaxis|airway swelling|angioedema|stridor)\b/i, alert: 'EMERGENCY RED FLAG: Suspected anaphylaxis / airway obstruction.' },
-  { pattern: /\b(hematemesis|melena|massive bleeding|hemorrhage|severe abdominal pain|rigid abdomen)\b/i, alert: 'URGENT RED FLAG: Suspected acute hemorrhage or surgical abdomen.' },
+const RED_FLAG_PATTERNS: Array<{
+  pattern: RegExp;
+  alert: Record<'en' | 'hi' | 'mr', string>;
+}> = [
+  {
+    pattern: /\b(chest pain|angina|crushing pain|radiating.*arm|jaw pain)\b|छाती\s*में\s*दर्द|सीने\s*में\s*दर्द|छातीत\s*दुखणे|छातीत\s*वेदना/i,
+    alert: {
+      en: 'URGENT RED FLAG: Possible acute coronary syndrome / cardiopulmonary emergency.',
+      hi: 'तत्काल आपातकालीन चेतावनी: संभावित तीव्र कोरोनरी सिंड्रोम / हृदय-फुफ्फुसीय आपातकाल।',
+      mr: 'तातडीची धोक्याची सूचना: संभाव्य तीव्र कोरोनरी सिंड्रोम / हृदय-फुफ्फुस आणीबाणी.',
+    },
+  },
+  {
+    pattern: /\b(shortness of breath|dyspnea|respiratory distress|severe hypoxia|cyanosis)\b|सांस\s*लेने\s*में\s*तकलीफ|सांस\s*फूलना|श्वास\s*घेण्यास\s*त्रास|दम\s*लागणे/i,
+    alert: {
+      en: 'URGENT RED FLAG: Acute respiratory compromise — assess airway, breathing, SpO2 immediately.',
+      hi: 'तत्काल आपातकालीन चेतावनी: तीव्र श्वसन संकट — वायुमार्ग, श्वसन और SpO2 की तुरंत जांच करें।',
+      mr: 'तातडीची धोक्याची सूचना: तीव्र श्वसन त्रास — श्वसनमार्ग आणि SpO2 त्वरित तपासा.',
+    },
+  },
+  {
+    pattern: /\b(hemiplegia|facial droop|slurred speech|sudden weakness|neurological deficit|stroke|seizure|unconscious)\b|दौरा|बेहोश|पक्षाघात|चक्कर\s*आकर\s*गिरना|बेशुद्ध|झटका|लकवा/i,
+    alert: {
+      en: 'URGENT RED FLAG: Acute neurological deficit / emergency — immediate stroke or seizure protocol required.',
+      hi: 'तत्काल आपातकालीन चेतावनी: तीव्र न्यूरोलॉजिकल आपातकाल — तुरंत स्ट्रोक या दौरे का प्रोटोकॉल अपनाएं।',
+      mr: 'तातडीची धोक्याची सूचना: तीव्र न्यूरोलॉजिकल आणीबाणी — ताबडतोब स्ट्रोक किंवा झटक्याचे प्रोटोकॉल लागू करा.',
+    },
+  },
+  {
+    pattern: /\b(anaphylaxis|airway swelling|angioedema|stridor)\b/i,
+    alert: {
+      en: 'EMERGENCY RED FLAG: Suspected anaphylaxis / airway obstruction.',
+      hi: 'आपातकालीन चेतावनी: संभावित एनाफिलेक्सिस / श्वसन नली में अवरोध।',
+      mr: 'आणीबाणीची सूचना: संभाव्य अ‍ॅनाफिलॅक्सिस / श्वसनमार्ग अडथळा.',
+    },
+  },
+  {
+    pattern: /\b(hematemesis|melena|massive bleeding|hemorrhage|severe abdominal pain|rigid abdomen)\b|खून\s*की\s*उल्टी|अत्यधिक\s*रक्तस्राव|रक्ताची\s*उलटी|तीव्र\s*रक्तस्राव/i,
+    alert: {
+      en: 'URGENT RED FLAG: Suspected acute hemorrhage or surgical abdomen.',
+      hi: 'तत्काल आपातकालीन चेतावनी: संभावित तीव्र रक्तस्राव या आपातकालीन उदर रोग।',
+      mr: 'तातडीची धोक्याची सूचना: संभाव्य तीव्र रक्तस्राव किंवा तातडीची उदर आणीबाणी.',
+    },
+  },
 ];
+
+type CopilotLang = 'en' | 'hi' | 'mr';
+
+function normalizeLang(lang?: string): CopilotLang {
+  return lang === 'hi' || lang === 'mr' ? lang : 'en';
+}
+
+function getLangInstruction(lang: CopilotLang): string {
+  if (lang === 'hi') {
+    return 'Hindi (use strictly pure Hindi Devanagari script — हिंदी — and standard medical English terms/codes like S1/D3 where needed; NEVER output Gujarati, Bengali, Chinese/CJK, or unrelated script characters)';
+  }
+  if (lang === 'mr') {
+    return 'Marathi (use strictly pure Marathi Devanagari script — मराठी — and standard medical English terms/codes like S1/D3 where needed; NEVER output Gujarati, Chinese/CJK, or unrelated script characters)';
+  }
+  return 'English';
+}
 
 function stripPercentageScores(text: string): string {
   return text.replace(/\b\d{1,3}\s*%\s*(?:confidence|probability|likelihood|chance)?/gi, '').trim();
 }
 
-function detectEmergencyAlerts(text: string, latestVitals?: any): string[] {
+function detectEmergencyAlerts(text: string, latestVitals?: any, lang: CopilotLang = 'en'): string[] {
   const alerts: string[] = [];
   for (const rule of RED_FLAG_PATTERNS) {
     if (rule.pattern.test(text)) {
-      alerts.push(rule.alert);
+      alerts.push(rule.alert[lang] || rule.alert.en);
     }
   }
   if (latestVitals) {
     if (latestVitals.spo2 !== null && latestVitals.spo2 !== undefined && latestVitals.spo2 < 90) {
-      alerts.push(`URGENT RED FLAG: Critical hypoxemia recorded (SpO2 ${latestVitals.spo2}%).`);
+      if (lang === 'hi') {
+        alerts.push(`तत्काल आपातकालीन चेतावनी: गंभीर हाइपोक्सिमिया दर्ज (SpO2 ${latestVitals.spo2}%)।`);
+      } else if (lang === 'mr') {
+        alerts.push(`तातडीची धोक्याची सूचना: गंभीर हायपॉक्सिमिया नोंदवला गेला (SpO2 ${latestVitals.spo2}%).`);
+      } else {
+        alerts.push(`URGENT RED FLAG: Critical hypoxemia recorded (SpO2 ${latestVitals.spo2}%).`);
+      }
     }
     if (latestVitals.bloodPressureSys !== null && latestVitals.bloodPressureSys !== undefined && latestVitals.bloodPressureSys >= 180) {
-      alerts.push(`URGENT RED FLAG: Hypertensive crisis range BP (${latestVitals.bloodPressureSys}/${latestVitals.bloodPressureDia || '?'}).`);
+      if (lang === 'hi') {
+        alerts.push(`तत्काल आपातकालीन चेतावनी: उच्च रक्तचाप संकट स्तर (${latestVitals.bloodPressureSys}/${latestVitals.bloodPressureDia || '?'})।`);
+      } else if (lang === 'mr') {
+        alerts.push(`तातडीची धोक्याची सूचना: अतिउच्च रक्तदाब पातळी (${latestVitals.bloodPressureSys}/${latestVitals.bloodPressureDia || '?'}).`);
+      } else {
+        alerts.push(`URGENT RED FLAG: Hypertensive crisis range BP (${latestVitals.bloodPressureSys}/${latestVitals.bloodPressureDia || '?'}).`);
+      }
     }
   }
   return Array.from(new Set(alerts));
@@ -139,6 +205,7 @@ export class ClinicalCopilotService {
     rawQuery: string,
     preferredLang: 'en' | 'hi' | 'mr' = 'en'
   ) {
+    const lang = normalizeLang(preferredLang);
     const cleanQuery = geminiService.sanitizeInput(rawQuery);
     if (!cleanQuery) throw new Error('Clinical query cannot be empty.');
 
@@ -173,8 +240,13 @@ export class ClinicalCopilotService {
           consultationId,
           mode: 'patient_consultation',
           title: `Consultation Copilot — ${patient.patientCode}`,
-          language: preferredLang,
+          language: lang,
         },
+      });
+    } else if (aiConv.language !== lang) {
+      aiConv = await prisma.aIConversation.update({
+        where: { id: aiConv.id },
+        data: { language: lang },
       });
     }
 
@@ -188,16 +260,16 @@ export class ClinicalCopilotService {
 
     const latestVitals = consultation.clinicalObservations[0] || patient.clinicalObservations[0] || null;
     const combinedText = `${consultation.chiefComplaint || ''} ${cleanQuery}`;
-    const emergencyAlerts = detectEmergencyAlerts(combinedText, latestVitals);
+    const emergencyAlerts = detectEmergencyAlerts(combinedText, latestVitals, lang);
 
     // Clinical Intake Completeness Gate: do NOT generate DDx / Treatment Plans when chart lacks symptoms & query is non-clinical or too sparse
     const queryWords = cleanQuery.split(/\s+/).filter(Boolean);
     const hasClinicalFindingKeywords =
-      /\b(pain|fever|cough|headache|ache|vomit|rash|swelling|nausea|dizzy|breath|bleed|bp|spo2|temp|hb|wbc|glucose|sugar|fatigue|weak|burn|diarrhea|constipat|infection|allergy|itch|throat|chest|abdomen|urine|days?|weeks?|months?|hours?|yrs?|years?)\b/i.test(
+      /\b(pain|fever|cough|headache|ache|vomit|rash|swelling|nausea|dizzy|breath|bleed|bp|spo2|temp|hb|wbc|glucose|sugar|fatigue|weak|burn|diarrhea|constipat|infection|allergy|itch|throat|chest|abdomen|urine|days?|weeks?|months?|hours?|yrs?|years?)\b|बुखार|ताप|दर्द|वेदना|खांसी|खोकला|सिरदर्द|डोकेदुखी|उल्टी|चक्कर|सांस|श्वास|रक्त|बीपी|शुगर|कमजोरी|थकान|अशक्तपणा|सूजन|सोज|जलन|दस्त|जुलाब|कब्ज|बद्धकोष्ठता|एलर्जी|खुजली|खाज|गला|पेट|पोट|दिन|दिवस|हफ्ते|आठवडे|महीने|महिने/i.test(
         cleanQuery
       );
     const isSummaryOrGreetingQuery =
-      /\b(details?|summary|overview|profile|record|history|info|hello|hi|hey|help|status)\b/i.test(cleanQuery) &&
+      /\b(details?|summary|overview|profile|record|history|info|hello|hi|hey|help|status)\b|विवरण|सारांश|जानकारी|माहिती|नमस्ते|नमस्कार|मदद|मदत/i.test(cleanQuery) &&
       queryWords.length <= 10 &&
       !hasClinicalFindingKeywords;
 
@@ -212,35 +284,97 @@ export class ClinicalCopilotService {
     const hasSubstantiveSymptomInput = (queryWords.length >= 5 && hasClinicalFindingKeywords) || (chiefWords >= 4 && hasClinicalFindingKeywords);
 
     if (emergencyAlerts.length === 0 && (isSummaryOrGreetingQuery || (!hasRecordedClinicalContext && !hasSubstantiveSymptomInput))) {
+      const intakeCopy = {
+        en: {
+          missingChief: 'Chief Complaint',
+          missingNotes: 'Presenting symptoms, onset/duration, and exam notes',
+          missingVitals: 'Baseline Vitals (BP, Heart Rate, Temp, SpO2)',
+          missingAllergy: 'Allergy confirmation (recorded or Confirmed None)',
+          missingHistory: 'Past medical history & current medications',
+          header: `**Recorded Patient Details (${patient.patientCode}):**`,
+          demographics: `- **Demographics:** Age ${patient.age ?? 'Unspecified'}, Gender ${patient.gender ?? 'Unspecified'}`,
+          chief: `- **Chief Complaint:** ${consultation.chiefComplaint?.trim() || 'Not recorded yet'}`,
+          exam: `- **Clinical Exam Notes:** ${consultation.clinicalNotes?.trim() || 'Not recorded yet'}`,
+          vitals: `- **Latest Vitals:** ${latestVitals ? `BP ${latestVitals.bloodPressureSys ?? '-'}/${latestVitals.bloodPressureDia ?? '-'}, HR ${latestVitals.heartRate ?? '-'}, Temp ${latestVitals.temperatureC ?? '-'}°C, SpO2 ${latestVitals.spo2 ?? '-'}%` : 'None recorded yet'}`,
+          allergies: `- **Known Allergies:** ${patient.allergies.length ? patient.allergies.map((a: any) => a.allergen).join(', ') : 'None recorded'}`,
+          history: `- **Medical History / Meds:** ${patient.medicalHistory.length} conditions, ${patient.medications.length} medications`,
+          askSummary: 'Please enter the patient’s presenting symptoms, duration, and exam findings before requesting differential diagnoses or treatment options.',
+          askMissing: 'Clinical details are not yet sufficient for differential diagnosis or treatment analysis. Please provide the missing details below first:',
+          questions: [
+            'What are the primary symptoms, exact onset/duration, and severity (e.g., mild/moderate/severe)?',
+            'Are there any associated symptoms (fever, nausea, radiation, shortness of breath, photophobia)?',
+            'What are the current visit vitals (BP, pulse, temperature, SpO2)?',
+            'Are there any known drug/remedy allergies, chronic conditions, or current medications?',
+          ],
+        },
+        hi: {
+          missingChief: 'मुख्य शिकायत',
+          missingNotes: 'वर्तमान लक्षण, शुरुआत/अवधि और परीक्षण नोट्स',
+          missingVitals: 'आधारभूत वाइटल्स (BP, हृदय गति, तापमान, SpO2)',
+          missingAllergy: 'एलर्जी की पुष्टि (दर्ज या कोई नहीं)',
+          missingHistory: 'पिछला चिकित्सा इतिहास और वर्तमान दवाएं',
+          header: `**रोगी का दर्ज विवरण (${patient.patientCode}):**`,
+          demographics: `- **जनसांख्यिकी:** आयु ${patient.age ?? 'अनिर्दिष्ट'}, लिंग ${patient.gender ?? 'अनिर्दिष्ट'}`,
+          chief: `- **मुख्य शिकायत:** ${consultation.chiefComplaint?.trim() || 'अभी दर्ज नहीं'}`,
+          exam: `- **क्लिनिकल परीक्षण नोट्स:** ${consultation.clinicalNotes?.trim() || 'अभी दर्ज नहीं'}`,
+          vitals: `- **नवीनतम वाइटल्स:** ${latestVitals ? `BP ${latestVitals.bloodPressureSys ?? '-'}/${latestVitals.bloodPressureDia ?? '-'}, HR ${latestVitals.heartRate ?? '-'}, तापमान ${latestVitals.temperatureC ?? '-'}°C, SpO2 ${latestVitals.spo2 ?? '-'}%` : 'अभी दर्ज नहीं'}`,
+          allergies: `- **ज्ञात एलर्जी:** ${patient.allergies.length ? patient.allergies.map((a: any) => a.allergen).join(', ') : 'कोई दर्ज नहीं'}`,
+          history: `- **चिकित्सा इतिहास / दवाएं:** ${patient.medicalHistory.length} स्थितियां, ${patient.medications.length} दवाएं`,
+          askSummary: 'संभावित निदान या उपचार विकल्प प्राप्त करने से पहले कृपया रोगी के वर्तमान लक्षण, अवधि और जांच निष्कर्ष दर्ज करें।',
+          askMissing: 'निदान या उपचार विश्लेषण के लिए क्लिनिकल विवरण अभी पर्याप्त नहीं हैं। कृपया पहले नीचे दिए गए विवरण प्रदान करें:',
+          questions: [
+            'मुख्य लक्षण, सटीक शुरुआत/अवधि और गंभीरता (हल्का/मध्यम/गंभीर) क्या है?',
+            'क्या कोई संबंधित लक्षण हैं (बुखार, मतली, सांस फूलना, प्रकाश से संवेदनशीलता)?',
+            'वर्तमान विजिट के वाइटल्स (BP, नाड़ी, तापमान, SpO2) क्या हैं?',
+            'क्या किसी दवा/औषधि से एलर्जी, पुरानी बीमारी या वर्तमान में चल रही दवाएं हैं?',
+          ],
+        },
+        mr: {
+          missingChief: 'मुख्य तक्रार',
+          missingNotes: 'सध्याची लक्षणे, सुरुवात/कालावधी आणि तपासणी नोंदी',
+          missingVitals: 'प्राथमिक वाइटल्स (BP, नाडी, तापमान, SpO2)',
+          missingAllergy: 'अ‍ॅलर्जीची खात्री (नोंदवलेली किंवा नाही)',
+          missingHistory: 'मागील वैद्यकीय इतिहास आणि सध्याची औषधे',
+          header: `**नोंदवलेला रुग्ण तपशील (${patient.patientCode}):**`,
+          demographics: `- **तपशील:** वय ${patient.age ?? 'अनिर्दिष्ट'}, लिंग ${patient.gender ?? 'अनिर्दिष्ट'}`,
+          chief: `- **मुख्य तक्रार:** ${consultation.chiefComplaint?.trim() || 'अद्याप नोंदवलेली नाही'}`,
+          exam: `- **क्लिनिकल तपासणी नोंदी:** ${consultation.clinicalNotes?.trim() || 'अद्याप नोंदवलेली नाही'}`,
+          vitals: `- **नवीनतम वाइटल्स:** ${latestVitals ? `BP ${latestVitals.bloodPressureSys ?? '-'}/${latestVitals.bloodPressureDia ?? '-'}, HR ${latestVitals.heartRate ?? '-'}, तापमान ${latestVitals.temperatureC ?? '-'}°C, SpO2 ${latestVitals.spo2 ?? '-'}%` : 'अद्याप नोंदवलेले नाहीत'}`,
+          allergies: `- **माहित असलेल्या अ‍ॅलर्जी:** ${patient.allergies.length ? patient.allergies.map((a: any) => a.allergen).join(', ') : 'नोंदवलेली नाही'}`,
+          history: `- **वैद्यकीय इतिहास / औषधे:** ${patient.medicalHistory.length} नोंदी, ${patient.medications.length} औषधे`,
+          askSummary: 'संभाव्य निदान किंवा उपचार पर्याय पाहण्यापूर्वी कृपया रुग्णाची सध्याची लक्षणे, कालावधी आणि तपासणी निष्कर्ष नोंदवा.',
+          askMissing: 'निदान किंवा उपचार विश्लेषणासाठी क्लिनिकल तपशील अद्याप अपुरे आहेत. कृपया प्रथम खालील तपशील द्या:',
+          questions: [
+            'मुख्य लक्षणे, नेमकी सुरुवात/कालावधी आणि तीव्रता (सौम्य/मध्यम/तीव्र) काय आहे?',
+            'कोणतीही सोबतची लक्षणे आहेत का (ताप, मळमळ, दम लागणे, प्रकाश सहन न होणे)?',
+            'सध्याच्या भेटीचे वाइटल्स (BP, नाडी, तापमान, SpO2) किती आहेत?',
+            'कोणत्याही औषधांची अ‍ॅलर्जी, जुनाट आजार किंवा सध्या सुरू असलेली औषधे आहेत का?',
+          ],
+        },
+      }[lang];
+
       const missingDetails: string[] = [];
-      if (!consultation.chiefComplaint?.trim()) missingDetails.push('Chief Complaint');
-      if (!consultation.clinicalNotes?.trim()) missingDetails.push('Presenting symptoms, onset/duration, and exam notes');
-      if (!latestVitals) missingDetails.push('Baseline Vitals (BP, Heart Rate, Temp, SpO2)');
-      if (patient.allergies.length === 0) missingDetails.push('Allergy confirmation (recorded or Confirmed None)');
+      if (!consultation.chiefComplaint?.trim()) missingDetails.push(intakeCopy.missingChief);
+      if (!consultation.clinicalNotes?.trim()) missingDetails.push(intakeCopy.missingNotes);
+      if (!latestVitals) missingDetails.push(intakeCopy.missingVitals);
+      if (patient.allergies.length === 0) missingDetails.push(intakeCopy.missingAllergy);
       if (patient.medicalHistory.length === 0 && patient.medications.length === 0) {
-        missingDetails.push('Past medical history & current medications');
+        missingDetails.push(intakeCopy.missingHistory);
       }
 
       const summaryBullets = [
-        `**Recorded Patient Details (${patient.patientCode}):**`,
-        `- **Demographics:** Age ${patient.age ?? 'Unspecified'}, Gender ${patient.gender ?? 'Unspecified'}`,
-        `- **Chief Complaint:** ${consultation.chiefComplaint?.trim() || 'Not recorded yet'}`,
-        `- **Clinical Exam Notes:** ${consultation.clinicalNotes?.trim() || 'Not recorded yet'}`,
-        `- **Latest Vitals:** ${latestVitals ? `BP ${latestVitals.bloodPressureSys ?? '-'}/${latestVitals.bloodPressureDia ?? '-'}, HR ${latestVitals.heartRate ?? '-'}, Temp ${latestVitals.temperatureC ?? '-'}°C, SpO2 ${latestVitals.spo2 ?? '-'}%` : 'None recorded yet'}`,
-        `- **Known Allergies:** ${patient.allergies.length ? patient.allergies.map((a: any) => a.allergen).join(', ') : 'None recorded'}`,
-        `- **Medical History / Meds:** ${patient.medicalHistory.length} conditions, ${patient.medications.length} medications`,
+        intakeCopy.header,
+        intakeCopy.demographics,
+        intakeCopy.chief,
+        intakeCopy.exam,
+        intakeCopy.vitals,
+        intakeCopy.allergies,
+        intakeCopy.history,
         '',
-        isSummaryOrGreetingQuery
-          ? 'Please enter the patient’s presenting symptoms, duration, and exam findings before requesting differential diagnoses or treatment options.'
-          : 'Clinical details are not yet sufficient for differential diagnosis or treatment analysis. Please provide the missing details below first:',
+        isSummaryOrGreetingQuery ? intakeCopy.askSummary : intakeCopy.askMissing,
       ].join('\n');
 
-      const intakeQuestions = [
-        'What are the primary symptoms, exact onset/duration, and severity (e.g., mild/moderate/severe)?',
-        'Are there any associated symptoms (fever, nausea, radiation, shortness of breath, photophobia)?',
-        'What are the current visit vitals (BP, pulse, temperature, SpO2)?',
-        'Are there any known drug/remedy allergies, chronic conditions, or current medications?',
-      ];
+      const intakeQuestions = intakeCopy.questions;
 
       const intakePayload = {
         emergencyAlerts: [],
@@ -384,10 +518,11 @@ export class ClinicalCopilotService {
     const wordCount = cleanQuery.split(/\s+/).filter(Boolean).length;
     const sparseInput = wordCount < 5 && !consultation.chiefComplaint && !latestVitals;
 
-    const langLabel = preferredLang === 'hi' ? 'Hindi' : preferredLang === 'mr' ? 'Marathi' : 'English';
-    const systemInstruction = `Doctor-facing Electropathy & Integrative Clinical Assistant. Rules: address Doctor only (${langLabel}); ZERO percentage probabilities; cite ONLY IDs from KB or Convergence; distinguish standard clinical evidence from Electropathy references; output strict compact JSON.`;
+    const langLabel = getLangInstruction(lang);
+    const systemInstruction = `Doctor-facing Electropathy & Integrative Clinical Assistant. Rules: address Doctor strictly in ${langLabel}; ZERO percentage probabilities; cite ONLY IDs from KB or Convergence; distinguish standard clinical evidence from Electropathy references; output strict compact JSON (keep JSON keys in English, write all clinical text values in ${lang === 'en' ? 'English' : lang === 'hi' ? 'Hindi (Devanagari)' : 'Marathi (Devanagari)'}).`;
 
-    const prompt = `PATIENT:${redactedPatientContext}
+    const prompt = `OUTPUT_LANGUAGE:${langLabel}
+PATIENT:${redactedPatientContext}
 QUERY:${piiRedactionService.redact(cleanQuery, knownPii)}
 RED_FLAGS:${emergencyAlerts.length ? emergencyAlerts.join('; ') : 'None'}
 KB:${knowledgeContext}
@@ -431,6 +566,7 @@ JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],
         resolution,
         dualProtocol,
         assessment,
+        preferredLang: lang,
       });
       latencyMs = Date.now() - start;
       console.warn('[CLINICAL COPILOT] Using deterministic grounded fallback:', err.message);
@@ -592,6 +728,7 @@ JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],
     preferredLang: 'en' | 'hi' | 'mr' = 'en',
     aiConversationId?: string
   ) {
+    const lang = normalizeLang(preferredLang);
     const cleanQuery = geminiService.sanitizeInput(rawQuery);
     if (!cleanQuery) throw new Error('Query cannot be empty.');
 
@@ -609,8 +746,13 @@ JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],
           consultationId: null,
           mode: 'general_knowledge',
           title: cleanQuery.slice(0, 60),
-          language: preferredLang,
+          language: lang,
         },
+      });
+    } else if (aiConv.language !== lang) {
+      aiConv = await prisma.aIConversation.update({
+        where: { id: aiConv.id },
+        data: { language: lang },
       });
     }
 
@@ -642,10 +784,13 @@ JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],
       .map((m, i) => `[${i + 1}] (${m.category} | ${m.citation || m.id}): ${m.content}`)
       .join('\n\n');
 
+    const langLabel = getLangInstruction(lang);
     const systemInstruction = `You are a Medical & Electropathy Knowledge Assistant for authorized Doctors in General Knowledge Mode (zero patient PHI).
+Respond strictly in ${langLabel}.
 Provide structured, evidence-aware educational reference distinguishing standard clinical literature from Count Cesare Mattei's Electropathy literature. Never fabricate citations.`;
 
-    const prompt = `CLINICAL / ELECTROPATHY REFERENCE QUERY:
+    const prompt = `OUTPUT_LANGUAGE: ${langLabel}
+CLINICAL / ELECTROPATHY REFERENCE QUERY:
 ${cleanQuery}
 
 RETRIEVED VERIFIED KNOWLEDGE CHUNKS:
@@ -660,18 +805,30 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
         temperature: 0.2,
         maxOutputTokens: 1536,
         doctorId,
-        allowZeroPhiCache: true, // Strictly zero-PHI General Knowledge mode
+        allowZeroPhiCache: lang === 'en', // Prevent cross-language cache collision unless English or add lang marker
       });
       answerText = llmRes.text;
       modelUsed = llmRes.model;
       latencyMs = llmRes.latencyMs;
     } catch {
+      const kbHeading =
+        lang === 'hi'
+          ? '### प्राप्त क्लिनिकल और इलेक्ट्रोपैथी संदर्भ'
+          : lang === 'mr'
+            ? '### उपलब्ध क्लिनिकल आणि इलेक्ट्रोपॅथी संदर्भ'
+            : '### Retrieved Clinical & Electropathy References';
+      const noRefText =
+        lang === 'hi'
+          ? 'इस प्रश्न के लिए वर्तमान ज्ञान आधार में कोई मेल खाने वाला सत्यापित संदर्भ नहीं मिला।'
+          : lang === 'mr'
+            ? 'या प्रश्नासाठी सध्याच्या ज्ञान भांडारात जुळणारे प्रमाणित संदर्भ आढळले नाहीत.'
+            : 'No matching verified references were found in the current knowledge base for this query.';
       answerText =
         knowledgeMatches.length > 0
-          ? `### Retrieved Clinical & Electropathy References\n\n${knowledgeMatches
+          ? `${kbHeading}\n\n${knowledgeMatches
               .map((m, i) => `**${i + 1}. ${m.category || 'Clinical Reference'}** (${m.citation || m.id})\n${m.content}`)
               .join('\n\n')}`
-          : 'No matching verified references were found in the current knowledge base for this query.';
+          : noRefText;
     }
 
     const assistantMsg = await prisma.aIConversationMessage.create({
@@ -1161,6 +1318,7 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
       emit: (event: string, data: any) => void;
     }
   ) {
+    const lang = normalizeLang(preferredLang);
     const cleanQuery = geminiService.sanitizeInput(rawQuery);
     if (!cleanQuery) throw new Error('Query cannot be empty.');
 
@@ -1176,8 +1334,13 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
           consultationId: null,
           mode: 'general_knowledge',
           title: cleanQuery.slice(0, 60),
-          language: preferredLang,
+          language: lang,
         },
+      });
+    } else if (aiConv.language !== lang) {
+      aiConv = await prisma.aIConversation.update({
+        where: { id: aiConv.id },
+        data: { language: lang },
       });
     }
 
@@ -1215,7 +1378,7 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
       .map((m, i) => `[${i + 1}] (${m.category} | ${m.citation || m.id}): ${m.content.slice(0, 320)}`)
       .join('\n');
 
-    const langName = preferredLang === 'hi' ? 'Hindi' : preferredLang === 'mr' ? 'Marathi' : 'English';
+    const langName = getLangInstruction(lang);
     const verbosityRule =
       qualityPrefs.detailLevel === 'concise'
         ? 'Keep answers brief and concise.'
@@ -1223,8 +1386,8 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
           ? 'Provide thorough structured clinical reference explanations.'
           : 'Provide balanced, practical clinical explanations.';
 
-    const systemInstruction = `Clinical & Electropathy Reference Assistant for verified Doctors (zero patient PHI). Language: ${langName}. ${verbosityRule} Distinguish established clinical guidelines from Count Cesare Mattei Electropathy literature. Never fabricate citations.`;
-    const prompt = `QUERY: ${cleanQuery}\nVERIFIED REFERENCES:\n${kbText || 'None matched.'}`;
+    const systemInstruction = `Clinical & Electropathy Reference Assistant for verified Doctors (zero patient PHI). Respond strictly in ${langName}. ${verbosityRule} Distinguish established clinical guidelines from Count Cesare Mattei Electropathy literature. Never fabricate citations.`;
+    const prompt = `OUTPUT_LANGUAGE: ${langName}\nQUERY: ${cleanQuery}\nVERIFIED REFERENCES:\n${kbText || 'None matched.'}`;
 
     let answerText = '';
     let modelUsed = 'knowledge-base-synthesis';
@@ -1244,7 +1407,7 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
           temperature: 0.2,
           maxOutputTokens: 1536,
           doctorId,
-          allowZeroPhiCache: true,
+          allowZeroPhiCache: lang === 'en',
         }
       );
       answerText = streamRes.text;
@@ -1253,12 +1416,24 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
       ttftMs = streamRes.ttftMs;
       aborted = streamRes.aborted;
     } catch {
+      const kbHeading =
+        lang === 'hi'
+          ? '### सत्यापित क्लिनिकल और इलेक्ट्रोपैथी संदर्भ'
+          : lang === 'mr'
+            ? '### प्रमाणित क्लिनिकल आणि इलेक्ट्रोपॅथी संदर्भ'
+            : '### Verified Clinical & Electropathy References';
+      const emptyRef =
+        lang === 'hi'
+          ? 'कोई मेल खाने वाला सत्यापित संदर्भ नहीं मिला। कृपया अधिक स्पष्ट क्लिनिकल या इलेक्ट्रोपैथी प्रश्न पूछें।'
+          : lang === 'mr'
+            ? 'जुळणारा प्रमाणित संदर्भ आढळला नाही. कृपया अधिक स्पष्ट क्लिनिकल किंवा इलेक्ट्रोपॅथी प्रश्न विचारा.'
+            : 'No matching verified references found. Ask a more specific clinical or Electropathy question.';
       answerText =
         knowledgeMatches.length > 0
-          ? `### Verified Clinical & Electropathy References\n\n${knowledgeMatches
+          ? `${kbHeading}\n\n${knowledgeMatches
               .map((m, i) => `**${i + 1}. ${m.category || 'Reference'}** (${m.citation || m.id})\n${m.content}`)
               .join('\n\n')}`
-          : 'No matching verified references found. Ask a more specific clinical or Electropathy question.';
+          : emptyRef;
       for (const part of answerText.match(/.{1,72}(\s|$)/g) || [answerText]) {
         hooks.emit('content', { chunk: part });
       }
@@ -1369,65 +1544,152 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     resolution: any;
     dualProtocol: any;
     assessment: any;
+    preferredLang?: CopilotLang;
   }): CopilotStructuredOutput {
-    const followUps = ctx.sparseInput
-      ? [
+    const lang = normalizeLang(ctx.preferredLang);
+    const fbCopy = {
+      en: {
+        sparseFollowUps: [
           'What is the exact duration, onset pattern, and severity of the primary complaint?',
           'Are baseline vitals (BP, HR, Temperature, SpO2) available for this visit?',
           'Are there any known drug/remedy allergies or current concurrent medications?',
-        ]
-      : ['Confirm symptom progression since prior visit and review targeted investigations.'];
+        ],
+        regularFollowUp: ['Confirm symptom progression since prior visit and review targeted investigations.'],
+        sparseBrief:
+          'Clinical details are currently brief. Please review the targeted follow-up questions below before finalizing a differential diagnosis.',
+        regularBrief: `Clinical decision support generated from patient history, Electropathy Treatment Reference (${ctx.resolution.primaryDiseaseState.stateName}), and verified medical literature.`,
+        opposing: 'Requires physical exam and laboratory confirmation',
+        missingVitals: 'Current visit vitals not yet logged',
+        investigations: 'CBC, ESR / CRP (as clinically indicated)',
+        limitations: 'Structured CDSS synthesis without external LLM; verify clinically.',
+        axisPrefix: `Primary Pathophysiological Axis: ${ctx.resolution.primaryDiseaseState.stateName}`,
+        stdWorkup: 'Standard Clinical Workup & Symptom-Directed Care',
+        stdWorkupRationale: 'Establish objective diagnostic baseline prior to definitive intervention.',
+        stdEvidence: 'Class I: Standard Clinical Governance',
+        remedyEvidence: 'Class II-A: Doctor Curated Electropathy Core',
+        remedyRoleFallback: 'Primary state-organ convergence match',
+        supportingRationale: 'Derived from dual-table core remedy state-organ convergence.',
+        evalClinically: 'Evaluate clinically',
+        riskWarning: 'Check patient allergy banner before prescribing.',
+        interaction: 'Verify concurrent allopathic medications for overlapping physiological effects.',
+        monitoring: 'Monitor vitals and symptom progression at scheduled follow-up.',
+        followUpRec: 'Schedule reassessment in 5–7 days or earlier if red flags develop.',
+        checklist: [
+          'Confirm allergies and comorbidities.',
+          'Review draft Electropathy dilutions and evidence-based options before approval.',
+        ],
+      },
+      hi: {
+        sparseFollowUps: [
+          'मुख्य शिकायत की सटीक अवधि, शुरुआत का तरीका और गंभीरता क्या है?',
+          'क्या इस विजिट के लिए आधारभूत वाइटल्स (BP, हृदय गति, तापमान, SpO2) उपलब्ध हैं?',
+          'क्या कोई ज्ञात दवा/औषधि एलर्जी या वर्तमान में चल रही अन्य दवाएं हैं?',
+        ],
+        regularFollowUp: ['पिछली विजिट से लक्षणों की प्रगति की पुष्टि करें और लक्षित जांचों की समीक्षा करें।'],
+        sparseBrief:
+          'क्लिनिकल विवरण अभी संक्षिप्त हैं। संभावित निदान अंतिम करने से पहले कृपया नीचे दिए गए अनुवर्ती प्रश्नों की समीक्षा करें।',
+        regularBrief: `रोगी के इतिहास, इलेक्ट्रोपैथी उपचार संदर्भ (${ctx.resolution.primaryDiseaseState.stateName}) और सत्यापित चिकित्सा साहित्य के आधार पर क्लिनिकल सहायता तैयार की गई है।`,
+        opposing: 'शारीरिक जांच और प्रयोगशाला पुष्टि आवश्यक है',
+        missingVitals: 'वर्तमान विजिट के वाइटल्स अभी दर्ज नहीं किए गए हैं',
+        investigations: 'CBC, ESR / CRP (क्लिनिकल आवश्यकतानुसार)',
+        limitations: 'बाहरी LLM के बिना संरचित CDSS विश्लेषण; चिकित्सक द्वारा सत्यापित करें।',
+        axisPrefix: `मुख्य रोग-शारीरिक अक्ष: ${ctx.resolution.primaryDiseaseState.stateName}`,
+        stdWorkup: 'मानक क्लिनिकल जांच और लक्षण-आधारित देखभाल',
+        stdWorkupRationale: 'निश्चित उपचार से पहले वस्तुनिष्ठ निदान आधार स्थापित करें।',
+        stdEvidence: 'Class I: मानक क्लिनिकल दिशानिर्देश',
+        remedyEvidence: 'Class II-A: चिकित्सक द्वारा संपादित इलेक्ट्रोपैथी कोर',
+        remedyRoleFallback: 'प्राथमिक अवस्था-अंग संयोजन मिलान',
+        supportingRationale: 'डुअल-टेबल कोर रेमेडी अवस्था-अंग संयोजन से प्राप्त।',
+        evalClinically: 'क्लिनिकल मूल्यांकन करें',
+        riskWarning: 'प्रिस्क्राइब करने से पहले रोगी के एलर्जी बैनर की जांच करें।',
+        interaction: 'संभावित ओवरलैप के लिए समवर्ती एलोपैथिक दवाओं की जांच करें।',
+        monitoring: 'निर्धारित फॉलो-अप पर वाइटल्स और लक्षणों की प्रगति की निगरानी करें।',
+        followUpRec: '5–7 दिनों में पुनः मूल्यांकन निर्धारित करें या गंभीर लक्षण होने पर तुरंत देखें।',
+        checklist: [
+          'एलर्जी और सह-रुग्णताओं की पुष्टि करें।',
+          'स्वीकृति से पहले ड्राफ्ट इलेक्ट्रोपैथी डाइल्यूशन और उपचार विकल्पों की समीक्षा करें।',
+        ],
+      },
+      mr: {
+        sparseFollowUps: [
+          'मुख्य तक्रारीचा नेमका कालावधी, सुरुवातीची पद्धत आणि तीव्रता किती आहे?',
+          'या भेटीसाठी प्राथमिक वाइटल्स (BP, नाडी, तापमान, SpO2) उपलब्ध आहेत का?',
+          'कोणत्याही औषधांची अ‍ॅलर्जी किंवा सध्या सुरू असलेली इतर औषधे आहेत का?',
+        ],
+        regularFollowUp: ['मागील भेटीपासून लक्षणांच्या प्रगतीची खात्री करा आणि आवश्यक तपासण्या तपासा.'],
+        sparseBrief:
+          'क्लिनिकल तपशील सध्या अपुरे आहेत. संभाव्य निदान निश्चित करण्यापूर्वी कृपया खालील फॉलो-अप प्रश्नांचे पुनरावलोकन करा.',
+        regularBrief: `रुग्णाचा इतिहास, इलेक्ट्रोपॅथी उपचार संदर्भ (${ctx.resolution.primaryDiseaseState.stateName}) आणि प्रमाणित वैद्यकीय साहित्यावर आधारित क्लिनिकल मदत तयार केली आहे.`,
+        opposing: 'शारीरिक तपासणी आणि प्रयोगशाळा चाचणीद्वारे खात्री आवश्यक आहे',
+        missingVitals: 'सध्याच्या भेटीचे वाइटल्स अद्याप नोंदवलेले नाहीत',
+        investigations: 'CBC, ESR / CRP (क्लिनिकल आवश्यकतेनुसार)',
+        limitations: 'बाह्य LLM शिवाय संरचित CDSS विश्लेषण; डॉक्टरांनी क्लिनिकली पडताळून पहावे.',
+        axisPrefix: `मुख्य पॅथोफिजियोलॉजिकल अ‍ॅक्सिस: ${ctx.resolution.primaryDiseaseState.stateName}`,
+        stdWorkup: 'मानक क्लिनिकल तपासणी आणि लक्षण-आधारित उपचार',
+        stdWorkupRationale: 'अंतिम उपचारापूर्वी अचूक निदान आधार निश्चित करा.',
+        stdEvidence: 'Class I: मानक क्लिनिकल मार्गदर्शक तत्त्वे',
+        remedyEvidence: 'Class II-A: डॉक्टरांनी प्रमाणित केलेले इलेक्ट्रोपॅथी कोर',
+        remedyRoleFallback: 'प्राथमिक अवस्था-अवयव समन्वय जुळणी',
+        supportingRationale: 'ड्युअल-टेबल कोअर रेमेडी अवस्था-अवयव समन्वयातून प्राप्त.',
+        evalClinically: 'क्लिनिकल मूल्यमापन करा',
+        riskWarning: 'औषधे लिहून देण्यापूर्वी रुग्णाचा अ‍ॅलर्जी बॅनर तपासा.',
+        interaction: 'सध्याच्या अ‍ॅलोपॅथिक औषधांसोबत होणाऱ्या परिणामांची तपासणी करा.',
+        monitoring: 'नियोजित फॉलो-अप वेळी वाइटल्स आणि लक्षणांच्या सुधारणेचे निरीक्षण करा.',
+        followUpRec: '५–७ दिवसांत पुनर्मूल्यांकन ठेवा किंवा धोक्याची लक्षणे दिसल्यास त्वरित तपासणी करा.',
+        checklist: [
+          'अ‍ॅलर्जी आणि सह-आजार तपासून खात्री करा.',
+          'मंजुरीपूर्वी ड्राफ्ट इलेक्ट्रोपॅथी डायल्यूशन आणि उपचार पर्याय तपासा.',
+        ],
+      },
+    }[lang];
+
+    const followUps = ctx.sparseInput ? fbCopy.sparseFollowUps : fbCopy.regularFollowUp;
 
     const primaryBottles = ctx.dualProtocol?.optionA?.bottles || [];
     const remedyOptions = primaryBottles.map((b: any) => ({
       remedyCode: b.remedyCode || b.code || 'S1',
       name: b.remedyName || b.name || 'Scrofoloso 1',
       dilution: b.dilution || 'D3',
-      rationale: b.role || 'Primary state-organ convergence match',
-      evidenceClass: 'Class II-A: Doctor Curated Electropathy Core',
+      rationale: b.role || fbCopy.remedyRoleFallback,
+      evidenceClass: fbCopy.remedyEvidence,
     }));
 
     return {
-      clinicalBrief: ctx.sparseInput
-        ? 'Clinical details are currently brief. Please review the targeted follow-up questions below before finalizing a differential diagnosis.'
-        : `Clinical decision support generated from patient history, Electropathy Treatment Reference (${ctx.resolution.primaryDiseaseState.stateName}), and verified medical literature.`,
+      clinicalBrief: ctx.sparseInput ? fbCopy.sparseBrief : fbCopy.regularBrief,
       needsMoreInfo: ctx.sparseInput,
       followUpQuestions: followUps,
       differentials: [
         {
           conditionName: `${ctx.resolution.primaryDiseaseState.stateName} Clinical Pattern`,
           supportingFindings: [ctx.cleanQuery],
-          opposingFindings: ['Requires physical exam and laboratory confirmation'],
-          missingInfo: ctx.latestVitals ? [] : ['Current visit vitals not yet logged'],
+          opposingFindings: [fbCopy.opposing],
+          missingInfo: ctx.latestVitals ? [] : [fbCopy.missingVitals],
           followUpQuestions: followUps,
-          suggestedInvestigations: ['CBC', 'ESR / CRP (as clinically indicated)'],
+          suggestedInvestigations: [fbCopy.investigations],
           clinicalUrgency: ctx.emergencyAlerts.length > 0 ? 'urgent' : 'routine',
           citations: ctx.knowledgeMatches.map((m) => m.citation || m.id),
-          limitations: 'Structured CDSS synthesis without external LLM; verify clinically.',
+          limitations: fbCopy.limitations,
         },
       ],
       treatmentDraft: {
         status: 'ai_draft',
-        assessmentSummary: `Primary Pathophysiological Axis: ${ctx.resolution.primaryDiseaseState.stateName}`,
+        assessmentSummary: fbCopy.axisPrefix,
         evidenceBasedOptions: [
           {
-            name: 'Standard Clinical Workup & Symptom-Directed Care',
-            rationale: 'Establish objective diagnostic baseline prior to definitive intervention.',
-            evidenceLevel: 'Class I: Standard Clinical Governance',
+            name: fbCopy.stdWorkup,
+            rationale: fbCopy.stdWorkupRationale,
+            evidenceLevel: fbCopy.stdEvidence,
           },
         ],
         electropathyOptions: remedyOptions,
-        supportingRationale: 'Derived from dual-table core remedy state-organ convergence.',
-        electropathyRemedyDetails: remedyOptions.map((r: any) => `${r.remedyCode} (${r.dilution})`).join(', ') || 'Evaluate clinically',
+        supportingRationale: fbCopy.supportingRationale,
+        electropathyRemedyDetails: remedyOptions.map((r: any) => `${r.remedyCode} (${r.dilution})`).join(', ') || fbCopy.evalClinically,
         evidenceQualityAndCitations: ctx.knowledgeMatches.map((m) => `${m.category}: ${m.citation || m.id}`),
-        risksAndContraindications: ctx.assessment?.safetyGate?.warnings || ['Check patient allergy banner before prescribing.'],
-        potentialInteractions: ['Verify concurrent allopathic medications for overlapping physiological effects.'],
-        monitoringConsiderations: ['Monitor vitals and symptom progression at scheduled follow-up.'],
-        followUpRecommendations: 'Schedule reassessment in 5–7 days or earlier if red flags develop.',
-        doctorVerificationChecklist: [
-          'Confirm allergies and comorbidities.',
-          'Review draft Electropathy dilutions and evidence-based options before approval.',
-        ],
+        risksAndContraindications: ctx.assessment?.safetyGate?.warnings || [fbCopy.riskWarning],
+        potentialInteractions: [fbCopy.interaction],
+        monitoringConsiderations: [fbCopy.monitoring],
+        followUpRecommendations: fbCopy.followUpRec,
+        doctorVerificationChecklist: fbCopy.checklist,
       },
       extractedFacts: ruleBasedFactExtract(ctx.cleanQuery),
     };

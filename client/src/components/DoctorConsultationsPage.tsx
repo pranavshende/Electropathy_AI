@@ -3,23 +3,25 @@ import { api } from '../services/api';
 import { ConsultationDetail, DoctorPatientSummary } from '../types';
 import { ConsultationDetailView } from './ConsultationDetailView';
 import { Stethoscope, Plus, Search, Calendar, ChevronRight, Loader2, RefreshCw, Download } from 'lucide-react';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface DoctorConsultationsPageProps {
   initialConsultationId?: string | null;
   onClearInitial?: () => void;
 }
 
-const STATUS_BADGE: Record<string, { label: string; bg: string; color: string }> = {
-  draft: { label: 'Draft', bg: '#F1F5F9', color: '#475569' },
-  in_progress: { label: 'In Progress', bg: '#E0F2FE', color: '#0369A1' },
-  follow_up_required: { label: 'Follow-up Required', bg: '#FEF3C7', color: '#B45309' },
-  completed: { label: 'Completed', bg: '#D1FAE5', color: '#047857' },
+const STATUS_BADGE: Record<string, { bg: string; color: string }> = {
+  draft: { bg: '#F1F5F9', color: '#475569' },
+  in_progress: { bg: '#E0F2FE', color: '#0369A1' },
+  follow_up_required: { bg: '#FEF3C7', color: '#B45309' },
+  completed: { bg: '#D1FAE5', color: '#047857' },
 };
 
 export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = ({
   initialConsultationId,
   onClearInitial,
 }) => {
+  const { tr, trStatus } = useTranslation();
   const [consultations, setConsultations] = useState<any[]>([]);
   const [patients, setPatients] = useState<DoctorPatientSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -118,10 +120,14 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
         <div>
           <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.55rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Stethoscope size={20} color="#0F4C5C" />
-            <span>Consultations</span>
+            <span>{tr('Consultations', 'परामर्श', 'सल्लामसलती')}</span>
           </h2>
           <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-            Manage active visits, review completed records, record diagnoses, and generate reports
+            {tr(
+              'Manage active visits, review completed records, record diagnoses, and generate reports',
+              'सक्रिय विज़िट प्रबंधित करें, पूर्ण रिकॉर्ड देखें, निदान दर्ज करें और रिपोर्ट तैयार करें',
+              'सक्रिय भेटी व्यवस्थापित करा, पूर्ण नोंदी तपासा, निदान नोंदवा आणि अहवाल तयार करा'
+            )}
           </div>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
@@ -137,7 +143,7 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
               fontSize: '0.82rem',
             }}
           >
-            <RefreshCw size={14} /> Refresh
+            <RefreshCw size={14} /> {tr('Refresh', 'रीफ्रेश करें', 'रीफ्रेश करा')}
           </button>
           <button
             type="button"
@@ -151,7 +157,7 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
               fontSize: '0.84rem',
             }}
           >
-            <Plus size={15} /> Start New Consultation
+            <Plus size={15} /> {tr('Start New Consultation', 'नया परामर्श शुरू करें', 'नवीन सल्लामसलत सुरू करा')}
           </button>
         </div>
       </div>
@@ -171,7 +177,7 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
           padding: '12px',
           borderRadius: '14px',
           border: '1px solid var(--border-light)',
-          background: '#FFFFFF',
+          background: 'var(--bg-surface)',
         }}
       >
         <div style={{ flex: '1 1 200px', display: 'flex', alignItems: 'center', gap: '8px', padding: '0 10px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)' }}>
@@ -179,7 +185,7 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search patient, symptom, or diagnosis..."
+            placeholder={tr('Search patient, symptom, or diagnosis...', 'रोगी, लक्षण या निदान खोजें...', 'रुग्ण, लक्षणे किंवा निदान शोधा...')}
             style={{ flex: 1, border: 'none', background: 'transparent', padding: '8px 0', fontSize: '0.84rem', color: 'var(--text-main)', outline: 'none' }}
           />
         </div>
@@ -190,7 +196,7 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
           className="input-field"
           style={{ padding: '8px 10px', borderRadius: '10px', fontSize: '0.82rem' }}
         >
-          <option value="">All Patients</option>
+          <option value="">{tr('All Patients', 'सभी रोगी', 'सर्व रुग्ण')}</option>
           {patients.map((p) => (
             <option key={p.id} value={p.id}>{p.fullName} ({p.patientCode})</option>
           ))}
@@ -202,11 +208,11 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
           className="input-field"
           style={{ padding: '8px 10px', borderRadius: '10px', fontSize: '0.82rem' }}
         >
-          <option value="all">All Statuses</option>
-          <option value="draft">Draft</option>
-          <option value="in_progress">In Progress</option>
-          <option value="follow_up_required">Follow-up Required</option>
-          <option value="completed">Completed</option>
+          <option value="all">{tr('All Statuses', 'सभी स्थितियाँ', 'सर्व स्थिती')}</option>
+          <option value="draft">{trStatus('draft')}</option>
+          <option value="in_progress">{trStatus('in_progress')}</option>
+          <option value="follow_up_required">{trStatus('follow_up_required')}</option>
+          <option value="completed">{trStatus('completed')}</option>
         </select>
 
         <input
@@ -215,7 +221,7 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
           onChange={(e) => setDateFrom(e.target.value)}
           className="input-field"
           style={{ padding: '8px 10px', borderRadius: '10px', fontSize: '0.8rem' }}
-          title="From Date"
+          title={tr('From Date', 'प्रारंभ तिथि', 'पासून तारीख')}
         />
         <input
           type="date"
@@ -223,7 +229,7 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
           onChange={(e) => setDateTo(e.target.value)}
           className="input-field"
           style={{ padding: '8px 10px', borderRadius: '10px', fontSize: '0.8rem' }}
-          title="To Date"
+          title={tr('To Date', 'अंतिम तिथि', 'पर्यंत तारीख')}
         />
 
         <button
@@ -239,23 +245,29 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
             cursor: 'pointer',
           }}
         >
-          Apply
+          {tr('Apply', 'लागू करें', 'लागू करा')}
         </button>
       </form>
 
       {/* Consultations List */}
-      <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+      <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
         {loading ? (
           <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
             <Loader2 size={22} className="animate-spin" style={{ margin: '0 auto 8px' }} />
-            Loading consultations...
+            {tr('Loading consultations...', 'परामर्श लोड हो रहे हैं...', 'सल्लामसलती लोड होत आहेत...')}
           </div>
         ) : consultations.length === 0 ? (
           <div style={{ padding: '44px 20px', textAlign: 'center', color: 'var(--text-muted)' }}>
             <Stethoscope size={32} style={{ opacity: 0.4, margin: '0 auto 10px' }} />
-            <div style={{ fontWeight: 700, marginBottom: '6px' }}>No consultations match your filters</div>
+            <div style={{ fontWeight: 700, marginBottom: '6px' }}>
+              {tr('No consultations match your filters', 'आपके फ़िल्टर से कोई परामर्श मेल नहीं खाता', 'तुमच्या फिल्टरशी कोणतीही सल्लामसलत जुळत नाही')}
+            </div>
             <div style={{ fontSize: '0.82rem', marginBottom: '14px' }}>
-              Start a new consultation to record symptoms, consult the AI Assistant, confirm diagnoses, and prescribe treatment plans.
+              {tr(
+                'Start a new consultation to record symptoms, consult the AI Assistant, confirm diagnoses, and prescribe treatment plans.',
+                'लक्षण दर्ज करने, एआई सहायक से परामर्श लेने, निदान की पुष्टि करने और उपचार योजना निर्धारित करने के लिए नया परामर्श शुरू करें।',
+                'लक्षणे नोंदवण्यासाठी, एआय सहाय्यकाचा सल्ला घेण्यासाठी, निदान निश्चित करण्यासाठी आणि उपचार योजना लिहिण्यासाठी नवीन सल्लामसलत सुरू करा.'
+              )}
             </div>
             <button
               type="button"
@@ -270,7 +282,7 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
                 cursor: 'pointer',
               }}
             >
-              + Start First Consultation
+              {tr('+ Start First Consultation', '+ पहला परामर्श शुरू करें', '+ पहिली सल्लामसलत सुरू करा')}
             </button>
           </div>
         ) : (
@@ -295,17 +307,17 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
                 >
                   <div style={{ minWidth: '220px' }}>
                     <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-main)' }}>
-                      {c.patient?.fullName || 'Patient'}{' '}
+                      {c.patient?.fullName || tr('Patient', 'रोगी', 'रुग्ण')}{' '}
                       <span style={{ fontSize: '0.75rem', fontWeight: 500, color: 'var(--text-muted)' }}>
                         ({c.patient?.patientCode})
                       </span>
                     </div>
                     <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                      {c.chiefComplaint || 'General clinical evaluation'}
+                      {c.chiefComplaint || tr('General clinical evaluation', 'सामान्य क्लिनिकल मूल्यांकन', 'सामान्य क्लिनिकल तपासणी')}
                     </div>
                     {c.confirmedDiagnoses?.length > 0 && (
                       <div style={{ fontSize: '0.75rem', color: '#047857', fontWeight: 600, marginTop: '3px' }}>
-                        Confirmed: {c.confirmedDiagnoses.map((d: any) => d.diagnosisName).join(', ')}
+                        {tr('Confirmed:', 'पुष्ट निदान:', 'निश्चित निदान:')} {c.confirmedDiagnoses.map((d: any) => d.diagnosisName).join(', ')}
                       </div>
                     )}
                   </div>
@@ -316,18 +328,18 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
                       {new Date(c.visitDate).toLocaleDateString()}
                     </span>
                     <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '3px 9px', borderRadius: '999px', background: badge.bg, color: badge.color }}>
-                      {badge.label}
+                      {trStatus(c.status)}
                     </span>
                     <button
                       type="button"
-                      title="Download Consultation PDF"
+                      title={tr('Download Consultation PDF', 'परामर्श पीडीएफ डाउनलोड करें', 'सल्लामसलत पीडीएफ डाउनलोड करा')}
                       onClick={(e) => {
                         e.stopPropagation();
                         api.downloadConsultationReportPdf(c.id, `consultation-${c.patient?.patientCode || c.id.slice(0, 6)}.pdf`);
                       }}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '7px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', borderRadius: '7px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
                     >
-                      <Download size={12} /> PDF
+                      <Download size={12} /> {tr('PDF', 'पीडीएफ', 'पीडीएफ')}
                     </button>
                     <ChevronRight size={16} color="#94A3B8" />
                   </div>
@@ -337,12 +349,14 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
 
             {totalPages > 1 && (
               <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', marginTop: '12px' }}>
-                <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', cursor: 'pointer' }}>
-                  Previous
+                <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)', cursor: 'pointer' }}>
+                  {tr('Previous', 'पिछला', 'मागील')}
                 </button>
-                <span style={{ fontSize: '0.82rem', alignSelf: 'center', color: 'var(--text-muted)' }}>Page {page} of {totalPages}</span>
-                <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', cursor: 'pointer' }}>
-                  Next
+                <span style={{ fontSize: '0.82rem', alignSelf: 'center', color: 'var(--text-muted)' }}>
+                  {tr(`Page ${page} of ${totalPages}`, `पृष्ठ ${page} / ${totalPages}`, `पान ${page} / ${totalPages}`)}
+                </span>
+                <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)', cursor: 'pointer' }}>
+                  {tr('Next', 'अगला', 'पुढील')}
                 </button>
               </div>
             )}
@@ -360,11 +374,15 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
             onSubmit={handleStartNew}
             onClick={(e) => e.stopPropagation()}
             className="theme-card"
-            style={{ background: '#FFFFFF', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '460px', display: 'flex', flexDirection: 'column', gap: '14px' }}
+            style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '460px', display: 'flex', flexDirection: 'column', gap: '14px' }}
           >
-            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>Start New Consultation</h3>
+            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-main)' }}>
+              {tr('Start New Consultation', 'नया परामर्श शुरू करें', 'नवीन सल्लामसलत सुरू करा')}
+            </h3>
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '6px' }}>Select Patient *</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '6px', color: 'var(--text-main)' }}>
+                {tr('Select Patient *', 'रोगी चुनें *', 'रुग्ण निवडा *')}
+              </label>
               <select
                 value={newPatId}
                 onChange={(e) => setNewPatId(e.target.value)}
@@ -372,29 +390,37 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
                 className="input-field"
                 style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}
               >
-                <option value="">Choose an authorized patient...</option>
+                <option value="">{tr('Choose an authorized patient...', 'अधिकृत रोगी चुनें...', 'अधिकृत रुग्ण निवडा...')}</option>
                 {patients.map((p) => (
                   <option key={p.id} value={p.id}>{p.fullName} ({p.patientCode})</option>
                 ))}
               </select>
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '6px' }}>Chief Complaint / Reason for Visit</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '6px', color: 'var(--text-main)' }}>
+                {tr('Chief Complaint / Reason for Visit', 'मुख्य शिकायत / विज़िट का कारण', 'मुख्य तक्रार / भेटीचे कारण')}
+              </label>
               <textarea
                 value={newComplaint}
                 onChange={(e) => setNewComplaint(e.target.value)}
                 rows={3}
-                placeholder="e.g., Persistent dry cough and evening low-grade fever for 5 days..."
+                placeholder={tr(
+                  'e.g., Persistent dry cough and evening low-grade fever for 5 days...',
+                  'उदा., पिछले 5 दिनों से लगातार सूखी खांसी और शाम को हल्का बुखार...',
+                  'उदा., मागील ५ दिवसांपासून सतत कोरडा खोकला आणि संध्याकाळी सौम्य ताप...'
+                )}
                 className="input-field"
                 style={{ width: '100%', padding: '10px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}
               />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button type="button" onClick={() => setShowNewModal(false)} style={{ padding: '9px 14px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer', fontWeight: 600 }}>
-                Cancel
+              <button type="button" onClick={() => setShowNewModal(false)} style={{ padding: '9px 14px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer', fontWeight: 600 }}>
+                {tr('Cancel', 'रद्द करें', 'रद्द करा')}
               </button>
               <button type="submit" disabled={creating || !newPatId} style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#0F766E', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>
-                {creating ? 'Starting...' : 'Begin Consultation'}
+                {creating
+                  ? tr('Starting...', 'शुरू हो रहा है...', 'सुरू करत आहे...')
+                  : tr('Begin Consultation', 'परामर्श शुरू करें', 'सल्लामसलत सुरू करा')}
               </button>
             </div>
           </form>

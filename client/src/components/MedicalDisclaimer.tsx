@@ -26,33 +26,33 @@ export const MedicalDisclaimer: React.FC<MedicalDisclaimerProps> = ({ compact = 
             display: 'flex',
             alignItems: 'center',
             gap: '10px',
-            backgroundColor: 'rgba(255, 255, 255, 0.85)',
-            border: '1px solid rgba(252, 211, 77, 0.5)',
-            color: '#78350F',
+            backgroundColor: 'var(--bg-elevated)',
+            border: '1px solid var(--border-medium)',
+            color: 'var(--text-main)',
             padding: '8px 16px',
             borderRadius: '999px',
             textAlign: 'left',
             lineHeight: 1.35,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.02)'
+            boxShadow: 'var(--shadow-sm)'
           }}
         >
           <div style={{
             width: '24px',
             height: '24px',
             borderRadius: '50%',
-            backgroundColor: '#FEF3C7',
+            backgroundColor: 'rgba(154, 123, 62, 0.16)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0
           }}>
-            <AlertTriangle size={14} color="#D97706" />
+            <AlertTriangle size={14} color="#9A7B3E" />
           </div>
           <div style={{ fontSize: '0.72rem' }}>
-            <strong style={{ color: '#92400E' }}>{t.disclaimer.noticeTitle} </strong>{t.disclaimer.compactText}
+            <strong style={{ color: 'var(--text-main)' }}>{t.disclaimer.noticeTitle} </strong>{t.disclaimer.compactText}
           </div>
         </div>
-        <div style={{ marginTop: '6px', fontSize: '0.68rem', color: '#94A3B8', fontWeight: 500 }}>
+        <div style={{ marginTop: '6px', fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 500 }}>
           {t.disclaimer.copyright}
         </div>
       </footer>

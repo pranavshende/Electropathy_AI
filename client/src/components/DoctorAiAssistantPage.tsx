@@ -3,6 +3,7 @@ import { api } from '../services/api';
 import { DoctorPatientSummary } from '../types';
 import { ClinicalCopilotPanel } from './ClinicalCopilotPanel';
 import { MessageSquareHeart, Plus, Search, Trash2, Edit2, User as UserIcon, BookOpen } from 'lucide-react';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface DoctorAiAssistantPageProps {
   initialConversationId?: string | null;
@@ -17,6 +18,7 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
   initialConsultationId,
   onClearInitial,
 }) => {
+  const { tr, trStatus } = useTranslation();
   const [mode, setMode] = useState<'general_knowledge' | 'patient_consultation'>(
     initialPatientId || initialConsultationId ? 'patient_consultation' : 'general_knowledge'
   );
@@ -130,13 +132,23 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <MessageSquareHeart size={22} color="#0D9488" />
           <div>
-            <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>Clinical AI Assistant</h2>
+            <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>
+              {tr('Clinical AI Assistant', 'क्लिनिकल एआई सहायक', 'क्लिनिकल एआय सहाय्यक')}
+            </h2>
             <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
               {mode === 'general_knowledge'
-                ? 'General Medical Assistant — Zero patient details linked'
+                ? tr(
+                    'General Medical Assistant — Zero patient details linked',
+                    'सामान्य चिकित्सा सहायक — कोई रोगी विवरण जुड़ा नहीं है',
+                    'सामान्य वैद्यकीय सहाय्यक — रुग्णाचा कोणताही तपशील जोडलेला नाही'
+                  )
                 : selectedPatient
-                  ? `Patient Consultation Mode — ${selectedPatient.fullName} (${selectedPatient.patientCode})`
-                  : 'Patient Consultation Assistant — Select an authorized patient & visit'}
+                  ? `${tr('Patient Consultation Mode', 'रोगी परामर्श मोड', 'रुग्ण सल्लामसलत मोड')} — ${selectedPatient.fullName} (${selectedPatient.patientCode})`
+                  : tr(
+                      'Patient Consultation Assistant — Select an authorized patient & visit',
+                      'रोगी परामर्श सहायक — अधिकृत रोगी और विज़िट चुनें',
+                      'रुग्ण सल्लामसलत सहाय्यक — अधिकृत रुग्ण आणि भेट निवडा'
+                    )}
             </div>
           </div>
         </div>
@@ -159,7 +171,7 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
               cursor: 'pointer',
             }}
           >
-            <BookOpen size={14} /> General Medical Assistant
+            <BookOpen size={14} /> {tr('General Medical Assistant', 'सामान्य चिकित्सा सहायक', 'सामान्य वैद्यकीय सहाय्यक')}
           </button>
           <button
             type="button"
@@ -178,14 +190,14 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
               cursor: 'pointer',
             }}
           >
-            <UserIcon size={14} /> Patient Consultation Assistant
+            <UserIcon size={14} /> {tr('Patient Consultation Assistant', 'रोगी परामर्श सहायक', 'रुग्ण सल्लामसलत सहाय्यक')}
           </button>
         </div>
       </div>
 
       {/* Patient + Consultation Picker Banner when Patient Mode active */}
       {mode === 'patient_consultation' && (
-        <div className="theme-card" style={{ background: '#F0FDFA', border: '1px solid #99F6E4', borderRadius: '12px', padding: '12px 14px', display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+        <div className="theme-card" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-medium)', borderRadius: '12px', padding: '12px 14px', display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
           <select
             value={selectedPatientId}
             onChange={(e) => {
@@ -193,9 +205,9 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
               setSelectedConsultationId('');
             }}
             className="input-field"
-            style={{ flex: '1 1 220px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #5EEAD4', fontSize: '0.82rem' }}
+            style={{ flex: '1 1 220px', padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', fontSize: '0.82rem' }}
           >
-            <option value="">1. Select Authorized Patient...</option>
+            <option value="">{tr('1. Select Authorized Patient...', '1. अधिकृत रोगी चुनें...', '1. अधिकृत रुग्ण निवडा...')}</option>
             {patients.map((p) => (
               <option key={p.id} value={p.id}>{p.fullName} ({p.patientCode})</option>
             ))}
@@ -206,12 +218,12 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
             onChange={(e) => setSelectedConsultationId(e.target.value)}
             disabled={!selectedPatientId}
             className="input-field"
-            style={{ flex: '1 1 240px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #5EEAD4', fontSize: '0.82rem' }}
+            style={{ flex: '1 1 240px', padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', fontSize: '0.82rem' }}
           >
-            <option value="">2. Select Consultation Visit...</option>
+            <option value="">{tr('2. Select Consultation Visit...', '2. परामर्श विज़िट चुनें...', '2. सल्लामसलत भेट निवडा...')}</option>
             {consultations.map((c: any) => (
               <option key={c.id} value={c.id}>
-                {new Date(c.visitDate).toLocaleDateString()} — {c.chiefComplaint || 'Visit'} ({c.status})
+                {new Date(c.visitDate).toLocaleDateString()} — {c.chiefComplaint || tr('Visit', 'विज़िट', 'भेट')} ({trStatus(c.status)})
               </option>
             ))}
           </select>
@@ -232,7 +244,9 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
                 cursor: 'pointer',
               }}
             >
-              {startingVisit ? 'Creating...' : '+ New Consultation Visit'}
+              {startingVisit
+                ? tr('Creating...', 'बनाया जा रहा है...', 'तयार करत आहे...')
+                : tr('+ New Consultation Visit', '+ नई परामर्श विज़िट', '+ नवीन सल्लामसलत भेट')}
             </button>
           )}
         </div>
@@ -241,7 +255,7 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
       {/* Main Split: History Sidebar + Active Chat Workspace */}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 280px) minmax(0, 1fr)', gap: '14px', alignItems: 'start' }} className="ai-split-layout">
         {/* Conversation History Sidebar */}
-        <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '720px' }}>
+        <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '720px' }}>
           <button
             type="button"
             onClick={handleNewChat}
@@ -260,7 +274,7 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
               cursor: 'pointer',
             }}
           >
-            <Plus size={15} /> New Chat
+            <Plus size={15} /> {tr('New Chat', 'नई चैट', 'नवीन चॅट')}
           </button>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '0 8px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)' }}>
@@ -269,7 +283,7 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
               value={convSearch}
               onChange={(e) => setConvSearch(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') loadConversations(); }}
-              placeholder="Search chats..."
+              placeholder={tr('Search chats...', 'चैट खोजें...', 'चॅट्स शोधा...')}
               style={{ flex: 1, border: 'none', background: 'transparent', padding: '7px 0', fontSize: '0.78rem', color: 'var(--text-main)', outline: 'none' }}
             />
           </div>
@@ -277,7 +291,11 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
           <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {conversations.length === 0 ? (
               <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', textAlign: 'center', padding: '16px 6px' }}>
-                No saved conversations yet. Start asking a clinical question.
+                {tr(
+                  'No saved conversations yet. Start asking a clinical question.',
+                  'अभी तक कोई सहेजी गई बातचीत नहीं है। क्लिनिकल प्रश्न पूछना शुरू करें।',
+                  'अद्याप कोणतेही जतन केलेले संभाषण नाही. क्लिनिकल प्रश्न विचारणे सुरू करा.'
+                )}
               </div>
             ) : (
               conversations.map((c) => {
@@ -289,8 +307,8 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
                     style={{
                       padding: '8px 10px',
                       borderRadius: '10px',
-                      border: isSelected ? '1px solid #0D9488' : '1px solid var(--border-light)',
-                      background: isSelected ? '#F0FDFA' : 'var(--bg-page)',
+                      border: isSelected ? '1px solid var(--primary)' : '1px solid var(--border-light)',
+                      background: isSelected ? 'var(--primary-light)' : 'var(--bg-page)',
                       cursor: 'pointer',
                     }}
                   >
@@ -300,35 +318,37 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
                           value={renameText}
                           onChange={(e) => setRenameText(e.target.value)}
                           onKeyDown={(e) => { if (e.key === 'Enter') handleRenameSubmit(c.id); }}
-                          style={{ flex: 1, fontSize: '0.75rem', padding: '3px 6px', borderRadius: '6px', border: '1px solid #0D9488' }}
+                          style={{ flex: 1, fontSize: '0.75rem', padding: '3px 6px', borderRadius: '6px', border: '1px solid var(--primary)' }}
                         />
-                        <button type="button" onClick={() => handleRenameSubmit(c.id)} style={{ fontSize: '0.7rem', padding: '3px 6px', background: '#0D9488', color: '#FFFFFF', border: 'none', borderRadius: '6px' }}>
-                          Save
+                        <button type="button" onClick={() => handleRenameSubmit(c.id)} style={{ fontSize: '0.7rem', padding: '3px 6px', background: 'var(--primary)', color: '#FFFFFF', border: 'none', borderRadius: '6px' }}>
+                          {tr('Save', 'सहेजें', 'जतन करा')}
                         </button>
                       </div>
                     ) : (
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '4px' }}>
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: '0.78rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#0F172A' }}>
-                            {c.title || 'Clinical Conversation'}
+                          <div style={{ fontSize: '0.78rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text-main)' }}>
+                            {c.title || tr('Clinical Conversation', 'क्लिनिकल बातचीत', 'क्लिनिकल संभाषण')}
                           </div>
                           <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                            {c.mode === 'patient_consultation' ? `Patient: ${c.patient?.fullName || 'Visit'}` : 'General Research'} • {new Date(c.updatedAt).toLocaleDateString()}
+                            {c.mode === 'patient_consultation'
+                              ? `${tr('Patient:', 'रोगी:', 'रुग्ण:')} ${c.patient?.fullName || tr('Visit', 'विज़िट', 'भेट')}`
+                              : tr('General Research', 'सामान्य अनुसंधान', 'सामान्य संशोधन')} • {new Date(c.updatedAt).toLocaleDateString()}
                           </div>
                         </div>
                         <div style={{ display: 'flex', gap: '3px', flexShrink: 0 }}>
                           <button
                             type="button"
                             onClick={(e) => { e.stopPropagation(); setRenamingId(c.id); setRenameText(c.title || ''); }}
-                            title="Rename"
-                            style={{ background: 'none', border: 'none', padding: '2px', cursor: 'pointer', color: '#64748B' }}
+                            title={tr('Rename', 'नाम बदलें', 'नाव बदला')}
+                            style={{ background: 'none', border: 'none', padding: '2px', cursor: 'pointer', color: 'var(--text-muted)' }}
                           >
                             <Edit2 size={12} />
                           </button>
                           <button
                             type="button"
                             onClick={(e) => handleDelete(c.id, e)}
-                            title="Delete"
+                            title={tr('Delete', 'हटाएं', 'हटवा')}
                             style={{ background: 'none', border: 'none', padding: '2px', cursor: 'pointer', color: '#DC2626' }}
                           >
                             <Trash2 size={12} />
@@ -346,18 +366,24 @@ export const DoctorAiAssistantPage: React.FC<DoctorAiAssistantPageProps> = ({
         {/* Active Copilot Panel */}
         <div>
           {mode === 'patient_consultation' && !selectedConsultationId ? (
-            <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '48px 24px', textAlign: 'center', color: 'var(--text-muted)' }}>
+            <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '48px 24px', textAlign: 'center', color: 'var(--text-muted)' }}>
               <UserIcon size={32} style={{ opacity: 0.45, margin: '0 auto 10px' }} />
-              <div style={{ fontWeight: 700, marginBottom: '6px' }}>Select a Patient & Consultation Above</div>
+              <div style={{ fontWeight: 700, marginBottom: '6px' }}>
+                {tr('Select a Patient & Consultation Above', 'ऊपर से रोगी और परामर्श चुनें', 'वर रुग्ण आणि सल्लामसलत निवडा')}
+              </div>
               <div style={{ fontSize: '0.82rem' }}>
-                Or switch to <strong>General Medical Assistant</strong> to ask medical questions immediately without selecting a patient.
+                {tr(
+                  'Or switch to General Medical Assistant to ask medical questions immediately without selecting a patient.',
+                  'या किसी रोगी को चुने बिना तुरंत चिकित्सा प्रश्न पूछने के लिए सामान्य चिकित्सा सहायक पर स्विच करें।',
+                  'किंवा रुग्ण निवडल्याशिवाय त्वरित वैद्यकीय प्रश्न विचारण्यासाठी सामान्य वैद्यकीय सहाय्यकावर स्विच करा.'
+                )}
               </div>
             </div>
           ) : (
             <ClinicalCopilotPanel
               mode={mode}
               consultationId={mode === 'patient_consultation' ? selectedConsultationId : undefined}
-              patientLabel={selectedPatient ? `${selectedPatient.fullName} (${selectedConsultation?.chiefComplaint || 'Active Visit'})` : undefined}
+              patientLabel={selectedPatient ? `${selectedPatient.fullName} (${selectedConsultation?.chiefComplaint || tr('Active Visit', 'सक्रिय विज़िट', 'सक्रिय भेट')})` : undefined}
               patientDocuments={mode === 'patient_consultation' ? selectedPatientDocs : []}
               generalConversationId={mode === 'general_knowledge' ? activeConvId : undefined}
               onConversationCreated={(convId) => {

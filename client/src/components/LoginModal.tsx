@@ -28,7 +28,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   onAdminSuccess,
   initialPortal = 'doctor',
 }) => {
-  const { t, language } = useTranslation();
+  const { t, tr } = useTranslation();
 
   const [portal, setPortal] = useState<'doctor' | 'admin'>(initialPortal);
   const [step, setStep] = useState<'credentials' | 'otp_2fa' | 'recovery'>(() => {
@@ -232,10 +232,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--primary)' }}>
                 <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#2A6F68' }} />
-                <span>Doctor &amp; Clinic Clinical Workspace</span>
+                <span>{tr('Doctor & Clinic Clinical Workspace', 'चिकित्सक और क्लिनिक कार्यक्षेत्र', 'डॉक्टर आणि क्लिनिक क्लिनिकल कार्यक्षेत्र')}</span>
               </div>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                Electropathy Clinical Decision Support Platform
+                {tr('Electropathy Clinical Decision Support Platform', 'इलेक्ट्रोपैथी क्लिनिकल निर्णय सहायता मंच', 'इलेक्ट्रोपॅथी क्लिनिकल निर्णय सहाय्य व्यासपीठ')}
               </span>
             </div>
           </div>
@@ -253,7 +253,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             >
               {t.hero.title1}
               <br />
-              <span style={{ color: 'var(--primary)' }}>Doctor &amp; Clinic Portal</span>
+              <span style={{ color: 'var(--primary)' }}>{tr('Doctor & Clinic Portal', 'डॉक्टर और क्लिनिक पोर्टल', 'डॉक्टर आणि क्लिनिक पोर्टल')}</span>
             </h1>
             <p
               style={{
@@ -264,9 +264,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 margin: 0,
               }}
             >
-              Calm, evidence-grounded Electropathy and clinical decision support built exclusively for verified
-              physicians and authorized clinic administrators. Differential guidance, longitudinal charting, and
-              clinician-approved care plans.
+              {tr(
+                'Calm, evidence-grounded Electropathy and clinical decision support built exclusively for verified physicians and authorized clinic administrators. Differential guidance, longitudinal charting, and clinician-approved care plans.',
+                'सत्यापित चिकित्सकों और अधिकृत क्लिनिक प्रशासकों के लिए निर्मित साक्ष्य-आधारित इलेक्ट्रोपैथी एवं क्लिनिकल निर्णय सहायता मंच। संभावित निदान मार्गदर्शन, रोगी चार्टिंग और चिकित्सक-स्वीकृत उपचार योजनाएं।',
+                'प्रमाणित डॉक्टर आणि अधिकृत क्लिनिक प्रशासकांसाठी खास तयार केलेले पुराव्यांवर आधारित इलेक्ट्रोपॅथी व क्लिनिकल निर्णय सहाय्य व्यासपीठ. निदान मार्गदर्शन, रुग्ण नोंदी आणि डॉक्टरांनी मंजूर केलेल्या उपचार योजना.'
+              )}
             </p>
           </div>
 
@@ -280,21 +282,28 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             }}
           >
             <div style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#9A7B3E', marginBottom: '6px' }}>
-              Clinical Governance &amp; Privacy
+              {tr('Clinical Governance & Privacy', 'क्लिनिकल शासन एवं गोपनीयता', 'क्लिनिकल प्रशासन व गोपनीयता')}
             </div>
             <h3 style={{ fontSize: '1.02rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '8px' }}>
-              Clinician-Exclusive Access with 2FA Verification
+              {tr('Clinician-Exclusive Access with 2FA Verification', '2FA सत्यापन के साथ केवल चिकित्सक पहुंच', '2FA पडताळणीसह केवळ डॉक्टरांसाठी प्रवेश')}
             </h3>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.55, marginBottom: '14px' }}>
-              Independent patient sign-ups remain disabled. All doctor accounts are provisioned and credential-verified
-              by clinic administrators and secured with password + mobile verification code authentication.
+              {tr(
+                'Independent patient sign-ups remain disabled. All doctor accounts are provisioned and credential-verified by clinic administrators and secured with password + mobile verification code authentication.',
+                'स्वतंत्र रोगी साइन-अप बंद है। सभी डॉक्टर खाते क्लिनिक प्रशासकों द्वारा सत्यापित किए जाते हैं और पासवर्ड + मोबाइल OTP से सुरक्षित हैं।',
+                'स्वतंत्र रुग्ण नोंदणी बंद आहे. सर्व डॉक्टर खाती क्लिनिक प्रशासकांकडून प्रमाणित केली जातात आणि पासवर्ड + मोबाइल OTP द्वारे सुरक्षित असतात.'
+              )}
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               <span className="classic-badge">
-                {language === 'hi' ? 'केवल डॉक्टरों के लिए' : language === 'mr' ? 'केवळ डॉक्टरांसाठी' : 'Doctor-Only Workspace'}
+                {tr('Doctor-Only Workspace', 'केवल डॉक्टरों के लिए', 'केवळ डॉक्टरांसाठी')}
               </span>
-              <span className="classic-badge">SMS 2FA Protected</span>
-              <span className="classic-badge">Admin Credential Verified</span>
+              <span className="classic-badge">
+                {tr('SMS 2FA Protected', 'SMS 2FA सुरक्षित', 'SMS 2FA सुरक्षित')}
+              </span>
+              <span className="classic-badge">
+                {tr('Admin Credential Verified', 'प्रशासक द्वारा सत्यापित', 'प्रशासकाद्वारे प्रमाणित')}
+              </span>
             </div>
           </div>
         </div>
@@ -340,8 +349,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 cursor: 'pointer',
               }}
             >
-              <Stethoscope size={15} color={portal === 'doctor' ? '#0F4C5C' : 'currentColor'} />
-              <span>Doctor Sign In</span>
+              <Stethoscope size={15} color={portal === 'doctor' ? 'var(--primary)' : 'currentColor'} />
+              <span>{tr('Doctor Sign In', 'चिकित्सक साइन इन', 'डॉक्टर साइन इन')}</span>
             </button>
 
             <button
@@ -363,8 +372,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 cursor: 'pointer',
               }}
             >
-              <ShieldCheck size={15} color={portal === 'admin' ? '#0F4C5C' : 'currentColor'} />
-              <span>Admin Portal</span>
+              <ShieldCheck size={15} color={portal === 'admin' ? 'var(--primary)' : 'currentColor'} />
+              <span>{tr('Admin Portal', 'एडमिन पोर्टल', 'अ‍ॅडमिन पोर्टल')}</span>
             </button>
           </div>
 
@@ -389,21 +398,21 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </div>
             <h2 className="font-editorial" style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px' }}>
               {step === 'recovery'
-                ? 'Set New Password'
+                ? tr('Set New Password', 'नया पासवर्ड सेट करें', 'नवीन पासवर्ड सेट करा')
                 : step === 'credentials'
                   ? portal === 'doctor'
-                    ? 'Authorized Doctor Sign In'
-                    : 'System Administrator Sign In'
-                  : '2FA Mobile Verification'}
+                    ? tr('Authorized Doctor Sign In', 'अधिकृत चिकित्सक साइन इन', 'अधिकृत डॉक्टर साइन इन')
+                    : tr('System Administrator Sign In', 'सिस्टम प्रशासक साइन इन', 'सिस्टम प्रशासक साइन इन')
+                  : tr('2FA Mobile Verification', '2FA मोबाइल सत्यापन', '2FA मोबाइल पडताळणी')}
             </h2>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', margin: 0 }}>
               {step === 'recovery'
-                ? 'Complete your single-use administrator-issued password recovery link.'
+                ? tr('Complete your single-use administrator-issued password recovery link.', 'प्रशासक द्वारा जारी एकल-उपयोग पासवर्ड रिकवरी लिंक पूरा करें।', 'प्रशासकांनी दिलेली एक-वेळची पासवर्ड पुनर्प्राप्ती लिंक पूर्ण करा.')
                 : step === 'credentials'
                   ? portal === 'doctor'
-                    ? 'Sign in with your verified credentials to access patient charts and clinical tools.'
-                    : 'Operational portal for doctor verification, medical library, and platform governance.'
-                  : `Enter the 6-digit verification code sent to ${maskedMobile}.`}
+                    ? tr('Sign in with your verified credentials to access patient charts and clinical tools.', 'रोगी चार्ट और क्लिनिकल टूल्स के लिए अपने सत्यापित क्रेडेंशियल से साइन इन करें।', 'रुग्ण नोंदी आणि क्लिनिकल साधनांसाठी तुमच्या प्रमाणित तपशीलासह साइन इन करा.')
+                    : tr('Operational portal for doctor verification, medical library, and platform governance.', 'डॉक्टर सत्यापन, चिकित्सा पुस्तकालय और प्लेटफ़ॉर्म शासन के लिए पोर्टल।', 'डॉक्टर पडताळणी, वैद्यकीय ग्रंथालय आणि व्यासपीठ व्यवस्थापनासाठी पोर्टल.')
+                  : tr(`Enter the 6-digit verification code sent to ${maskedMobile}.`, `${maskedMobile} पर भेजा गया 6-अंकीय सत्यापन कोड दर्ज करें।`, `${maskedMobile} वर पाठवलेला ६-अंकी पडताळणी कोड प्रविष्ट करा.`)}
             </p>
           </div>
 
@@ -495,7 +504,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             <form onSubmit={handleStep1Login} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
                 <label htmlFor="login-identifier" className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)' }}>
-                  {portal === 'admin' ? 'Administrator Email' : 'Email or Mobile Number'}
+                  {portal === 'admin'
+                    ? tr('Administrator Email', 'प्रशासक ईमेल', 'प्रशासक ईमेल')
+                    : tr('Email or Mobile Number', 'ईमेल या मोबाइल नंबर', 'ईमेल किंवा मोबाइल क्रमांक')}
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Mail
@@ -508,7 +519,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                     type={portal === 'admin' ? 'email' : 'text'}
                     autoComplete="username"
                     className="input-field"
-                    placeholder={portal === 'admin' ? 'admin@electropathy.ai' : 'doctor@clinic.com or 10-digit mobile'}
+                    placeholder={
+                      portal === 'admin'
+                        ? 'admin@electropathy.ai'
+                        : tr('doctor@clinic.com or 10-digit mobile', 'doctor@clinic.com या 10-अंकीय मोबाइल नंबर', 'doctor@clinic.com किंवा १०-अंकी मोबाइल क्रमांक')
+                    }
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
                     autoFocus
@@ -520,7 +535,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
               <div>
                 <label htmlFor="login-password" className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)' }}>
-                  Password
+                  {tr('Password', 'पासवर्ड', 'पासवर्ड')}
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Lock
@@ -533,7 +548,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     className="input-field"
-                    placeholder="Enter your password"
+                    placeholder={tr('Enter your password', 'अपना पासवर्ड दर्ज करें', 'तुमचा पासवर्ड टाका')}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
@@ -577,7 +592,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 }}
               >
                 {loading ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
-                <span>{loading ? 'Verifying...' : 'Continue to 2FA Verification'}</span>
+                <span>{loading ? tr('Verifying...', 'सत्यापित हो रहा है...', 'पडताळणी सुरू आहे...') : tr('Continue to 2FA Verification', '2FA सत्यापन के लिए आगे बढ़ें', '2FA पडताळणीकडे पुढे जा')}</span>
               </button>
             </form>
           ) : (
@@ -594,13 +609,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                     textAlign: 'center',
                   }}
                 >
-                  Development 2FA OTP: <strong>{devOtp}</strong>
+                  {tr('Development 2FA OTP:', 'विकास 2FA OTP:', 'डेव्हलपमेंट 2FA OTP:')} <strong>{devOtp}</strong>
                 </div>
               )}
 
               <div>
-                <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155' }}>
-                  6-Digit 2FA OTP
+                <label htmlFor="login-otp" className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)' }}>
+                  {tr('6-Digit 2FA OTP', '6-अंकीय 2FA OTP', '६-अंकी 2FA OTP')}
                 </label>
                 <div style={{ position: 'relative' }}>
                   <KeyRound
@@ -608,11 +623,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                     style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', color: '#94A3B8' }}
                   />
                   <input
+                    id="login-otp"
                     type="text"
                     inputMode="numeric"
                     maxLength={6}
                     className="input-field"
-                    placeholder="Enter 6-digit OTP"
+                    placeholder={tr('Enter 6-digit OTP', '6-अंकीय OTP दर्ज करें', '६-अंकी OTP टाका')}
                     value={otp}
                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     autoFocus
@@ -646,16 +662,22 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 }}
               >
                 {loading ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
-                <span>{loading ? 'Verifying OTP...' : 'Verify & Open Clinical Portal'}</span>
+                <span>
+                  {loading
+                    ? tr('Verifying OTP...', 'OTP सत्यापित हो रहा है...', 'OTP पडताळत आहे...')
+                    : portal === 'admin'
+                      ? tr('Verify & Open Admin Portal', 'सत्यापित करें और एडमिन पोर्टल खोलें', 'पडताळणी करा व अ‍ॅडमिन पोर्टल उघडा')
+                      : tr('Verify & Open Clinical Portal', 'सत्यापित करें और क्लिनिकल पोर्टल खोलें', 'पडताळणी करा व क्लिनिकल पोर्टल उघडा')}
+                </span>
               </button>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.76rem' }}>
                 <button
                   type="button"
                   onClick={() => resetToCredentials()}
-                  style={{ background: 'none', border: 'none', color: '#64748B', cursor: 'pointer', padding: 0 }}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 0 }}
                 >
-                  ← Back to Sign In
+                  ← {tr('Back to Sign In', 'साइन इन पर वापस जाएं', 'साइन इनवर परत जा')}
                 </button>
                 <button
                   type="button"
@@ -664,7 +686,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   style={{
                     background: 'none',
                     border: 'none',
-                    color: cooldown > 0 ? '#94A3B8' : '#0F4C81',
+                    color: cooldown > 0 ? '#94A3B8' : 'var(--primary)',
                     fontWeight: 600,
                     cursor: cooldown > 0 ? 'default' : 'pointer',
                     display: 'inline-flex',
@@ -674,7 +696,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   }}
                 >
                   <RefreshCw size={12} />
-                  <span>{cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend OTP'}</span>
+                  <span>{cooldown > 0 ? tr(`Resend in ${cooldown}s`, `${cooldown}s में पुनः भेजें`, `${cooldown}s मध्ये पुन्हा पाठवा`) : tr('Resend OTP', 'OTP पुनः भेजें', 'OTP पुन्हा पाठवा')}</span>
                 </button>
               </div>
             </form>
@@ -684,14 +706,17 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             style={{
               marginTop: '16px',
               paddingTop: '12px',
-              borderTop: '1px solid #E2E8F0',
+              borderTop: '1px solid var(--border-light)',
               fontSize: '0.72rem',
-              color: '#64748B',
+              color: 'var(--text-muted)',
               textAlign: 'center',
             }}
           >
-            Authorized Clinical Staff Only — Public patient registration is disabled. Accounts must be provisioned
-            and verified by an Administrator.
+            {tr(
+              'Authorized Clinical Staff Only — Public patient registration is disabled. Accounts must be provisioned and verified by an Administrator.',
+              'केवल अधिकृत क्लिनिकल स्टाफ — सार्वजनिक रोगी पंजीकरण बंद है। खाते प्रशासक द्वारा सत्यापित होने आवश्यक हैं।',
+              'केवळ अधिकृत क्लिनिकल कर्मचारी — सार्वजनिक रुग्ण नोंदणी बंद आहे. खाती प्रशासकाद्वारे प्रमाणित करणे आवश्यक आहे.'
+            )}
           </div>
         </div>
       </div>

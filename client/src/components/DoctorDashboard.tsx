@@ -5,8 +5,9 @@ import { DoctorPatientRegistrationModal } from './DoctorPatientRegistrationModal
 import { ConsultationDetailView } from './ConsultationDetailView';
 import { DoctorDashboardData, ConsultationDetail, DoctorPatientSummary, User } from '../types';
 import { DoctorNavTab } from './ClinicalSidebar';
+import { useTranslation } from '../i18n/LanguageContext';
 import {
-  UserPlus,
+  Users,
   Stethoscope,
   MessageSquareHeart,
   CalendarClock,
@@ -32,6 +33,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
   onOpenPatientProfile,
   onOpenAiConversation,
 }) => {
+  const { tr } = useTranslation();
   const [data, setData] = useState<DoctorDashboardData | null>(null);
   const [patients, setPatients] = useState<DoctorPatientSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,10 +128,14 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: '12px', paddingBottom: '6px', borderBottom: '1px solid var(--border-subtle)' }}>
         <div>
           <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.75rem', fontWeight: 600, color: 'var(--text-main)' }}>
-            Welcome, {greetingName}
+            {tr(`Welcome, ${greetingName}`, `स्वागत है, ${greetingName}`, `स्वागत आहे, ${greetingName}`)}
           </h2>
           <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-            Overview of active patients, visits, follow-ups, and clinical assistant activity.
+            {tr(
+              'Overview of active patients, visits, follow-ups, and clinical assistant activity.',
+              'सक्रिय रोगियों, विजिट, फॉलो-अप और क्लिनिकल सहायक गतिविधि का अवलोकन।',
+              'सक्रिय रुग्ण, भेटी, फॉलो-अप आणि क्लिनिकल सहाय्यक कार्याचा आढावा.'
+            )}
           </div>
         </div>
         <button
@@ -144,7 +150,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
             fontSize: '0.8rem',
           }}
         >
-          <RefreshCw size={14} /> Refresh
+          <RefreshCw size={14} /> {tr('Refresh', 'रिफ्रेश', 'रिफ्रेश')}
         </button>
       </div>
 
@@ -160,17 +166,17 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
         }}
       >
         {[
-          { label: 'Total active patients', value: loading ? '—' : data?.kpis?.totalPatients ?? 0, onClick: () => onNavigateTab('patients') },
-          { label: "Today's consultations", value: loading ? '—' : data?.kpis?.todaysConsultations ?? 0, onClick: () => onNavigateTab('consultations') },
-          { label: 'Pending follow-ups', value: loading ? '—' : data?.kpis?.upcomingFollowUps ?? 0, onClick: () => onNavigateTab('appointments') },
+          { label: tr('Total active patients', 'कुल सक्रिय रोगी', 'एकूण सक्रिय रुग्ण'), value: loading ? '—' : data?.kpis?.totalPatients ?? 0, onClick: () => onNavigateTab('patients') },
+          { label: tr("Today's consultations", 'आज के परामर्श', 'आजची सल्लामसलत'), value: loading ? '—' : data?.kpis?.todaysConsultations ?? 0, onClick: () => onNavigateTab('consultations') },
+          { label: tr('Pending follow-ups', 'लंबित फॉलो-अप', 'प्रलंबित फॉलो-अप'), value: loading ? '—' : data?.kpis?.upcomingFollowUps ?? 0, onClick: () => onNavigateTab('appointments') },
           user.doctorProfile?.canVerifyReferences
             ? {
-                label: 'Reference reviews',
+                label: tr('Reference reviews', 'संदर्भ समीक्षाएं', 'संदर्भ पुनरावलोकन'),
                 value: loading ? '—' : data?.kpis?.pendingLibraryReviews ?? 0,
                 onClick: () => onNavigateTab('library'),
               }
             : {
-                label: 'Draft consultations',
+                label: tr('Draft consultations', 'ड्राफ्ट परामर्श', 'मसुदा सल्लामसलत'),
                 value: loading ? '—' : data?.kpis?.pendingDrafts ?? 0,
                 onClick: () => onNavigateTab('consultations'),
               },
@@ -193,7 +199,9 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
 
       {/* Quick Actions */}
       <div>
-        <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>Quick Actions</div>
+        <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+          {tr('Quick Actions', 'त्वरित कार्य', 'त्वरित कृती')}
+        </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
           <button
             type="button"
@@ -207,7 +215,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
               fontSize: '0.84rem',
             }}
           >
-            <UserPlus size={15} /> + Add patient
+            <Users size={15} /> {tr('+ Add patient', '+ रोगी जोड़ें', '+ रुग्ण जोडा')}
           </button>
           <button
             type="button"
@@ -221,7 +229,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
               fontSize: '0.84rem',
             }}
           >
-            <Stethoscope size={15} /> Start consultation
+            <Stethoscope size={15} /> {tr('Start consultation', 'परामर्श शुरू करें', 'सल्लामसलत सुरू करा')}
           </button>
           <button
             type="button"
@@ -235,7 +243,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
               fontSize: '0.84rem',
             }}
           >
-            <MessageSquareHeart size={15} color="#0F4C5C" /> Ask AI Assistant
+            <MessageSquareHeart size={15} color="#0F4C5C" /> {tr('Ask AI Assistant', 'एआई सहायक से पूछें', 'एआय सहाय्यकाला विचारा')}
           </button>
           <button
             type="button"
@@ -249,7 +257,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
               fontSize: '0.84rem',
             }}
           >
-            <CalendarClock size={15} color="#0F4C5C" /> Schedule Appointment
+            <CalendarClock size={15} color="#0F4C5C" /> {tr('Schedule Appointment', 'अपॉइंटमेंट शेड्यूल करें', 'अपॉइंटमेंट निश्चित करा')}
           </button>
         </div>
       </div>
@@ -260,13 +268,13 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
           <div className="theme-card" style={{ borderRadius: '12px', border: '1px solid var(--border-light)', padding: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', paddingBottom: '8px', borderBottom: '1px solid var(--border-subtle)' }}>
-              <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 600 }}>Recent patients</h3>
+              <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 600 }}>{tr('Recent patients', 'हाल के रोगी', 'अलीकडील रुग्ण')}</h3>
               <button
                 type="button"
                 onClick={() => onNavigateTab('patients')}
                 style={{ background: 'none', border: 'none', color: 'var(--primary)', fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}
               >
-                View all →
+                {tr('View all →', 'सभी देखें →', 'सर्व पहा →')}
               </button>
             </div>
 
@@ -276,14 +284,18 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
               </div>
             ) : recentPatients.length === 0 ? (
               <div style={{ padding: '22px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
-                No patients registered yet. Click <strong>+ Add patient</strong> to register your first patient.
+                {tr(
+                  'No patients registered yet. Click + Add patient to register your first patient.',
+                  'अभी तक कोई रोगी पंजीकृत नहीं है। पहला रोगी जोड़ने के लिए + रोगी जोड़ें पर क्लिक करें।',
+                  'अद्याप कोणताही रुग्ण नोंदवलेला नाही. पहिला रुग्ण जोडण्यासाठी + रुग्ण जोडा वर क्लिक करा.'
+                )}
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {recentPatients.slice(0, 5).map((p: any, idx: number) => {
                   const initials = (p.fullName || 'P').split(/\s+/).slice(0, 2).map((x: string) => x[0]?.toUpperCase()).join('');
                   const lastVisit = p.consultations?.[0]?.visitDate
-                    ? `Last visit ${new Date(p.consultations[0].visitDate).toLocaleDateString()}`
+                    ? `${tr('Last visit', 'पिछली विजिट', 'मागील भेट')} ${new Date(p.consultations[0].visitDate).toLocaleDateString()}`
                     : p.patientCode;
                   return (
                     <div
@@ -308,7 +320,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
                         </div>
                       </div>
                       <span style={{ fontSize: '0.76rem', color: 'var(--primary)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
-                        View chart <ChevronRight size={14} />
+                        {tr('View chart', 'चार्ट देखें', 'नोंद पहा')} <ChevronRight size={14} />
                       </span>
                     </div>
                   );
@@ -319,18 +331,18 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
 
           <div className="theme-card" style={{ borderRadius: '12px', border: '1px solid var(--border-light)', padding: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', paddingBottom: '8px', borderBottom: '1px solid var(--border-subtle)' }}>
-              <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 600 }}>Recent consultations</h3>
+              <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 600 }}>{tr('Recent consultations', 'हाल के परामर्श', 'अलीकडील सल्लामसलत')}</h3>
               <button
                 type="button"
                 onClick={() => onNavigateTab('consultations')}
                 style={{ background: 'none', border: 'none', color: 'var(--primary)', fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}
               >
-                View all →
+                {tr('View all →', 'सभी देखें →', 'सर्व पहा →')}
               </button>
             </div>
             {(!data?.recentConsultations || data.recentConsultations.length === 0) ? (
               <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
-                No consultations recorded yet.
+                {tr('No consultations recorded yet.', 'अभी तक कोई परामर्श दर्ज नहीं है।', 'अद्याप कोणतीही सल्लामसलत नोंदवलेली नाही.')}
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -348,13 +360,13 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--text-main)' }}>{c.patient?.fullName || 'Patient'}</div>
+                      <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--text-main)' }}>{c.patient?.fullName || tr('Patient', 'रोगी', 'रुग्ण')}</div>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                        {c.chiefComplaint || 'Clinical visit'} • {new Date(c.visitDate).toLocaleDateString()}
+                        {c.chiefComplaint || tr('Clinical visit', 'क्लिनिकल विजिट', 'क्लिनिकल भेट')} • {new Date(c.visitDate).toLocaleDateString()}
                       </div>
                     </div>
-                    <span className="classic-badge" style={{ color: c.status === 'completed' ? 'var(--success)' : 'var(--primary)' }}>
-                      ● {c.status === 'completed' ? 'Completed' : 'In Progress'}
+                    <span className="classic-badge" style={{ color: c.status === 'completed' ? 'var(--success)' : 'var(--primary)', whiteSpace: 'nowrap' }}>
+                      ● {c.status === 'completed' ? tr('Completed', 'पूर्ण', 'पूर्ण झाले') : tr('In Progress', 'प्रगति पर', 'सुरू आहे')}
                     </span>
                   </div>
                 ))}
@@ -375,10 +387,14 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
             }}
           >
             <h3 style={{ margin: '0 0 6px', fontSize: '1rem', fontWeight: 600, color: 'var(--text-main)' }}>
-              AI Clinical Assistant
+              {tr('AI Clinical Assistant', 'एआई क्लिनिकल सहायक', 'एआय क्लिनिकल सहाय्यक')}
             </h3>
             <p style={{ margin: '0 0 14px', fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.55 }}>
-              Ask a general medical reference question, explore Electropathy formulations, or launch patient-scoped differential support.
+              {tr(
+                'Ask a general medical reference question, explore Electropathy formulations, or launch patient-scoped differential support.',
+                'सामान्य चिकित्सा संदर्भ प्रश्न पूछें, इलेक्ट्रोपैथी फॉर्म्युलेशन देखें, या रोगी-आधारित संभावित निदान सहायता शुरू करें।',
+                'सामान्य वैद्यकीय संदर्भ प्रश्न विचारा, इलेक्ट्रोपॅथी औषधे पहा किंवा रुग्णासाठी निदान सहाय्य सुरू करा.'
+              )}
             </p>
             <button
               type="button"
@@ -390,29 +406,29 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
                 fontSize: '0.84rem',
               }}
             >
-              Start conversation
+              {tr('Start conversation', 'बातचीत शुरू करें', 'संभाषण सुरू करा')}
             </button>
           </div>
 
-          <div className="theme-card" style={{ backgroundColor: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+          <div className="theme-card" style={{ backgroundColor: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-              <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 800 }}>Upcoming follow-ups</h3>
+              <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 800 }}>{tr('Upcoming follow-ups', 'आगामी फॉलो-अप', 'आगामी फॉलो-अप')}</h3>
               <button
                 type="button"
                 onClick={() => onNavigateTab('appointments')}
                 style={{ background: 'none', border: 'none', color: '#0D9488', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}
               >
-                Schedule
+                {tr('Schedule', 'शेड्यूल करें', 'नियोजित करा')}
               </button>
             </div>
             {(data?.kpis?.overdueFollowUps || 0) > 0 && (
               <div style={{ padding: '7px 10px', borderRadius: '8px', background: '#FEE2E2', color: '#991B1B', fontSize: '0.76rem', fontWeight: 700, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <AlertCircle size={14} /> {data?.kpis?.overdueFollowUps} overdue follow-up(s) need attention
+                <AlertCircle size={14} /> {data?.kpis?.overdueFollowUps} {tr('overdue follow-up(s) need attention', 'अतिदेय फॉलो-अप पर ध्यान दें', 'मुदत उलटलेल्या फॉलो-अपकडे लक्ष द्या')}
               </div>
             )}
             {(!data?.upcomingFollowUps || data.upcomingFollowUps.length === 0) ? (
               <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', padding: '10px 0' }}>
-                No upcoming appointments scheduled.
+                {tr('No upcoming appointments scheduled.', 'कोई आगामी अपॉइंटमेंट निर्धारित नहीं है।', 'कोणतीही आगामी अपॉइंटमेंट नियोजित नाही.')}
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -428,19 +444,19 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
             )}
           </div>
 
-          <div className="theme-card" style={{ backgroundColor: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+          <div className="theme-card" style={{ backgroundColor: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-              <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 800 }}>Recent AI conversations</h3>
+              <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 800 }}>{tr('Recent AI conversations', 'हाल के एआई संवाद', 'अलीकडील एआय संभाषणे')}</h3>
               <button
                 type="button"
                 onClick={() => onNavigateTab('ai_assistant')}
                 style={{ background: 'none', border: 'none', color: '#0D9488', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}
               >
-                Open Assistant
+                {tr('Open Assistant', 'सहायक खोलें', 'सहाय्यक उघडा')}
               </button>
             </div>
             {(!data?.recentAiConversations || data.recentAiConversations.length === 0) ? (
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No AI conversations yet.</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{tr('No AI conversations yet.', 'अभी तक कोई एआई संवाद नहीं है।', 'अद्याप कोणतेही एआय संभाषण नाही.')}</div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 {data.recentAiConversations.slice(0, 4).map((c: any) => (
@@ -449,9 +465,9 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
                     onClick={() => onOpenAiConversation(c.id, c.patientId, c.consultationId)}
                     style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--border-light)', fontSize: '0.78rem', cursor: 'pointer' }}
                   >
-                    <div style={{ fontWeight: 700 }}>{c.title || 'AI Consultation'}</div>
+                    <div style={{ fontWeight: 700 }}>{c.title || tr('AI Consultation', 'एआई परामर्श', 'एआय सल्लामसलत')}</div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                      {c.mode === 'patient_consultation' ? `Patient: ${c.patient?.fullName || 'Chart'}` : 'General Medical Research'} • {new Date(c.updatedAt).toLocaleDateString()}
+                      {c.mode === 'patient_consultation' ? `${tr('Patient:', 'रोगी:', 'रुग्ण:')} ${c.patient?.fullName || tr('Chart', 'चार्ट', 'नोंद')}` : tr('General Medical Research', 'सामान्य चिकित्सा शोध', 'सामान्य वैद्यकीय संशोधन')} • {new Date(c.updatedAt).toLocaleDateString()}
                     </div>
                   </div>
                 ))}
@@ -460,13 +476,13 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
           </div>
 
           {data?.unreadNotifications && data.unreadNotifications.length > 0 && (
-            <div className="theme-card" style={{ backgroundColor: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+            <div className="theme-card" style={{ backgroundColor: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
               <div style={{ fontWeight: 800, fontSize: '0.86rem', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
-                <Bell size={15} color="#D97706" /> Reminders ({data.unreadNotifications.length})
+                <Bell size={15} color="#D97706" /> {tr(`Reminders (${data.unreadNotifications.length})`, `रिमाइंडर (${data.unreadNotifications.length})`, `स्मरणपत्रे (${data.unreadNotifications.length})`)}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 {data.unreadNotifications.slice(0, 3).map((n) => (
-                  <div key={n.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.76rem', padding: '6px 8px', background: '#FFFBEB', borderRadius: '8px' }}>
+                  <div key={n.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.76rem', padding: '6px 8px', background: 'var(--bg-elevated)', borderRadius: '8px' }}>
                     <span>{n.title}</span>
                     <button type="button" onClick={() => handleMarkNotifRead(n.id)} style={{ border: 'none', background: 'none', color: '#059669', cursor: 'pointer', fontWeight: 700 }}>
                       <Check size={14} />
@@ -504,9 +520,9 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
             onSubmit={handleStartConsultation}
             onClick={(e) => e.stopPropagation()}
             className="theme-card"
-            style={{ background: '#FFFFFF', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '460px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+            style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '460px', display: 'flex', flexDirection: 'column', gap: '12px' }}
           >
-            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>Start Consultation</h3>
+            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>{tr('Start Consultation', 'परामर्श शुरू करें', 'सल्लामसलत सुरू करा')}</h3>
             <select
               value={selectedPatientId}
               onChange={(e) => setSelectedPatientId(e.target.value)}
@@ -514,7 +530,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
               className="input-field"
               style={{ padding: '10px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}
             >
-              <option value="">Select authorized patient...</option>
+              <option value="">{tr('Select authorized patient...', 'अधिकृत रोगी चुनें...', 'अधिकृत रुग्ण निवडा...')}</option>
               {patients.map((p) => (
                 <option key={p.id} value={p.id}>{p.fullName} ({p.patientCode})</option>
               ))}
@@ -522,14 +538,14 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
             <input
               value={chiefComplaint}
               onChange={(e) => setChiefComplaint(e.target.value)}
-              placeholder="Chief complaint / visit reason (optional)"
+              placeholder={tr('Chief complaint / visit reason (optional)', 'मुख्य शिकायत / विजिट का कारण (वैकल्पिक)', 'मुख्य तक्रार / भेटीचे कारण (ऐच्छिक)')}
               className="input-field"
               style={{ padding: '10px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button type="button" onClick={() => setShowStartConsultModal(false)} style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>Cancel</button>
-              <button type="submit" disabled={startingConsult || !selectedPatientId} style={{ padding: '8px 16px', borderRadius: '10px', border: 'none', background: '#0F766E', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>
-                {startingConsult ? 'Starting...' : 'Start Visit'}
+              <button type="button" onClick={() => setShowStartConsultModal(false)} style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer' }}>{tr('Cancel', 'रद्द करें', 'रद्द करा')}</button>
+              <button type="submit" disabled={startingConsult || !selectedPatientId} className="btn-primary" style={{ padding: '8px 16px', fontWeight: 700, cursor: 'pointer' }}>
+                {startingConsult ? tr('Starting...', 'शुरू हो रहा है...', 'सुरू होत आहे...') : tr('Start Visit', 'विजिट शुरू करें', 'भेट सुरू करा')}
               </button>
             </div>
           </form>

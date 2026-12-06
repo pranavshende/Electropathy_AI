@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
 import { AdminOverview, AuditLogItem } from '../types';
 import {
-  ShieldCheck,
   Users,
   History,
   Lock,
@@ -40,6 +39,7 @@ import {
   FileClock,
 } from 'lucide-react';
 import { useTheme } from './ThemeContext';
+import { useTranslation } from '../i18n/LanguageContext';
 
 interface AdminPortalProps {
   onBackToApp: () => void;
@@ -48,53 +48,84 @@ interface AdminPortalProps {
 type AdminTab = 'overview' | 'doctors' | 'library' | 'ai_quality' | 'reports' | 'activity' | 'settings';
 type SettingsSection = 'profile' | 'branding' | 'notifications' | 'security';
 
-const FRIENDLY_ACTION_LABELS: Record<string, string> = {
-  ADMIN_PROVISIONED_DOCTOR: 'Doctor account created',
-  ADMIN_CREATED_DOCTOR: 'Doctor account created',
-  ADMIN_VERIFIED_DOCTOR: 'Doctor verification updated',
-  ADMIN_UPDATED_REVIEWER_ACCESS: 'Reference reviewer access updated',
-  ADMIN_UPDATED_USER_STATUS: 'Account access status updated',
-  ADMIN_ISSUED_PASSWORD_RESET_LINK: 'Single-use password recovery link generated',
-  ADMIN_RESET_DOCTOR_PASSWORD: 'Doctor account recovery password updated',
-  ADMIN_STAGED_DATASET: 'Medical reference uploaded for review',
-  ADMIN_ROLLED_BACK_DATASET: 'Medical reference rolled back',
-  ADMIN_ARCHIVE_REFERENCE: 'Medical reference archived',
-  ADMIN_RESTORE_REFERENCE: 'Medical reference restored for review',
-  ADMIN_RESOLVED_AI_FEEDBACK: 'Doctor AI feedback updated',
-  ADMIN_UPDATED_KNOWLEDGE_REQUEST: 'Knowledge improvement request updated',
-  ADMIN_UPDATED_PLATFORM_SETTING: 'Platform preferences saved',
-  USER_PROFILE_UPDATED: 'Account profile updated',
-  USER_PASSWORD_CHANGED: 'Account password changed',
-  DOCTOR_REGISTERED_PATIENT: 'New patient registered by doctor',
-};
+const CATEGORY_IDS = [
+  'diseases_conditions',
+  'symptoms_findings',
+  'electropathy_literature',
+  'clinical_guidelines',
+  'contraindications_interactions',
+  'medical_investigations',
+  'diagnostic_criteria',
+  'emergency_red_flags',
+] as const;
 
-const FRIENDLY_CATEGORY_MAP: Record<string, string> = {
-  diseases_conditions: 'Diseases & Conditions',
-  symptoms_findings: 'Symptoms',
-  electropathy_literature: 'Electropathy Remedies',
-  clinical_guidelines: 'Clinical Guidelines',
-  contraindications_interactions: 'Contraindications',
-  medical_investigations: 'Medical Investigations',
-  diagnostic_criteria: 'Treatment References',
-  emergency_red_flags: 'Emergency Warning Signs',
-};
-
-const DOC_TYPE_LABELS: Record<string, string> = {
-  reference_book: 'Reference Book',
-  clinical_guideline: 'Clinical Guideline',
-  formulation_compendium: 'Formulation Compendium',
-  research_paper: 'Research Paper',
-};
-
-function friendlyRefStatus(reviewStatus: string): { label: string; bg: string; color: string } {
-  if (reviewStatus === 'verified') return { label: 'Approved', bg: '#D1FAE5', color: '#047857' };
-  if (reviewStatus === 'pending_review') return { label: 'Awaiting Review', bg: '#FEF3C7', color: '#B45309' };
-  if (reviewStatus === 'deprecated') return { label: 'Archived', bg: '#E2E8F0', color: '#475569' };
-  return { label: 'Rejected', bg: '#FEE2E2', color: '#B91C1C' };
-}
+const DOC_TYPE_IDS = [
+  'reference_book',
+  'clinical_guideline',
+  'formulation_compendium',
+  'research_paper',
+] as const;
 
 export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   const { theme, toggleTheme } = useTheme();
+  const { language, setLanguage, t, tr, trStatus } = useTranslation();
+
+  const friendlyActionLabel = (action: string, maskedSummary?: string | null) => {
+    const map: Record<string, string> = {
+      ADMIN_PROVISIONED_DOCTOR: tr('Doctor account created', 'चिकित्सक खाता बनाया गया', 'डॉक्टर खाते तयार केले'),
+      ADMIN_CREATED_DOCTOR: tr('Doctor account created', 'चिकित्सक खाता बनाया गया', 'डॉक्टर खाते तयार केले'),
+      ADMIN_VERIFIED_DOCTOR: tr('Doctor verification updated', 'चिकित्सक सत्यापन अपडेट किया गया', 'डॉक्टर पडताळणी अद्यतनित केली'),
+      ADMIN_UPDATED_REVIEWER_ACCESS: tr('Reference reviewer access updated', 'संदर्भ समीक्षक पहुंच अपडेट की गई', 'संदर्भ समीक्षक प्रवेश अद्यतनित केला'),
+      ADMIN_UPDATED_USER_STATUS: tr('Account access status updated', 'खाता पहुंच स्थिति अपडेट की गई', 'खाते प्रवेश स्थिती अद्यतनित केली'),
+      ADMIN_ISSUED_PASSWORD_RESET_LINK: tr('Single-use password recovery link generated', 'एक-उपयोग पासवर्ड रिकवरी लिंक जनरेट किया गया', 'एक-वेळचा पासवर्ड पुनर्प्राप्ती दुवा तयार केला'),
+      ADMIN_RESET_DOCTOR_PASSWORD: tr('Doctor account recovery password updated', 'चिकित्सक खाता रिकवरी पासवर्ड अपडेट किया गया', 'डॉक्टर खाते पुनर्प्राप्ती पासवर्ड अद्यतनित केला'),
+      ADMIN_STAGED_DATASET: tr('Medical reference uploaded for review', 'समीक्षा के लिए चिकित्सा संदर्भ अपलोड किया गया', 'पडताळणीसाठी वैद्यकीय संदर्भ अपलोड केला'),
+      ADMIN_ROLLED_BACK_DATASET: tr('Medical reference rolled back', 'चिकित्सा संदर्भ रोल बैक किया गया', 'वैद्यकीय संदर्भ मागील आवृत्तीवर आणला'),
+      ADMIN_ARCHIVE_REFERENCE: tr('Medical reference archived', 'चिकित्सा संदर्भ संग्रहीत किया गया', 'वैद्यकीय संदर्भ संग्रहित केला'),
+      ADMIN_RESTORE_REFERENCE: tr('Medical reference restored for review', 'समीक्षा के लिए चिकित्सा संदर्भ बहाल किया गया', 'पडताळणीसाठी वैद्यकीय संदर्भ पुनर्स्थापित केला'),
+      ADMIN_RESOLVED_AI_FEEDBACK: tr('Doctor AI feedback updated', 'चिकित्सक एआई प्रतिक्रिया अपडेट की गई', 'डॉक्टर एआय अभिप्राय अद्यतनित केला'),
+      ADMIN_UPDATED_KNOWLEDGE_REQUEST: tr('Knowledge improvement request updated', 'ज्ञान सुधार अनुरोध अपडेट किया गया', 'माहिती सुधारणा विनंती अद्यतनित केली'),
+      ADMIN_UPDATED_PLATFORM_SETTING: tr('Platform preferences saved', 'प्लेटफ़ॉर्म प्राथमिकताएँ सहेजी गईं', 'प्लॅटफॉर्म प्राधान्ये जतन केली'),
+      USER_PROFILE_UPDATED: tr('Account profile updated', 'खाता प्रोफ़ाइल अपडेट किया गया', 'खाते प्रोफाइल अद्यतनित केले'),
+      USER_PASSWORD_CHANGED: tr('Account password changed', 'खाता पासवर्ड बदला गया', 'खाते पासवर्ड बदलला'),
+      DOCTOR_REGISTERED_PATIENT: tr('New patient registered by doctor', 'चिकित्सक द्वारा नया रोगी पंजीकृत किया गया', 'डॉक्टरांनी नवीन रुग्णाची नोंदणी केली'),
+      ADMIN_LOGIN_2FA: tr('Administrator signed in (2FA verified)', 'प्रशासक ने साइन इन किया (2FA सत्यापित)', 'प्रशासक साइन इन झाले (2FA सत्यापित)'),
+      DOCTOR_LOGIN_2FA: tr('Doctor signed in (2FA verified)', 'चिकित्सक ने साइन इन किया (2FA सत्यापित)', 'डॉक्टर साइन इन झाले (2FA सत्यापित)'),
+      LOGIN_SUCCESS: tr('Account sign-in completed', 'खाता साइन-इन पूरा हुआ', 'खाते साइन-इन पूर्ण झाले'),
+    };
+    return map[action] || maskedSummary || action.replace(/_/g, ' ');
+  };
+
+  const friendlyCategory = (cat: string) => {
+    const map: Record<string, string> = {
+      diseases_conditions: tr('Diseases & Conditions', 'रोग और स्थितियाँ', 'रोग व स्थिती'),
+      symptoms_findings: tr('Symptoms', 'लक्षण', 'लक्षणे'),
+      electropathy_literature: tr('Electropathy Remedies', 'इलेक्ट्रोपैथी औषधियाँ', 'इलेक्ट्रोपॅथी औषधे'),
+      clinical_guidelines: tr('Clinical Guidelines', 'क्लिनिकल दिशानिर्देश', 'क्लिनिकल मार्गदर्शक तत्त्वे'),
+      contraindications_interactions: tr('Contraindications', 'सावधानियाँ व निषेध', 'प्रतिबंध व काळजी'),
+      medical_investigations: tr('Medical Investigations', 'चिकित्सा जांच', 'वैद्यकीय तपासण्या'),
+      diagnostic_criteria: tr('Treatment References', 'उपचार संदर्भ', 'उपचार संदर्भ'),
+      emergency_red_flags: tr('Emergency Warning Signs', 'आपातकालीन चेतावनी संकेत', 'आणीबाणीची चेतावणी चिन्हे'),
+    };
+    return map[cat] || cat;
+  };
+
+  const docTypeLabel = (dt: string) => {
+    const map: Record<string, string> = {
+      reference_book: tr('Reference Book', 'संदर्भ पुस्तक', 'संदर्भ ग्रंथ'),
+      clinical_guideline: tr('Clinical Guideline', 'क्लिनिकल दिशानिर्देश', 'क्लिनिकल मार्गदर्शक तत्त्व'),
+      formulation_compendium: tr('Formulation Compendium', 'फ़ॉर्मूलेशन संग्रह', 'फॉर्म्युलेशन संग्रह'),
+      research_paper: tr('Research Paper', 'शोध पत्र', 'संशोधन निबंध'),
+    };
+    return map[dt] || dt;
+  };
+
+  const refStatusInfo = (reviewStatus: string): { label: string; bg: string; color: string } => {
+    if (reviewStatus === 'verified') return { label: tr('Approved', 'अनुमोदित', 'मंजूर'), bg: '#D1FAE5', color: '#047857' };
+    if (reviewStatus === 'pending_review') return { label: tr('Awaiting Review', 'समीक्षा प्रतीक्षारत', 'तपासणी प्रलंबित'), bg: '#FEF3C7', color: '#B45309' };
+    if (reviewStatus === 'deprecated') return { label: tr('Archived', 'संग्रहीत', 'संग्रहित'), bg: '#E2E8F0', color: '#475569' };
+    return { label: tr('Rejected', 'अस्वीकृत', 'नाकारलेले'), bg: '#FEE2E2', color: '#B91C1C' };
+  };
   const [adminUser, setAdminUser] = useState<any | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
@@ -324,10 +355,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
         setAdminFullName(res.user.fullName || '');
         setAdminEmail(res.user.email || '');
       } else {
-        setLoginError(res.message || 'Invalid administrator credentials.');
+        setLoginError(res.message || tr('Invalid administrator credentials.', 'अमान्य व्यवस्थापक क्रेडेंशियल।', 'अवैध प्रशासक तपशील.'));
       }
     } catch {
-      setLoginError('Unable to reach administration server.');
+      setLoginError(tr('Unable to reach administration server.', 'प्रशासन सर्वर से संपर्क नहीं हो सका।', 'प्रशासन सर्व्हरशी संपर्क होऊ शकला नाही.'));
     } finally {
       setLoginLoading(false);
     }
@@ -344,10 +375,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
         setAdminFullName(res.user.fullName || '');
         setAdminEmail(res.user.email || '');
       } else {
-        setLoginError(res.message || '2FA verification failed.');
+        setLoginError(res.message || tr('2FA verification failed.', '2FA सत्यापन विफल रहा।', '2FA पडताळणी अयशस्वी झाली.'));
       }
     } catch {
-      setLoginError('Unable to verify verification code.');
+      setLoginError(tr('Unable to verify verification code.', 'सत्यापन कोड की पुष्टि करने में असमर्थ।', 'पडताळणी कोड तपासता आला नाही.'));
     } finally {
       setLoginLoading(false);
     }
@@ -372,8 +403,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     if (res.success) {
       setDoctorMsg(
         doctorForm.autoVerify
-          ? 'Doctor account created and verified.'
-          : 'Doctor account created (Pending verification — approve when credentials are checked).'
+          ? tr('Doctor account created and verified.', 'चिकित्सक खाता बनाया गया और सत्यापित किया गया।', 'डॉक्टर खाते तयार केले आणि पडताळणी केली.')
+          : tr(
+              'Doctor account created (Pending verification — approve when credentials are checked).',
+              'चिकित्सक खाता बनाया गया (सत्यापन लंबित — प्रमाणपत्र जांचने के बाद अनुमोदित करें)।',
+              'डॉक्टर खाते तयार केले (पडताळणी प्रलंबित — प्रमाणपत्र तपासल्यानंतर मंजूर करा).'
+            )
       );
       if (res.recoveryLink?.resetUrl) {
         setRecoveryModal({
@@ -398,14 +433,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
       });
       loadDoctors();
     } else {
-      setDoctorMsg(res.message || 'Failed to create doctor account.');
+      setDoctorMsg(res.message || tr('Failed to create doctor account.', 'चिकित्सक खाता बनाने में विफल।', 'डॉक्टर खाते तयार करण्यात अयशस्वी.'));
     }
   };
 
   const handleVerifyDoctor = async (doctorId: string, status: 'verified' | 'pending' | 'suspended') => {
     const res = await api.adminVerifyDoctor(doctorId, status);
     if (res.success) {
-      setDoctorMsg(`Doctor status updated to ${status}.`);
+      setDoctorMsg(
+        tr(
+          `Doctor status updated to ${trStatus(status)}.`,
+          `चिकित्सक की स्थिति ${trStatus(status)} में अपडेट की गई।`,
+          `डॉक्टरांची स्थिती ${trStatus(status)} अशी अद्यतनित केली.`
+        )
+      );
       loadDoctors();
     }
   };
@@ -416,8 +457,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     if (res.success) {
       setDoctorMsg(
         next
-          ? `${doc.user?.fullName || 'Doctor'} authorized to review Medical Library references.`
-          : `Reference review access revoked for ${doc.user?.fullName || 'Doctor'}.`
+          ? tr(
+              `${doc.user?.fullName || 'Doctor'} authorized to review Medical Library references.`,
+              `${doc.user?.fullName || 'चिकित्सक'} को चिकित्सा पुस्तकालय संदर्भों की समीक्षा करने के लिए अधिकृत किया गया।`,
+              `${doc.user?.fullName || 'डॉक्टर'} यांना वैद्यकीय ग्रंथालय संदर्भ तपासण्यासाठी अधिकृत केले.`
+            )
+          : tr(
+              `Reference review access revoked for ${doc.user?.fullName || 'Doctor'}.`,
+              `${doc.user?.fullName || 'चिकित्सक'} के लिए संदर्भ समीक्षा पहुंच रद्द की गई।`,
+              `${doc.user?.fullName || 'डॉक्टर'} यांचा संदर्भ तपासणी प्रवेश रद्द केला.`
+            )
       );
       loadDoctors();
     }
@@ -429,13 +478,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     if (res.success && res.resetUrl) {
       setCopiedRecovery(false);
       setRecoveryModal({
-        doctorName: doc.user?.fullName || 'Doctor',
+        doctorName: doc.user?.fullName || tr('Doctor', 'चिकित्सक', 'डॉक्टर'),
         resetUrl: res.resetUrl,
         expiresAt: res.expiresAt,
       });
-      setDoctorMsg('Single-use 24-hour password recovery link generated and prior sessions signed out.');
+      setDoctorMsg(
+        tr(
+          'Single-use 24-hour password recovery link generated and prior sessions signed out.',
+          'एक-उपयोग 24-घंटे का पासवर्ड रिकवरी लिंक जनरेट किया गया और पिछले सत्र साइन आउट कर दिए गए।',
+          '२४ तासांचा एक-वेळचा पासवर्ड पुनर्प्राप्ती दुवा तयार केला आणि मागील सत्रे साइन आउट केली.'
+        )
+      );
     } else {
-      setDoctorMsg(res.message || 'Could not generate recovery link.');
+      setDoctorMsg(res.message || tr('Could not generate recovery link.', 'रिकवरी लिंक जनरेट नहीं हो सका।', 'पुनर्प्राप्ती दुवा तयार करता आला नाही.'));
     }
   };
 
@@ -459,10 +514,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
         publicationDate: refMeta.publicationDate || undefined,
       });
       if (res.success) {
-        setRefMsg('Medical reference uploaded and placed in Awaiting Review for authorized Reviewer approval.');
+        setRefMsg(
+          tr(
+            'Medical reference uploaded and placed in Awaiting Review for authorized Reviewer approval.',
+            'चिकित्सा संदर्भ अपलोड किया गया और अधिकृत समीक्षक के अनुमोदन के लिए समीक्षा प्रतीक्षारत में रखा गया।',
+            'वैद्यकीय संदर्भ अपलोड केला आणि अधिकृत समीक्षकाच्या मंजुरीसाठी तपासणी प्रलंबित ठेवला.'
+          )
+        );
         await loadReferences();
       } else {
-        setRefMsg(res.message || 'Reference upload failed.');
+        setRefMsg(res.message || tr('Reference upload failed.', 'संदर्भ अपलोड विफल रहा।', 'संदर्भ अपलोड अयशस्वी झाले.'));
       }
     } finally {
       setUploadingRef(false);
@@ -473,7 +534,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   const handleArchiveRestore = async (docId: string, action: 'archive' | 'restore') => {
     const res = await api.adminArchiveDataset(docId, action);
     if (res.success) {
-      setRefMsg(action === 'archive' ? 'Medical reference archived.' : 'Medical reference restored to Awaiting Review.');
+      setRefMsg(
+        action === 'archive'
+          ? tr('Medical reference archived.', 'चिकित्सा संदर्भ संग्रहीत किया गया।', 'वैद्यकीय संदर्भ संग्रहित केला.')
+          : tr('Medical reference restored to Awaiting Review.', 'चिकित्सा संदर्भ समीक्षा प्रतीक्षारत में बहाल किया गया।', 'वैद्यकीय संदर्भ तपासणी प्रलंबितमध्ये पुनर्स्थापित केला.')
+      );
       loadReferences();
     }
   };
@@ -488,11 +553,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   const handleRollbackVersion = async (docId: string) => {
     const res = await api.adminRollbackDataset(docId);
     if (res.success) {
-      setRefMsg('Selected version rolled back and placed in Awaiting Review for reviewer verification.');
+      setRefMsg(
+        tr(
+          'Selected version rolled back and placed in Awaiting Review for reviewer verification.',
+          'चयनित संस्करण रोल बैक किया गया और समीक्षक सत्यापन के लिए समीक्षा प्रतीक्षारत में रखा गया।',
+          'निवडलेली आवृत्ती मागे आणली आणि समीक्षक पडताळणीसाठी तपासणी प्रलंबित ठेवली.'
+        )
+      );
       setVersionModal(null);
       loadReferences();
     } else {
-      setRefMsg(res.message || 'Rollback failed.');
+      setRefMsg(res.message || tr('Rollback failed.', 'रोल बैक विफल रहा।', 'मागील आवृत्तीवर आणणे अयशस्वी झाले.'));
     }
   };
 
@@ -501,16 +572,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     setAiMsg(null);
     const res = await api.adminUpdatePlatformSettings('ai_quality_preferences', aiPrefs);
     if (res.success) {
-      setAiMsg('Structured AI quality preferences saved.');
+      setAiMsg(tr('Structured AI quality preferences saved.', 'संरचित एआई गुणवत्ता प्राथमिकताएँ सहेजी गईं।', 'संरचित एआय गुणवत्ता प्राधान्ये जतन केली.'));
     } else {
-      setAiMsg(res.message || 'Could not save AI preferences.');
+      setAiMsg(res.message || tr('Could not save AI preferences.', 'एआई प्राथमिकताएँ सहेजी नहीं जा सकीं।', 'एआय प्राधान्ये जतन करता आली नाहीत.'));
     }
   };
 
   const handleResolveFeedback = async (id: string, resolutionStatus: 'open' | 'reviewed' | 'resolved') => {
     const res = await api.adminResolveFeedback(id, resolutionStatus);
     if (res.success) {
-      setAiMsg(`Feedback marked as ${resolutionStatus}.`);
+      setAiMsg(
+        tr(
+          `Feedback marked as ${trStatus(resolutionStatus)}.`,
+          `प्रतिक्रिया ${trStatus(resolutionStatus)} के रूप में चिह्नित की गई।`,
+          `अभिप्राय ${trStatus(resolutionStatus)} म्हणून चिन्हांकित केला.`
+        )
+      );
       loadAiQuality();
     }
   };
@@ -521,7 +598,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   ) => {
     const res = await api.adminResolveKnowledgeRequest(id, status);
     if (res.success) {
-      setAiMsg(`Knowledge improvement request updated to ${status.replace('_', ' ')}.`);
+      setAiMsg(
+        tr(
+          `Knowledge improvement request updated to ${trStatus(status)}.`,
+          `ज्ञान सुधार अनुरोध ${trStatus(status)} में अपडेट किया गया।`,
+          `माहिती सुधारणा विनंती ${trStatus(status)} अशी अद्यतनित केली.`
+        )
+      );
       loadAiQuality();
     }
   };
@@ -560,13 +643,37 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   if (!adminUser) {
     return (
       <div style={{ maxWidth: '460px', margin: '48px auto', width: '100%', padding: '0 16px' }}>
-        <button
-          type="button"
-          onClick={onBackToApp}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'none', border: 'none', color: 'var(--primary)', fontWeight: 600, cursor: 'pointer', marginBottom: '16px' }}
-        >
-          <ArrowLeft size={16} /> Back to Doctor Sign-In
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', gap: '8px' }}>
+          <button
+            type="button"
+            onClick={onBackToApp}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'none', border: 'none', color: 'var(--primary)', fontWeight: 600, cursor: 'pointer' }}
+          >
+            <ArrowLeft size={16} /> {tr('Back to Doctor Sign-In', 'चिकित्सक साइन-इन पर वापस जाएं', 'डॉक्टर साइन-इनवर परत जा')}
+          </button>
+
+          <div style={{ display: 'flex', gap: '4px' }}>
+            {(['en', 'hi', 'mr'] as const).map((langOpt) => (
+              <button
+                key={langOpt}
+                type="button"
+                onClick={() => setLanguage(langOpt)}
+                style={{
+                  padding: '4px 8px',
+                  borderRadius: '6px',
+                  border: '1px solid var(--border-medium)',
+                  background: language === langOpt ? 'var(--primary)' : 'var(--bg-surface)',
+                  color: language === langOpt ? '#FFFFFF' : 'var(--text-main)',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {langOpt === 'en' ? 'EN' : langOpt === 'hi' ? 'हिं' : 'मरा'}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="theme-card" style={{ backgroundColor: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '28px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
@@ -584,12 +691,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
               <img src="/logo-mark.png" alt="Electropathy AI Logo" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
             </div>
             <div>
-              <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.3rem', fontWeight: 600, color: 'var(--text-main)' }}>Admin Dashboard Sign-In</h2>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Electropathy AI Governance Portal</div>
+              <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.3rem', fontWeight: 600, color: 'var(--text-main)' }}>
+                {tr('Admin Dashboard Sign-In', 'प्रशासक डैशबोर्ड साइन-इन', 'प्रशासक डॅशबोर्ड साइन-इन')}
+              </h2>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                {tr('Electropathy AI Governance Portal', 'इलेक्ट्रोपैथी एआई शासन पोर्टल', 'इलेक्ट्रोपॅथी एआय प्रशासन पोर्टल')}
+              </div>
             </div>
           </div>
           <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '18px' }}>
-            Sign in with administrator credentials and 2-step mobile verification.
+            {tr(
+              'Sign in with administrator credentials and 2-step mobile verification.',
+              'प्रशासक क्रेडेंशियल और 2-चरणीय मोबाइल सत्यापन के साथ साइन इन करें।',
+              'प्रशासक तपशील आणि २-टप्प्यांच्या मोबाइल पडताळणीसह साइन इन करा.'
+            )}
           </p>
 
           {loginError && (
@@ -601,42 +716,54 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
           {loginStep === 'credentials' ? (
             <form onSubmit={handleAdminStep1} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
-                <label htmlFor="admin-portal-email" className="input-label">Administrator Email</label>
+                <label htmlFor="admin-portal-email" className="input-label">
+                  {tr('Administrator Email', 'प्रशासक ईमेल', 'प्रशासक ईमेल')}
+                </label>
                 <div style={{ position: 'relative' }}>
                   <Mail size={15} style={{ position: 'absolute', left: '11px', top: '11px', color: '#94A3B8' }} />
                   <input id="admin-portal-email" name="email" type="email" autoComplete="username" className="input-field" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@electropathy.ai" required style={{ paddingLeft: '34px' }} />
                 </div>
               </div>
               <div>
-                <label htmlFor="admin-portal-password" className="input-label">Password</label>
+                <label htmlFor="admin-portal-password" className="input-label">
+                  {tr('Password', 'पासवर्ड', 'पासवर्ड')}
+                </label>
                 <div style={{ position: 'relative' }}>
                   <Lock size={15} style={{ position: 'absolute', left: '11px', top: '11px', color: '#94A3B8' }} />
-                  <input id="admin-portal-password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" className="input-field" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter password" required style={{ paddingLeft: '34px', paddingRight: '36px' }} />
-                  <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)} style={{ position: 'absolute', right: '8px', top: '8px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
+                  <input id="admin-portal-password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" className="input-field" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={tr('Enter password', 'पासवर्ड दर्ज करें', 'पासवर्ड टाका')} required style={{ paddingLeft: '34px', paddingRight: '36px' }} />
+                  <button type="button" aria-label={showPassword ? tr('Hide password', 'पासवर्ड छिपाएं', 'पासवर्ड लपवा') : tr('Show password', 'पासवर्ड दिखाएं', 'पासवर्ड दाखवा')} onClick={() => setShowPassword(!showPassword)} style={{ position: 'absolute', right: '8px', top: '8px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
               <button type="submit" disabled={loginLoading} className="btn-primary" style={{ height: '40px', borderRadius: '10px', fontWeight: 700, cursor: 'pointer' }}>
-                {loginLoading ? 'Checking...' : 'Continue to Verification'}
+                {loginLoading
+                  ? tr('Checking...', 'जांच की जा रही है...', 'तपासत आहे...')
+                  : tr('Continue to Verification', 'सत्यापन पर आगे बढ़ें', 'पडताळणीसाठी पुढे जा')}
               </button>
             </form>
           ) : (
             <form onSubmit={handleAdminVerify2fa} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ fontSize: '0.82rem', color: '#334155' }}>
-                Enter the 6-digit verification code sent to <strong>{maskedMobile}</strong>.
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-main)' }}>
+                {tr(
+                  `Enter the 6-digit verification code sent to ${maskedMobile}.`,
+                  `${maskedMobile} पर भेजा गया 6-अंकीय सत्यापन कोड दर्ज करें।`,
+                  `${maskedMobile} वर पाठवलेला ६-अंकी पडताळणी कोड प्रविष्ट करा.`
+                )}
               </div>
               {devOtp && (
                 <div style={{ backgroundColor: '#EFF6FF', border: '1px dashed #93C5FD', color: '#1E40AF', padding: '8px', borderRadius: '8px', fontSize: '0.76rem', textAlign: 'center' }}>
-                  Verification Code: <strong>{devOtp}</strong>
+                  {tr('Verification Code:', 'सत्यापन कोड:', 'पडताळणी कोड:')} <strong>{devOtp}</strong>
                 </div>
               )}
               <div style={{ position: 'relative' }}>
                 <KeyRound size={15} style={{ position: 'absolute', left: '11px', top: '12px', color: '#94A3B8' }} />
-                <input type="text" inputMode="numeric" maxLength={6} className="input-field" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit code" required style={{ paddingLeft: '34px', letterSpacing: '0.2em', fontWeight: 700 }} />
+                <input type="text" inputMode="numeric" maxLength={6} className="input-field" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder={tr('6-digit code', '6-अंकीय कोड', '६-अंकी कोड')} required style={{ paddingLeft: '34px', letterSpacing: '0.2em', fontWeight: 700 }} />
               </div>
               <button type="submit" disabled={loginLoading} style={{ height: '40px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>
-                {loginLoading ? 'Verifying...' : 'Verify & Open Admin Dashboard'}
+                {loginLoading
+                  ? tr('Verifying...', 'सत्यापित हो रहा है...', 'पडताळत आहे...')
+                  : tr('Verify & Open Admin Dashboard', 'सत्यापित करें और एडमिन डैशबोर्ड खोलें', 'पडताळा आणि प्रशासक डॅशबोर्ड उघडा')}
               </button>
             </form>
           )}
@@ -647,12 +774,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
 
   // Exact 6 primary Admin destinations
   const NAV_ITEMS: Array<{ id: AdminTab; label: string; icon: any }> = [
-    { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'doctors', label: 'Doctors', icon: Users },
-    { id: 'library', label: 'Medical Knowledge', icon: BookOpen },
-    { id: 'ai_quality', label: 'AI Quality & Feedback', icon: Sliders },
-    { id: 'reports', label: 'Reports', icon: BarChart3 },
-    { id: 'activity', label: 'Activity & Security', icon: History },
+    { id: 'overview', label: t.adminNav.overview, icon: LayoutDashboard },
+    { id: 'doctors', label: t.adminNav.doctors, icon: Users },
+    { id: 'library', label: t.adminNav.library, icon: BookOpen },
+    { id: 'ai_quality', label: t.adminNav.ai_quality, icon: Sliders },
+    { id: 'reports', label: t.adminNav.reports, icon: BarChart3 },
+    { id: 'activity', label: t.adminNav.activity, icon: History },
   ];
 
   const filteredDoctors = doctors.filter((d) => {
@@ -692,7 +819,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
           </div>
           <div>
             <div className="font-editorial" style={{ fontWeight: 600, fontSize: '1.05rem', color: '#F8FAFC' }}>{brandingPrefs.platformName || 'Electropathy AI'}</div>
-            <div style={{ fontSize: '0.68rem', color: '#93A1B1' }}>Admin Portal</div>
+            <div style={{ fontSize: '0.68rem', color: '#93A1B1' }}>{tr('Admin Portal', 'एडमिन पोर्टल', 'प्रशासक पोर्टल')}</div>
           </div>
         </div>
 
@@ -754,23 +881,51 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
             }}
           >
             <button type="button" onClick={() => openProfileSettings('profile')} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#E2E8F0', fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Users size={14} /> My Profile
+              <Users size={14} /> {tr('My Profile', 'मेरा प्रोफ़ाइल', 'माझे प्रोफाइल')}
             </button>
             <button type="button" onClick={() => openProfileSettings('branding')} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#E2E8F0', fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Settings size={14} /> Branding & Platform Settings
+              <Settings size={14} /> {tr('Branding & Platform Settings', 'ब्रांडिंग और प्लेटफ़ॉर्म सेटिंग्स', 'ब्रँडिंग व प्लॅटफॉर्म सेटिंग्ज')}
             </button>
             <button type="button" onClick={() => openProfileSettings('notifications')} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#E2E8F0', fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <MessageSquareHeart size={14} /> Notifications & Privacy
+              <MessageSquareHeart size={14} /> {tr('Notifications & Privacy', 'सूचनाएं और गोपनीयता', 'सूचना व गोपनीयता')}
             </button>
             <button type="button" onClick={() => openProfileSettings('security')} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#E2E8F0', fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Lock size={14} /> Account Security & Password
+              <Lock size={14} /> {tr('Account Security & Password', 'खाता सुरक्षा और पासवर्ड', 'खाते सुरक्षा व पासवर्ड')}
             </button>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '8px', color: '#E2E8F0', fontSize: '0.78rem' }}>
+              <span>{tr('Language', 'भाषा', 'भाषा')}</span>
+              <div style={{ display: 'flex', gap: '3px' }}>
+                {(['en', 'hi', 'mr'] as const).map((langOpt) => (
+                  <button
+                    key={langOpt}
+                    type="button"
+                    onClick={() => setLanguage(langOpt)}
+                    style={{
+                      padding: '2px 6px',
+                      borderRadius: '5px',
+                      border: '1px solid rgba(255,255,255,0.2)',
+                      background: language === langOpt ? '#0F766E' : 'transparent',
+                      color: '#FFFFFF',
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {langOpt === 'en' ? 'EN' : langOpt === 'hi' ? 'हिं' : 'मरा'}
+                  </button>
+                ))}
+              </div>
+            </div>
             <button type="button" onClick={toggleTheme} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'transparent', color: '#E2E8F0', fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
               {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-              <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+              <span>
+                {theme === 'dark'
+                  ? tr('Switch to Light Mode', 'लाइट मोड पर स्विच करें', 'लाइट मोडवर स्विच करा')
+                  : tr('Switch to Dark Mode', 'डार्क मोड पर स्विच करें', 'डार्क मोडवर स्विच करा')}
+              </span>
             </button>
             <button type="button" onClick={handleAdminLogout} style={{ textAlign: 'left', padding: '8px 10px', borderRadius: '8px', border: 'none', background: 'rgba(239,68,68,0.14)', color: '#FCA5A5', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
-              <LogOut size={14} /> Sign Out
+              <LogOut size={14} /> {t.common.signOut}
             </button>
           </div>
         )}
@@ -794,9 +949,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
         >
           <div style={{ textAlign: 'left', minWidth: 0 }}>
             <div style={{ fontSize: '0.8rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {adminUser.fullName || 'Administrator'}
+              {adminUser.fullName || tr('Administrator', 'प्रशासक', 'प्रशासक')}
             </div>
-            <div style={{ fontSize: '0.68rem', color: '#94A3B8' }}>Profile & Settings</div>
+            <div style={{ fontSize: '0.68rem', color: '#94A3B8' }}>{tr('Profile & Settings', 'प्रोफ़ाइल और सेटिंग्स', 'प्रोफाइल आणि सेटिंग्ज')}</div>
           </div>
           <ChevronDown size={15} />
         </button>
@@ -817,10 +972,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
             alt="Electropathy AI"
             style={{ width: '28px', height: '28px', borderRadius: '7px', objectFit: 'cover', border: '1px solid rgba(255,255,255,0.16)' }}
           />
-          <span className="font-editorial" style={{ fontWeight: 600, fontSize: '1rem', color: '#F8FAFC' }}>Admin Portal</span>
+          <span className="font-editorial" style={{ fontWeight: 600, fontSize: '1rem', color: '#F8FAFC' }}>
+            {tr('Admin Portal', 'एडमिन पोर्टल', 'प्रशासक पोर्टल')}
+          </span>
         </div>
         <button type="button" onClick={() => openProfileSettings('profile')} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '8px', padding: '6px 10px', color: '#FFF', fontSize: '0.76rem', fontWeight: 600 }}>
-          Settings
+          {tr('Settings', 'सेटिंग्स', 'सेटिंग्ज')}
         </button>
       </div>
 
@@ -846,26 +1003,32 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: '12px', paddingBottom: '8px', borderBottom: '1px solid var(--border-subtle)' }}>
                 <div>
-                  <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.65rem', fontWeight: 600 }}>Admin Dashboard</h2>
+                  <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.65rem', fontWeight: 600 }}>
+                    {tr('Admin Dashboard', 'एडमिन डैशबोर्ड', 'प्रशासक डॅशबोर्ड')}
+                  </h2>
                   <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                    Clinic operations, doctor verification, and medical knowledge governance (patient records remain restricted to treating Doctors)
+                    {tr(
+                      'Clinic operations, doctor verification, and medical knowledge governance (patient records remain restricted to treating Doctors)',
+                      'क्लिनिक संचालन, चिकित्सक सत्यापन और चिकित्सा ज्ञान शासन (रोगी रिकॉर्ड केवल उपचार करने वाले चिकित्सकों तक सीमित रहते हैं)',
+                      'क्लिनिक कामकाज, डॉक्टर पडताळणी आणि वैद्यकीय ज्ञान प्रशासन (रुग्ण नोंदी केवळ उपचार करणाऱ्या डॉक्टरांपुरत्या मर्यादित राहतात)'
+                    )}
                   </div>
                 </div>
                 <button type="button" onClick={loadOverview} className="btn-secondary" style={{ padding: '8px 14px', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}>
-                  <RefreshCw size={14} /> Refresh
+                  <RefreshCw size={14} /> {tr('Refresh', 'रीफ्रेश करें', 'रीफ्रेश करा')}
                 </button>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '12px' }}>
                 {[
-                  { label: 'Total Doctors', value: overview?.doctors?.total ?? 0 },
-                  { label: 'Verified Doctors', value: overview?.doctors?.verified ?? 0 },
-                  { label: 'Pending Approvals', value: overview?.doctors?.pending ?? 0 },
-                  { label: 'Active Accounts', value: overview?.users?.active ?? 0 },
-                  { label: 'Total Patients (Aggregate)', value: overview?.patients?.totalRecords ?? 0 },
-                  { label: 'Total Consultations', value: overview?.consultations?.total ?? 0 },
-                  { label: 'Approved References', value: overview?.knowledgeBase?.approved ?? 0 },
-                  { label: 'Awaiting Review', value: overview?.knowledgeBase?.awaitingReview ?? 0 },
+                  { label: tr('Total Doctors', 'कुल चिकित्सक', 'एकूण डॉक्टर'), value: overview?.doctors?.total ?? 0 },
+                  { label: tr('Verified Doctors', 'सत्यापित चिकित्सक', 'सत्यापित डॉक्टर'), value: overview?.doctors?.verified ?? 0 },
+                  { label: tr('Pending Approvals', 'लंबित अनुमोदन', 'प्रलंबित मंजुरी'), value: overview?.doctors?.pending ?? 0 },
+                  { label: tr('Active Accounts', 'सक्रिय खाते', 'सक्रिय खाती'), value: overview?.users?.active ?? 0 },
+                  { label: tr('Total Patients (Aggregate)', 'कुल रोगी (समग्र)', 'एकूण रुग्ण (एकत्रित)'), value: overview?.patients?.totalRecords ?? 0 },
+                  { label: tr('Total Consultations', 'कुल परामर्श', 'एकूण सल्लामसलती'), value: overview?.consultations?.total ?? 0 },
+                  { label: tr('Approved References', 'अनुमोदित संदर्भ', 'मंजूर संदर्भ'), value: overview?.knowledgeBase?.approved ?? 0 },
+                  { label: tr('Awaiting Review', 'समीक्षा प्रतीक्षारत', 'तपासणी प्रलंबित'), value: overview?.knowledgeBase?.awaitingReview ?? 0 },
                 ].map((kpi, idx) => (
                   <div key={idx} className="theme-card" style={{ borderRadius: '12px', border: '1px solid var(--border-light)', padding: '16px 18px' }}>
                     <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{kpi.label}</div>
@@ -878,40 +1041,48 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                 <button type="button" onClick={() => { setActiveTab('doctors'); setShowCreateDoctor(true); }} className="btn-primary" style={{ padding: '9px 16px', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.84rem' }}>
-                  <UserPlus size={15} /> Add Doctor
+                  <UserPlus size={15} /> {tr('Add Doctor', 'चिकित्सक जोड़ें', 'डॉक्टर जोडा')}
                 </button>
                 <button type="button" onClick={() => { setDocStatusFilter('pending'); setActiveTab('doctors'); }} className="btn-accent" style={{ padding: '9px 16px', fontSize: '0.84rem' }}>
-                  Review Doctor Approvals ({overview?.doctors?.pending ?? 0})
+                  {tr('Review Doctor Approvals', 'चिकित्सक अनुमोदन की समीक्षा करें', 'डॉक्टर मंजुरी तपासा')} ({overview?.doctors?.pending ?? 0})
                 </button>
                 <button type="button" onClick={() => setActiveTab('library')} className="btn-secondary" style={{ padding: '9px 16px', fontSize: '0.84rem' }}>
-                  Upload Medical Reference
+                  {tr('Upload Medical Reference', 'चिकित्सा संदर्भ अपलोड करें', 'वैद्यकीय संदर्भ अपलोड करा')}
                 </button>
                 <button type="button" onClick={() => setActiveTab('reports')} className="btn-secondary" style={{ padding: '9px 16px', fontSize: '0.84rem' }}>
-                  View Reports
+                  {tr('View Reports', 'रिपोर्ट देखें', 'अहवाल पहा')}
                 </button>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
                 <div className="theme-card" style={{ borderRadius: '12px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                  <h3 style={{ margin: '0 0 10px', fontSize: '0.98rem', fontWeight: 600 }}>Items Requiring Attention</h3>
+                  <h3 style={{ margin: '0 0 10px', fontSize: '0.98rem', fontWeight: 600 }}>
+                    {tr('Items Requiring Attention', 'ध्यान देने योग्य आइटम', 'लक्ष देण्याजोग्या बाबी')}
+                  </h3>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.84rem' }}>
                     <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'var(--warning-light)', border: '1px solid var(--border-light)', color: 'var(--warning)' }}>
-                      <strong>{overview?.doctors?.pending ?? 0}</strong> Doctor account(s) awaiting credential verification
+                      <strong>{overview?.doctors?.pending ?? 0}</strong>{' '}
+                      {tr('Doctor account(s) awaiting credential verification', 'चिकित्सक खाता प्रमाणपत्र सत्यापन की प्रतीक्षा में हैं', 'डॉक्टर खाती प्रमाणपत्र पडताळणीच्या प्रतीक्षेत आहेत')}
                     </div>
                     <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'var(--primary-light)', border: '1px solid var(--border-light)', color: 'var(--primary)' }}>
-                      <strong>{overview?.knowledgeBase?.awaitingReview ?? 0}</strong> Medical Reference(s) awaiting Reviewer approval
+                      <strong>{overview?.knowledgeBase?.awaitingReview ?? 0}</strong>{' '}
+                      {tr('Medical Reference(s) awaiting Reviewer approval', 'चिकित्सा संदर्भ समीक्षक के अनुमोदन की प्रतीक्षा में हैं', 'वैद्यकीय संदर्भ समीक्षकाच्या मंजुरीच्या प्रतीक्षेत आहेत')}
                     </div>
                   </div>
                 </div>
 
-                <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                  <h3 style={{ margin: '0 0 10px', fontSize: '1rem', fontWeight: 800 }}>Recent Activity</h3>
+                <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+                  <h3 style={{ margin: '0 0 10px', fontSize: '1rem', fontWeight: 800 }}>
+                    {tr('Recent Activity', 'हाल की गतिविधि', 'अलीकडील घडामोडी')}
+                  </h3>
                   {(!overview?.recentActivities || overview.recentActivities.length === 0) ? (
-                    <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>No recent activity recorded.</div>
+                    <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
+                      {tr('No recent activity recorded.', 'कोई हालिया गतिविधि दर्ज नहीं।', 'अलीकडील कोणतीही घडामोड नोंदलेली नाही.')}
+                    </div>
                   ) : (
                     overview.recentActivities.slice(0, 6).map((act) => (
                       <div key={act.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--border-light)', fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                        <span>{FRIENDLY_ACTION_LABELS[act.action] || act.maskedSummary || act.action.replace(/_/g, ' ')}</span>
+                        <span>{friendlyActionLabel(act.action, act.maskedSummary)}</span>
                         <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>{new Date(act.createdAt).toLocaleDateString()}</span>
                       </div>
                     ))
@@ -926,104 +1097,112 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Doctors</h2>
+                  <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>{t.adminNav.doctors}</h2>
                   <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                    Provision doctor accounts, verify registrations, grant reference reviewer authority, and issue single-use recovery links
+                    {tr(
+                      'Provision doctor accounts, verify registrations, grant reference reviewer authority, and issue single-use recovery links',
+                      'चिकित्सक खाते बनाएँ, पंजीकरण सत्यापित करें, संदर्भ समीक्षक अधिकार दें और एक-उपयोग रिकवरी लिंक जारी करें',
+                      'डॉक्टर खाती तयार करा, नोंदणी पडताळा, संदर्भ समीक्षक अधिकार द्या आणि एक-वेळचे पुनर्प्राप्ती दुवे द्या'
+                    )}
                   </div>
                 </div>
                 <button type="button" onClick={() => setShowCreateDoctor(!showCreateDoctor)} style={{ padding: '10px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <UserPlus size={15} /> + Add Doctor
+                  <UserPlus size={15} /> {tr('+ Add Doctor', '+ चिकित्सक जोड़ें', '+ डॉक्टर जोडा')}
                 </button>
               </div>
 
               {doctorMsg && <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#DEF7EC', color: '#03543F', fontSize: '0.82rem', fontWeight: 600 }}>{doctorMsg}</div>}
 
               {showCreateDoctor && (
-                <form onSubmit={handleCreateDoctor} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <form onSubmit={handleCreateDoctor} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
-                    <input className="input-field" placeholder="Doctor Full Name *" value={doctorForm.fullName} onChange={(e) => setDoctorForm({ ...doctorForm, fullName: e.target.value })} required />
-                    <input className="input-field" type="email" placeholder="Email *" value={doctorForm.email} onChange={(e) => setDoctorForm({ ...doctorForm, email: e.target.value })} required />
-                    <input className="input-field" placeholder="Mobile (+91...) *" value={doctorForm.mobileNumber} onChange={(e) => setDoctorForm({ ...doctorForm, mobileNumber: e.target.value })} required />
+                    <input className="input-field" placeholder={tr('Doctor Full Name *', 'चिकित्सक का पूरा नाम *', 'डॉक्टरांचे पूर्ण नाव *')} value={doctorForm.fullName} onChange={(e) => setDoctorForm({ ...doctorForm, fullName: e.target.value })} required />
+                    <input className="input-field" type="email" placeholder={tr('Email *', 'ईमेल *', 'ईमेल *')} value={doctorForm.email} onChange={(e) => setDoctorForm({ ...doctorForm, email: e.target.value })} required />
+                    <input className="input-field" placeholder={tr('Mobile (+91...) *', 'मोबाइल (+91...) *', 'मोबाइल (+91...) *')} value={doctorForm.mobileNumber} onChange={(e) => setDoctorForm({ ...doctorForm, mobileNumber: e.target.value })} required />
                     {!doctorForm.sendInvite && (
-                      <input className="input-field" type="password" placeholder="Initial Password (min 8 chars) *" value={doctorForm.password} onChange={(e) => setDoctorForm({ ...doctorForm, password: e.target.value })} required={!doctorForm.sendInvite} minLength={8} />
+                      <input className="input-field" type="password" placeholder={tr('Initial Password (min 8 chars) *', 'प्रारंभिक पासवर्ड (न्यूनतम 8 अक्षर) *', 'सुरुवातीचा पासवर्ड (किमान ८ अक्षरे) *')} value={doctorForm.password} onChange={(e) => setDoctorForm({ ...doctorForm, password: e.target.value })} required={!doctorForm.sendInvite} minLength={8} />
                     )}
-                    <input className="input-field" placeholder="Registration Number" value={doctorForm.registrationNo} onChange={(e) => setDoctorForm({ ...doctorForm, registrationNo: e.target.value })} />
-                    <input className="input-field" placeholder="Qualifications (e.g., BEMS, MD)" value={doctorForm.qualification} onChange={(e) => setDoctorForm({ ...doctorForm, qualification: e.target.value })} />
-                    <input className="input-field" placeholder="Clinic Name" value={doctorForm.clinicName} onChange={(e) => setDoctorForm({ ...doctorForm, clinicName: e.target.value })} />
+                    <input className="input-field" placeholder={tr('Registration Number', 'पंजीकरण संख्या', 'नोंदणी क्रमांक')} value={doctorForm.registrationNo} onChange={(e) => setDoctorForm({ ...doctorForm, registrationNo: e.target.value })} />
+                    <input className="input-field" placeholder={tr('Qualifications (e.g., BEMS, MD)', 'योग्यता (उदा., BEMS, MD)', 'पात्रता (उदा., BEMS, MD)')} value={doctorForm.qualification} onChange={(e) => setDoctorForm({ ...doctorForm, qualification: e.target.value })} />
+                    <input className="input-field" placeholder={tr('Clinic Name', 'क्लिनिक का नाम', 'क्लिनिकचे नाव')} value={doctorForm.clinicName} onChange={(e) => setDoctorForm({ ...doctorForm, clinicName: e.target.value })} />
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', fontSize: '0.8rem' }}>
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
                       <input type="checkbox" checked={doctorForm.sendInvite} onChange={(e) => setDoctorForm({ ...doctorForm, sendInvite: e.target.checked })} />
-                      Generate single-use setup link (no preset password)
+                      {tr('Generate single-use setup link (no preset password)', 'एक-उपयोग सेटअप लिंक जनरेट करें (कोई पूर्व पासवर्ड नहीं)', 'एक-वेळचा सेटअप दुवा तयार करा (पूर्व पासवर्डशिवाय)')}
                     </label>
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
                       <input type="checkbox" checked={doctorForm.autoVerify} onChange={(e) => setDoctorForm({ ...doctorForm, autoVerify: e.target.checked })} />
-                      Mark credentials verified immediately
+                      {tr('Mark credentials verified immediately', 'प्रमाणपत्र तुरंत सत्यापित के रूप में चिह्नित करें', 'प्रमाणपत्र त्वरित पडताळलेले म्हणून चिन्हांकित करा')}
                     </label>
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
                       <input type="checkbox" checked={doctorForm.canVerifyReferences} onChange={(e) => setDoctorForm({ ...doctorForm, canVerifyReferences: e.target.checked })} />
-                      Authorize as Medical Reference Reviewer
+                      {tr('Authorize as Medical Reference Reviewer', 'चिकित्सा संदर्भ समीक्षक के रूप में अधिकृत करें', 'वैद्यकीय संदर्भ समीक्षक म्हणून अधिकृत करा')}
                     </label>
                   </div>
                   <div>
                     <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
-                      Create Doctor Account
+                      {tr('Create Doctor Account', 'चिकित्सक खाता बनाएं', 'डॉक्टर खाते तयार करा')}
                     </button>
                   </div>
                 </form>
               )}
 
-              <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '14px', display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+              <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '14px', display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                 <div style={{ flex: '1 1 220px', display: 'flex', alignItems: 'center', gap: '8px', padding: '0 10px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)' }}>
                   <Search size={15} color="#64748B" />
-                  <input value={docSearch} onChange={(e) => setDocSearch(e.target.value)} placeholder="Search by name, email, clinic, or registration..." style={{ flex: 1, border: 'none', background: 'transparent', padding: '8px 0', outline: 'none', fontSize: '0.84rem' }} />
+                  <input value={docSearch} onChange={(e) => setDocSearch(e.target.value)} placeholder={tr('Search by name, email, clinic, or registration...', 'नाम, ईमेल, क्लिनिक या पंजीकरण से खोजें...', 'नाव, ईमेल, क्लिनिक किंवा नोंदणी क्रमांकाने शोधा...')} style={{ flex: 1, border: 'none', background: 'transparent', padding: '8px 0', outline: 'none', fontSize: '0.84rem', color: 'var(--text-main)' }} />
                 </div>
                 <select value={docStatusFilter} onChange={(e) => setDocStatusFilter(e.target.value)} className="input-field" style={{ padding: '8px 12px', borderRadius: '10px' }}>
-                  <option value="all">All Verification Statuses</option>
-                  <option value="verified">Verified</option>
-                  <option value="pending">Pending Approval</option>
-                  <option value="suspended">Suspended</option>
+                  <option value="all">{tr('All Verification Statuses', 'सभी सत्यापन स्थितियाँ', 'सर्व पडताळणी स्थिती')}</option>
+                  <option value="verified">{trStatus('verified')}</option>
+                  <option value="pending">{tr('Pending Approval', 'अनुमोदन लंबित', 'मंजुरी प्रलंबित')}</option>
+                  <option value="suspended">{trStatus('suspended')}</option>
                 </select>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {filteredDoctors.map((d) => (
-                  <div key={d.id} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                  <div key={d.id} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: '0.96rem' }}>{d.user?.fullName || 'Doctor'}</strong>
+                        <strong style={{ fontSize: '0.96rem' }}>{d.user?.fullName || tr('Doctor', 'चिकित्सक', 'डॉक्टर')}</strong>
                         <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 700, background: d.verificationStatus === 'verified' ? '#D1FAE5' : d.verificationStatus === 'pending' ? '#FEF3C7' : '#FEE2E2', color: d.verificationStatus === 'verified' ? '#047857' : d.verificationStatus === 'pending' ? '#B45309' : '#B91C1C' }}>
-                          {d.verificationStatus === 'verified' ? 'Verified' : d.verificationStatus === 'pending' ? 'Pending Approval' : 'Suspended'}
+                          {d.verificationStatus === 'verified'
+                            ? trStatus('verified')
+                            : d.verificationStatus === 'pending'
+                              ? tr('Pending Approval', 'अनुमोदन लंबित', 'मंजुरी प्रलंबित')
+                              : trStatus('suspended')}
                         </span>
                         {d.canVerifyReferences && (
                           <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 700, background: '#E0F2FE', color: '#0369A1', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                            <Award size={11} /> Reference Reviewer
+                            <Award size={11} /> {tr('Reference Reviewer', 'संदर्भ समीक्षक', 'संदर्भ समीक्षक')}
                           </span>
                         )}
                       </div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '3px' }}>
-                        {d.user?.email} • {d.user?.mobileNumber} • Reg: {d.registrationNo || 'Not provided'} • {d.qualification || 'Qualifications on file'} • {d.clinicName || 'Clinic'}
+                        {d.user?.email} • {d.user?.mobileNumber} • {tr('Reg:', 'पंजीकरण:', 'नोंदणी:')} {d.registrationNo || tr('Not provided', 'प्रदान नहीं किया गया', 'दिलेले नाही')} • {d.qualification || tr('Qualifications on file', 'योग्यता दर्ज है', 'पात्रता नोंदीत आहे')} • {d.clinicName || tr('Clinic', 'क्लिनिक', 'क्लिनिक')}
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                       {d.verificationStatus !== 'verified' && (
                         <button type="button" onClick={() => handleVerifyDoctor(d.id, 'verified')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#10B981', color: '#FFF', fontWeight: 700, fontSize: '0.76rem', cursor: 'pointer' }}>
-                          <CheckCircle size={13} /> Verify
+                          <CheckCircle size={13} /> {tr('Verify', 'सत्यापित करें', 'पडताळा')}
                         </button>
                       )}
                       {d.verificationStatus !== 'suspended' && (
                         <button type="button" onClick={() => handleVerifyDoctor(d.id, 'suspended')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#B91C1C', fontWeight: 700, fontSize: '0.76rem', cursor: 'pointer' }}>
-                          <XCircle size={13} /> Suspend
+                          <XCircle size={13} /> {tr('Suspend', 'निलंबित करें', 'निलंबित करा')}
                         </button>
                       )}
-                      <button type="button" onClick={() => handleToggleReviewer(d)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: '1px solid #BAE6FD', background: d.canVerifyReferences ? '#E0F2FE' : '#F8FAFC', color: '#0369A1', fontWeight: 700, fontSize: '0.76rem', cursor: 'pointer' }}>
-                        <Award size={13} /> {d.canVerifyReferences ? 'Revoke Reviewer' : 'Grant Reviewer'}
+                      <button type="button" onClick={() => handleToggleReviewer(d)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: '1px solid #BAE6FD', background: d.canVerifyReferences ? '#E0F2FE' : 'var(--bg-elevated)', color: '#0369A1', fontWeight: 700, fontSize: '0.76rem', cursor: 'pointer' }}>
+                        <Award size={13} /> {d.canVerifyReferences ? tr('Revoke Reviewer', 'समीक्षक अधिकार हटाएं', 'समीक्षक अधिकार काढा') : tr('Grant Reviewer', 'समीक्षक बनाएं', 'समीक्षक अधिकार द्या')}
                       </button>
-                      <button type="button" onClick={() => handleOpenDoctorActivity(d.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontWeight: 600, fontSize: '0.76rem', cursor: 'pointer' }}>
-                        <Activity size={13} /> Activity
+                      <button type="button" onClick={() => handleOpenDoctorActivity(d.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', color: 'var(--text-main)', fontWeight: 600, fontSize: '0.76rem', cursor: 'pointer' }}>
+                        <Activity size={13} /> {tr('Activity', 'गतिविधि', 'घडामोडी')}
                       </button>
-                      <button type="button" onClick={() => handleGenerateRecoveryLink(d)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontWeight: 600, fontSize: '0.76rem', cursor: 'pointer' }}>
-                        Send Recovery Link
+                      <button type="button" onClick={() => handleGenerateRecoveryLink(d)} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', color: 'var(--text-main)', fontWeight: 600, fontSize: '0.76rem', cursor: 'pointer' }}>
+                        {tr('Send Recovery Link', 'रिकवरी लिंक भेजें', 'पुनर्प्राप्ती दुवा पाठवा')}
                       </button>
                     </div>
                   </div>
@@ -1032,10 +1211,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
 
               {recoveryModal && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={() => setRecoveryModal(null)}>
-                  <div onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '480px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Single-Use Password Recovery Link</h3>
+                  <div onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '480px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                      {tr('Single-Use Password Recovery Link', 'एक-उपयोग पासवर्ड रिकवरी लिंक', 'एक-वेळचा पासवर्ड पुनर्प्राप्ती दुवा')}
+                    </h3>
                     <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                      Share this single-use link with <strong>{recoveryModal.doctorName}</strong>. Prior sessions have been signed out. Expires {new Date(recoveryModal.expiresAt).toLocaleString()}.
+                      {tr(
+                        `Share this single-use link with ${recoveryModal.doctorName}. Prior sessions have been signed out. Expires ${new Date(recoveryModal.expiresAt).toLocaleString()}.`,
+                        `यह एक-उपयोग लिंक ${recoveryModal.doctorName} के साथ साझा करें। पिछले सत्र साइन आउट कर दिए गए हैं। समाप्ति: ${new Date(recoveryModal.expiresAt).toLocaleString()}।`,
+                        `हा एक-वेळचा दुवा ${recoveryModal.doctorName} यांना पाठवा. मागील सत्रे साइन आउट केली आहेत. मुदत: ${new Date(recoveryModal.expiresAt).toLocaleString()}.`
+                      )}
                     </div>
                     <input readOnly value={recoveryModal.resetUrl} className="input-field" style={{ fontSize: '0.78rem', fontFamily: 'monospace' }} />
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
@@ -1048,9 +1233,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}
                       >
                         {copiedRecovery ? <Check size={14} /> : <Copy size={14} />}
-                        {copiedRecovery ? 'Copied' : 'Copy Link'}
+                        {copiedRecovery ? tr('Copied', 'कॉपी किया गया', 'कॉपी झाले') : tr('Copy Link', 'लिंक कॉपी करें', 'दुवा कॉपी करा')}
                       </button>
-                      <button type="button" onClick={() => setRecoveryModal(null)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>Close</button>
+                      <button type="button" onClick={() => setRecoveryModal(null)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer' }}>
+                        {tr('Close', 'बंद करें', 'बंद करा')}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1058,19 +1245,25 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
 
               {activityModal && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={() => setActivityModal(null)}>
-                  <div onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '500px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Doctor Operational Activity — {activityModal.doctorName}</h3>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Aggregate operational counts only; patient records remain private.</div>
+                  <div onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '500px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                      {tr('Doctor Operational Activity', 'चिकित्सक परिचालन गतिविधि', 'डॉक्टर कामकाज माहिती')} — {activityModal.doctorName}
+                    </h3>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                      {tr('Aggregate operational counts only; patient records remain private.', 'केवल समग्र परिचालन संख्या; रोगी रिकॉर्ड निजी रहते हैं।', 'केवल एकत्रित कामकाज आकडेवारी; रुग्णांच्या नोंदी गोपनीय राहतात.')}
+                    </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px', fontSize: '0.82rem' }}>
-                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>Active Patients: <strong>{activityModal.activePatients}</strong></div>
-                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>Archived Patients: <strong>{activityModal.archivedPatients}</strong></div>
-                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>Consultations: <strong>{activityModal.totalConsultations}</strong> ({activityModal.draftConsultations} drafts)</div>
-                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>AI Conversations: <strong>{activityModal.aiConversations}</strong></div>
-                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>References Reviewed: <strong>{activityModal.reviewedKnowledgeDocs}</strong></div>
-                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>Last Visit: <strong>{activityModal.lastConsultationAt ? new Date(activityModal.lastConsultationAt).toLocaleDateString() : '—'}</strong></div>
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>{tr('Active Patients:', 'सक्रिय रोगी:', 'सक्रिय रुग्ण:')} <strong>{activityModal.activePatients}</strong></div>
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>{tr('Archived Patients:', 'संग्रहीत रोगी:', 'संग्रहित रुग्ण:')} <strong>{activityModal.archivedPatients}</strong></div>
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>{tr('Consultations:', 'परामर्श:', 'सल्लामसलती:')} <strong>{activityModal.totalConsultations}</strong> ({activityModal.draftConsultations} {tr('drafts', 'ड्राफ्ट', 'मसुदे')})</div>
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>{tr('AI Conversations:', 'एआई बातचीत:', 'एआय संभाषणे:')} <strong>{activityModal.aiConversations}</strong></div>
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>{tr('References Reviewed:', 'समीक्षित संदर्भ:', 'तपासलेले संदर्भ:')} <strong>{activityModal.reviewedKnowledgeDocs}</strong></div>
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-page)' }}>{tr('Last Visit:', 'अंतिम विज़िट:', 'शेवटची भेट:')} <strong>{activityModal.lastConsultationAt ? new Date(activityModal.lastConsultationAt).toLocaleDateString() : '—'}</strong></div>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <button type="button" onClick={() => setActivityModal(null)} style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>Close</button>
+                      <button type="button" onClick={() => setActivityModal(null)} style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer' }}>
+                        {tr('Close', 'बंद करें', 'बंद करा')}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1082,30 +1275,34 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
           {activeTab === 'library' && (
             <>
               <div>
-                <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Medical Knowledge</h2>
+                <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>{t.adminNav.library}</h2>
                 <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                  Upload clinical references with document metadata; authorized Reference Reviewers approve items before live AI use
+                  {tr(
+                    'Upload clinical references with document metadata; authorized Reference Reviewers approve items before live AI use',
+                    'दस्तावेज़ मेटाडेटा के साथ क्लिनिकल संदर्भ अपलोड करें; लाइव एआई उपयोग से पहले अधिकृत संदर्भ समीक्षक उन्हें अनुमोदित करते हैं',
+                    'दस्तऐवज माहितीसह क्लिनिकल संदर्भ अपलोड करा; थेट एआय वापरापूर्वी अधिकृत संदर्भ समीक्षक त्यांना मंजुरी देतात'
+                  )}
                 </div>
               </div>
 
               {refMsg && <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#DEF7EC', color: '#03543F', fontSize: '0.82rem', fontWeight: 600 }}>{refMsg}</div>}
 
-              <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '10px', alignItems: 'center' }}>
-                <input className="input-field" placeholder="Reference Title *" value={refMeta.title} onChange={(e) => setRefMeta({ ...refMeta, title: e.target.value })} />
-                <input className="input-field" placeholder="Author / Source *" value={refMeta.sourceName} onChange={(e) => setRefMeta({ ...refMeta, sourceName: e.target.value })} />
-                <input className="input-field" type="date" title="Publication Date" value={refMeta.publicationDate} onChange={(e) => setRefMeta({ ...refMeta, publicationDate: e.target.value })} />
+              <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '10px', alignItems: 'center' }}>
+                <input className="input-field" placeholder={tr('Reference Title *', 'संदर्भ शीर्षक *', 'संदर्भ शीर्षक *')} value={refMeta.title} onChange={(e) => setRefMeta({ ...refMeta, title: e.target.value })} />
+                <input className="input-field" placeholder={tr('Author / Source *', 'लेखक / स्रोत *', 'लेखक / स्रोत *')} value={refMeta.sourceName} onChange={(e) => setRefMeta({ ...refMeta, sourceName: e.target.value })} />
+                <input className="input-field" type="date" title={tr('Publication Date', 'प्रकाशन तिथि', 'प्रकाशन तारीख')} value={refMeta.publicationDate} onChange={(e) => setRefMeta({ ...refMeta, publicationDate: e.target.value })} />
                 <select className="input-field" value={refMeta.documentType} onChange={(e) => setRefMeta({ ...refMeta, documentType: e.target.value })}>
-                  {Object.entries(DOC_TYPE_LABELS).map(([k, v]) => (
-                    <option key={k} value={k}>{v}</option>
+                  {DOC_TYPE_IDS.map((k) => (
+                    <option key={k} value={k}>{docTypeLabel(k)}</option>
                   ))}
                 </select>
                 <select className="input-field" value={refMeta.collectionType} onChange={(e) => setRefMeta({ ...refMeta, collectionType: e.target.value })}>
-                  {Object.entries(FRIENDLY_CATEGORY_MAP).map(([id, label]) => (
-                    <option key={id} value={id}>{label}</option>
+                  {CATEGORY_IDS.map((id) => (
+                    <option key={id} value={id}>{friendlyCategory(id)}</option>
                   ))}
                 </select>
                 <label style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '10px 14px', borderRadius: '10px', background: '#157A8C', color: '#FFF', fontWeight: 700, fontSize: '0.82rem', cursor: uploadingRef ? 'wait' : 'pointer' }}>
-                  <Upload size={15} /> {uploadingRef ? 'Uploading...' : 'Upload Reference'}
+                  <Upload size={15} /> {uploadingRef ? tr('Uploading...', 'अपलोड हो रहा है...', 'अपलोड होत आहे...') : tr('Upload Reference', 'संदर्भ अपलोड करें', 'संदर्भ अपलोड करा')}
                   <input type="file" accept=".json,.csv,.xlsx,.xls,.txt" onChange={handleUploadReference} disabled={uploadingRef} style={{ display: 'none' }} />
                 </label>
               </div>
@@ -1113,11 +1310,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                   {[
-                    { id: 'all', label: 'All' },
-                    { id: 'pending_review', label: 'Awaiting Review' },
-                    { id: 'verified', label: 'Approved' },
-                    { id: 'rejected', label: 'Rejected' },
-                    { id: 'deprecated', label: 'Archived' },
+                    { id: 'all', label: tr('All', 'सभी', 'सर्व') },
+                    { id: 'pending_review', label: tr('Awaiting Review', 'समीक्षा प्रतीक्षारत', 'तपासणी प्रलंबित') },
+                    { id: 'verified', label: tr('Approved', 'अनुमोदित', 'मंजूर') },
+                    { id: 'rejected', label: tr('Rejected', 'अस्वीकृत', 'नाकारलेले') },
+                    { id: 'deprecated', label: tr('Archived', 'संग्रहीत', 'संग्रहित') },
                   ].map((f) => (
                     <button key={f.id} type="button" onClick={() => setRefFilter(f.id)} style={{ padding: '6px 12px', borderRadius: '999px', border: '1px solid var(--border-medium)', background: refFilter === f.id ? '#0B2D3E' : 'var(--bg-surface)', color: refFilter === f.id ? '#FFF' : 'var(--text-main)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
                       {f.label}
@@ -1125,11 +1322,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                   ))}
                 </div>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <input className="input-field" placeholder="Search title or source..." value={refSearch} onChange={(e) => setRefSearch(e.target.value)} style={{ width: '200px' }} />
+                  <input className="input-field" placeholder={tr('Search title or source...', 'शीर्षक या स्रोत खोजें...', 'शीर्षक किंवा स्रोत शोधा...')} value={refSearch} onChange={(e) => setRefSearch(e.target.value)} style={{ width: '200px' }} />
                   <select className="input-field" value={refDocTypeFilter} onChange={(e) => setRefDocTypeFilter(e.target.value)}>
-                    <option value="all">All Types</option>
-                    {Object.entries(DOC_TYPE_LABELS).map(([k, v]) => (
-                      <option key={k} value={k}>{v}</option>
+                    <option value="all">{tr('All Types', 'सभी प्रकार', 'सर्व प्रकार')}</option>
+                    {DOC_TYPE_IDS.map((k) => (
+                      <option key={k} value={k}>{docTypeLabel(k)}</option>
                     ))}
                   </select>
                 </div>
@@ -1137,42 +1334,42 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {filteredRefs.map((doc) => {
-                  const st = friendlyRefStatus(doc.reviewStatus);
+                  const st = refStatusInfo(doc.reviewStatus);
                   return (
-                    <div key={doc.id} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '14px 16px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                    <div key={doc.id} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '14px 16px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                           <strong>{doc.title || doc.fileName}</strong>
                           <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 700, background: st.bg, color: st.color }}>{st.label}</span>
                           <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '0.7rem', background: '#EFF6FF', color: '#1E40AF', fontWeight: 600 }}>
-                            {FRIENDLY_CATEGORY_MAP[doc.collectionType] || doc.collectionType}
+                            {friendlyCategory(doc.collectionType)}
                           </span>
                           {doc.documentType && (
                             <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '0.7rem', background: '#F1F5F9', color: '#334155', fontWeight: 600 }}>
-                              {DOC_TYPE_LABELS[doc.documentType] || doc.documentType}
+                              {docTypeLabel(doc.documentType)}
                             </span>
                           )}
                         </div>
                         <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '3px' }}>
-                          Source: {doc.sourceName || 'Clinical Team'} • Version {doc.version || 1} {doc.publicationDate ? `• Published ${doc.publicationDate}` : ''} • Uploaded {new Date(doc.createdAt).toLocaleDateString()}
+                          {tr('Source:', 'स्रोत:', 'स्रोत:')} {doc.sourceName || tr('Clinical Team', 'क्लिनिकल टीम', 'क्लिनिकल टीम')} • {tr('Version', 'संस्करण', 'आवृत्ती')} {doc.version || 1} {doc.publicationDate ? `• ${tr('Published', 'प्रकाशित', 'प्रकाशित')} ${doc.publicationDate}` : ''} • {tr('Uploaded', 'अपलोड तिथि', 'अपलोड तारीख')} {new Date(doc.createdAt).toLocaleDateString()}
                         </div>
                         {doc.reviewComments && (
                           <div style={{ fontSize: '0.75rem', color: '#B45309', marginTop: '4px' }}>
-                            Reviewer Notes: {doc.reviewComments}
+                            {tr('Reviewer Notes:', 'समीक्षक टिप्पणियाँ:', 'समीक्षक नोंदी:')} {doc.reviewComments}
                           </div>
                         )}
                       </div>
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        <button type="button" onClick={() => handleViewVersions(doc)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer' }}>
-                          <FileClock size={13} /> History
+                        <button type="button" onClick={() => handleViewVersions(doc)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', color: 'var(--text-main)', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer' }}>
+                          <FileClock size={13} /> {tr('History', 'इतिहास', 'इतिहास')}
                         </button>
                         {doc.reviewStatus !== 'deprecated' ? (
-                          <button type="button" onClick={() => handleArchiveRestore(doc.id, 'archive')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer' }}>
-                            <Archive size={13} /> Archive
+                          <button type="button" onClick={() => handleArchiveRestore(doc.id, 'archive')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', color: 'var(--text-main)', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer' }}>
+                            <Archive size={13} /> {tr('Archive', 'संग्रहीत करें', 'संग्रहित करा')}
                           </button>
                         ) : (
                           <button type="button" onClick={() => handleArchiveRestore(doc.id, 'restore')} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 10px', borderRadius: '8px', border: '1px solid #0F766E', background: '#F0FDFA', color: '#0F766E', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}>
-                            <RotateCcw size={13} /> Restore for Review
+                            <RotateCcw size={13} /> {tr('Restore for Review', 'समीक्षा के लिए बहाल करें', 'तपासणीसाठी पुनर्स्थापित करा')}
                           </button>
                         )}
                       </div>
@@ -1183,20 +1380,24 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
 
               {versionModal && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }} onClick={() => setVersionModal(null)}>
-                  <div onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '520px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Version History — {versionModal.title}</h3>
+                  <div onClick={(e) => e.stopPropagation()} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '520px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                      {tr('Version History', 'संस्करण इतिहास', 'आवृत्ती इतिहास')} — {versionModal.title}
+                    </h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '320px', overflowY: 'auto' }}>
                       {versionModal.versions.map((v) => {
-                        const st = friendlyRefStatus(v.reviewStatus);
+                        const st = refStatusInfo(v.reviewStatus);
                         return (
                           <div key={v.id} style={{ padding: '10px', borderRadius: '10px', border: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                             <div style={{ fontSize: '0.8rem' }}>
-                              <strong>Version {v.version}</strong> <span style={{ padding: '1px 7px', borderRadius: '999px', fontSize: '0.68rem', background: st.bg, color: st.color, fontWeight: 700 }}>{st.label}</span>
-                              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Uploaded {new Date(v.createdAt).toLocaleDateString()}</div>
+                              <strong>{tr('Version', 'संस्करण', 'आवृत्ती')} {v.version}</strong> <span style={{ padding: '1px 7px', borderRadius: '999px', fontSize: '0.68rem', background: st.bg, color: st.color, fontWeight: 700 }}>{st.label}</span>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                                {tr('Uploaded', 'अपलोड तिथि', 'अपलोड तारीख')} {new Date(v.createdAt).toLocaleDateString()}
+                              </div>
                             </div>
                             {v.reviewStatus !== 'pending_review' && (
-                              <button type="button" onClick={() => handleRollbackVersion(v.id)} style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
-                                Restore Version
+                              <button type="button" onClick={() => handleRollbackVersion(v.id)} style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-page)', color: 'var(--text-main)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}>
+                                {tr('Restore Version', 'संस्करण बहाल करें', 'आवृत्ती पुनर्स्थापित करा')}
                               </button>
                             )}
                           </div>
@@ -1204,7 +1405,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                       })}
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <button type="button" onClick={() => setVersionModal(null)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>Close</button>
+                      <button type="button" onClick={() => setVersionModal(null)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer' }}>
+                        {tr('Close', 'बंद करें', 'बंद करा')}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1216,70 +1419,89 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
           {activeTab === 'ai_quality' && (
             <>
               <div>
-                <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>AI Quality & Feedback</h2>
+                <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>{t.adminNav.ai_quality}</h2>
                 <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                  Structured clinical assistant preferences, sanitized Doctor feedback triage, and knowledge improvement requests
+                  {tr(
+                    'Structured clinical assistant preferences, sanitized Doctor feedback triage, and knowledge improvement requests',
+                    'संरचित क्लिनिकल सहायक प्राथमिकताएँ, अनाम चिकित्सक प्रतिक्रिया समीक्षा और ज्ञान सुधार अनुरोध',
+                    'संरचित क्लिनिकल सहाय्यक प्राधान्ये, डॉक्टरांचा अभिप्राय तपासणी आणि माहिती सुधारणा विनंत्या'
+                  )}
                 </div>
               </div>
 
               {aiMsg && <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#DEF7EC', color: '#03543F', fontSize: '0.82rem', fontWeight: 600 }}>{aiMsg}</div>}
 
-              <form onSubmit={handleSaveAiPrefs} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#F0FDFA', border: '1px solid #99F6E4', fontSize: '0.8rem', color: '#115E59' }}>
-                  <strong>Clinical Safety Guardrails Locked:</strong> Clinician-only access, source grounding, and separation between Doctor decisions and AI suggestions are permanently enforced.
+              <form onSubmit={handleSaveAiPrefs} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'var(--primary-light)', border: '1px solid var(--border-medium)', fontSize: '0.8rem', color: 'var(--primary)' }}>
+                  <strong>{tr('Clinical Safety Guardrails Locked:', 'क्लिनिकल सुरक्षा नियम लॉक हैं:', 'क्लिनिकल सुरक्षितता नियम लॉक आहेत:')}</strong>{' '}
+                  {tr(
+                    'Clinician-only access, source grounding, and separation between Doctor decisions and AI suggestions are permanently enforced.',
+                    'केवल चिकित्सक पहुंच, स्रोत आधार और चिकित्सक निर्णय व एआई सुझावों के बीच अलगाव स्थायी रूप से लागू है।',
+                    'केवळ डॉक्टरांचा प्रवेश, स्रोताधारित उत्तरे आणि डॉक्टरांचे निर्णय व एआय सूचना यांतील वेगळेपण कायमस्वरूपी लागू आहे.'
+                  )}
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px' }}>
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Default Language</label>
+                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>
+                      {tr('Default Language', 'डिफ़ॉल्ट भाषा', 'डीफॉल्ट भाषा')}
+                    </label>
                     <select value={aiPrefs.defaultLanguage} onChange={(e) => setAiPrefs({ ...aiPrefs, defaultLanguage: e.target.value })} className="input-field" style={{ width: '100%' }}>
                       <option value="en">English</option>
-                      <option value="hi">Hindi</option>
-                      <option value="mr">Marathi</option>
+                      <option value="hi">हिन्दी (Hindi)</option>
+                      <option value="mr">मराठी (Marathi)</option>
                     </select>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Response Detail Style</label>
+                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>
+                      {tr('Response Detail Style', 'उत्तर विवरण शैली', 'उत्तर तपशील शैली')}
+                    </label>
                     <select value={aiPrefs.responseTone} onChange={(e) => setAiPrefs({ ...aiPrefs, responseTone: e.target.value })} className="input-field" style={{ width: '100%' }}>
-                      <option value="concise">Concise Summary</option>
-                      <option value="balanced">Balanced Clinical Guidance</option>
-                      <option value="detailed">Detailed Clinical Rationale</option>
+                      <option value="concise">{tr('Concise Summary', 'संक्षिप्त सारांश', 'थोडक्यात सारांश')}</option>
+                      <option value="balanced">{tr('Balanced Clinical Guidance', 'संतुलित क्लिनिकल मार्गदर्शन', 'संतुलित क्लिनिकल मार्गदर्शन')}</option>
+                      <option value="detailed">{tr('Detailed Clinical Rationale', 'विस्तृत क्लिनिकल तर्क', 'सविस्तर क्लिनिकल स्पष्टीकरण')}</option>
                     </select>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Max Citations Shown</label>
+                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>
+                      {tr('Max Citations Shown', 'अधिकतम दिखाए जाने वाले संदर्भ', 'कमाल दाखवलेले संदर्भ')}
+                    </label>
                     <input type="number" min={1} max={10} value={aiPrefs.maxReferencesPerReply} onChange={(e) => setAiPrefs({ ...aiPrefs, maxReferencesPerReply: Number(e.target.value) || 5 })} className="input-field" style={{ width: '100%' }} />
                   </div>
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', fontSize: '0.82rem' }}>
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
                     <input type="checkbox" checked={aiPrefs.citationRequired} onChange={(e) => setAiPrefs({ ...aiPrefs, citationRequired: e.target.checked })} />
-                    Always display medical source citations
+                    {tr('Always display medical source citations', 'हमेशा चिकित्सा स्रोत उद्धरण दिखाएं', 'नेहमी वैद्यकीय स्रोत संदर्भ दाखवा')}
                   </label>
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
                     <input type="checkbox" checked={aiPrefs.includeSafetyWarnings} onChange={(e) => setAiPrefs({ ...aiPrefs, includeSafetyWarnings: e.target.checked })} />
-                    Highlight contraindication & red-flag warnings
+                    {tr('Highlight contraindication & red-flag warnings', 'निषेध और आपातकालीन चेतावनी संकेतों को हाइलाइट करें', 'प्रतिबंध व धोक्याची चेतावणी चिन्हे ठळक करा')}
                   </label>
                 </div>
                 <div>
                   <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
-                    Save AI Quality Preferences
+                    {tr('Save AI Quality Preferences', 'एआई गुणवत्ता प्राथमिकताएँ सहेजें', 'एआय गुणवत्ता प्राधान्ये जतन करा')}
                   </button>
                 </div>
               </form>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
-                <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+                <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
-                    <h4 style={{ margin: 0, fontWeight: 800 }}>Doctor Feedback ({feedbackList.length})</h4>
+                    <h4 style={{ margin: 0, fontWeight: 800 }}>
+                      {tr('Doctor Feedback', 'चिकित्सक प्रतिक्रिया', 'डॉक्टर अभिप्राय')} ({feedbackList.length})
+                    </h4>
                     <select value={feedbackStatusFilter} onChange={(e) => setFeedbackStatusFilter(e.target.value)} className="input-field" style={{ padding: '4px 8px', fontSize: '0.76rem' }}>
-                      <option value="all">All ({(feedbackSummary.open || 0) + (feedbackSummary.reviewed || 0) + (feedbackSummary.resolved || 0)})</option>
-                      <option value="open">Open ({feedbackSummary.open || 0})</option>
-                      <option value="reviewed">Reviewed ({feedbackSummary.reviewed || 0})</option>
-                      <option value="resolved">Resolved ({feedbackSummary.resolved || 0})</option>
+                      <option value="all">{tr('All', 'सभी', 'सर्व')} ({(feedbackSummary.open || 0) + (feedbackSummary.reviewed || 0) + (feedbackSummary.resolved || 0)})</option>
+                      <option value="open">{trStatus('open')} ({feedbackSummary.open || 0})</option>
+                      <option value="reviewed">{trStatus('reviewed')} ({feedbackSummary.reviewed || 0})</option>
+                      <option value="resolved">{trStatus('resolved')} ({feedbackSummary.resolved || 0})</option>
                     </select>
                   </div>
                   {feedbackList.length === 0 ? (
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No doctor feedback matching filter (patient details excluded).</div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      {tr('No doctor feedback matching filter (patient details excluded).', 'फ़िल्टर से मेल खाती कोई चिकित्सक प्रतिक्रिया नहीं (रोगी विवरण अलग रखा गया)।', 'फिल्टरशी जुळणारा कोणताही डॉक्टर अभिप्राय नाही (रुग्ण तपशील वगळले आहेत).')}
+                    </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {feedbackList.slice(0, 12).map((fb) => (
@@ -1287,16 +1509,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '6px' }}>
                             <strong>{fb.doctorFeedback} {fb.feedbackCategory ? `• ${fb.feedbackCategory}` : ''}</strong>
                             <span style={{ fontSize: '0.7rem', textTransform: 'capitalize', padding: '1px 7px', borderRadius: '999px', background: fb.resolutionStatus === 'resolved' ? '#D1FAE5' : '#FEF3C7', color: fb.resolutionStatus === 'resolved' ? '#047857' : '#B45309', fontWeight: 700 }}>
-                              {fb.resolutionStatus || 'open'}
+                              {trStatus(fb.resolutionStatus || 'open')}
                             </span>
                           </div>
                           {fb.feedbackReason && <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '4px' }}>{fb.feedbackReason}</div>}
                           {fb.resolutionStatus !== 'resolved' && (
                             <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
                               {fb.resolutionStatus === 'open' && (
-                                <button type="button" onClick={() => handleResolveFeedback(fb.id, 'reviewed')} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid var(--border-medium)', fontSize: '0.72rem', cursor: 'pointer' }}>Mark Reviewed</button>
+                                <button type="button" onClick={() => handleResolveFeedback(fb.id, 'reviewed')} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', fontSize: '0.72rem', cursor: 'pointer' }}>
+                                  {tr('Mark Reviewed', 'समीक्षित चिह्नित करें', 'तपासलेले चिन्हांकित करा')}
+                                </button>
                               )}
-                              <button type="button" onClick={() => handleResolveFeedback(fb.id, 'resolved')} style={{ padding: '3px 8px', borderRadius: '6px', border: 'none', background: '#0F766E', color: '#FFF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Mark Resolved</button>
+                              <button type="button" onClick={() => handleResolveFeedback(fb.id, 'resolved')} style={{ padding: '3px 8px', borderRadius: '6px', border: 'none', background: '#0F766E', color: '#FFF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
+                                {tr('Mark Resolved', 'हल चिह्नित करें', 'निराकरण झाले')}
+                              </button>
                             </div>
                           )}
                         </div>
@@ -1305,19 +1531,23 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                   )}
                 </div>
 
-                <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+                <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
-                    <h4 style={{ margin: 0, fontWeight: 800 }}>Knowledge Improvement Requests ({knowledgeRequests.length})</h4>
+                    <h4 style={{ margin: 0, fontWeight: 800 }}>
+                      {tr('Knowledge Improvement Requests', 'ज्ञान सुधार अनुरोध', 'माहिती सुधारणा विनंत्या')} ({knowledgeRequests.length})
+                    </h4>
                     <select value={krStatusFilter} onChange={(e) => setKrStatusFilter(e.target.value)} className="input-field" style={{ padding: '4px 8px', fontSize: '0.76rem' }}>
-                      <option value="all">All</option>
-                      <option value="submitted">Submitted</option>
-                      <option value="under_review">Under Review</option>
-                      <option value="resolved">Resolved</option>
-                      <option value="rejected">Rejected</option>
+                      <option value="all">{tr('All', 'सभी', 'सर्व')}</option>
+                      <option value="submitted">{trStatus('submitted')}</option>
+                      <option value="under_review">{trStatus('under_review')}</option>
+                      <option value="resolved">{trStatus('resolved')}</option>
+                      <option value="rejected">{trStatus('rejected')}</option>
                     </select>
                   </div>
                   {knowledgeRequests.length === 0 ? (
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No doctor knowledge improvement requests yet.</div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      {tr('No doctor knowledge improvement requests yet.', 'अभी तक चिकित्सकों से कोई ज्ञान सुधार अनुरोध नहीं।', 'अद्याप डॉक्टरांकडून कोणतीही माहिती सुधारणा विनंती नाही.')}
+                    </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {knowledgeRequests.slice(0, 12).map((kr) => (
@@ -1325,18 +1555,24 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '6px' }}>
                             <strong>{kr.topic}</strong>
                             <span style={{ fontSize: '0.7rem', textTransform: 'capitalize', padding: '1px 7px', borderRadius: '999px', background: '#EFF6FF', color: '#1E40AF', fontWeight: 700 }}>
-                              {kr.status.replace('_', ' ')}
+                              {trStatus(kr.status)}
                             </span>
                           </div>
                           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '3px' }}>{kr.details || kr.description}</div>
                           <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '3px' }}>
-                            Requested by {kr.doctor?.user?.fullName || 'Clinician'}
+                            {tr('Requested by', 'अनुरोधकर्ता:', 'विनंतीकर्ते:')} {kr.doctor?.user?.fullName || tr('Clinician', 'चिकित्सक', 'डॉक्टर')}
                           </div>
                           {kr.status !== 'resolved' && kr.status !== 'rejected' && (
                             <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
-                              <button type="button" onClick={() => handleResolveKnowledgeReq(kr.id, 'under_review')} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid var(--border-medium)', fontSize: '0.72rem', cursor: 'pointer' }}>In Review</button>
-                              <button type="button" onClick={() => handleResolveKnowledgeReq(kr.id, 'resolved')} style={{ padding: '3px 8px', borderRadius: '6px', border: 'none', background: '#0F766E', color: '#FFF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Mark Resolved</button>
-                              <button type="button" onClick={() => handleResolveKnowledgeReq(kr.id, 'rejected')} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #FCA5A5', color: '#B91C1C', fontSize: '0.72rem', cursor: 'pointer' }}>Reject</button>
+                              <button type="button" onClick={() => handleResolveKnowledgeReq(kr.id, 'under_review')} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', fontSize: '0.72rem', cursor: 'pointer' }}>
+                                {tr('In Review', 'समीक्षा में', 'तपासणीत')}
+                              </button>
+                              <button type="button" onClick={() => handleResolveKnowledgeReq(kr.id, 'resolved')} style={{ padding: '3px 8px', borderRadius: '6px', border: 'none', background: '#0F766E', color: '#FFF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>
+                                {tr('Mark Resolved', 'हल चिह्नित करें', 'निराकरण झाले')}
+                              </button>
+                              <button type="button" onClick={() => handleResolveKnowledgeReq(kr.id, 'rejected')} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #FCA5A5', background: 'transparent', color: '#B91C1C', fontSize: '0.72rem', cursor: 'pointer' }}>
+                                {tr('Reject', 'अस्वीकार करें', 'नाकारा')}
+                              </button>
                             </div>
                           )}
                         </div>
@@ -1353,17 +1589,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Reports & Analytics</h2>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Date-filtered aggregate adoption, clinical outcome distribution, and non-PHI doctor activity</div>
+                  <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>
+                    {tr('Reports & Analytics', 'रिपोर्ट और विश्लेषण', 'अहवाल व विश्लेषण')}
+                  </h2>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    {tr('Date-filtered aggregate adoption, clinical outcome distribution, and non-PHI doctor activity', 'तिथि-फ़िल्टर किए गए समग्र उपयोग, क्लिनिकल परिणाम वितरण और गैर-PHI चिकित्सक गतिविधि', 'तारीख-फिल्टर केलेला एकत्रित वापर, क्लिनिकल परिणाम वितरण आणि गैर-PHI डॉक्टर कार्य')}
+                  </div>
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
                   <select value={dateRange} onChange={(e) => setDateRange(e.target.value as any)} className="input-field" style={{ padding: '8px 10px', borderRadius: '10px' }}>
-                    <option value="today">Today</option>
-                    <option value="7d">Last 7 Days</option>
-                    <option value="30d">Last 30 Days</option>
-                    <option value="90d">Last 90 Days</option>
-                    <option value="custom">Custom Range</option>
-                    <option value="all">All Time</option>
+                    <option value="today">{tr('Today', 'आज', 'आज')}</option>
+                    <option value="7d">{tr('Last 7 Days', 'पिछले 7 दिन', 'मागील ७ दिवस')}</option>
+                    <option value="30d">{tr('Last 30 Days', 'पिछले 30 दिन', 'मागील ३० दिवस')}</option>
+                    <option value="90d">{tr('Last 90 Days', 'पिछले 90 दिन', 'मागील ९० दिवस')}</option>
+                    <option value="custom">{tr('Custom Range', 'कस्टम अवधि', 'सानुकूल कालावधी')}</option>
+                    <option value="all">{tr('All Time', 'सभी समय', 'सर्व काळ')}</option>
                   </select>
                   {dateRange === 'custom' && (
                     <>
@@ -1372,7 +1612,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                     </>
                   )}
                   <button type="button" onClick={handleDownloadCsvReport} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '10px', border: 'none', background: '#0B2D3E', color: '#FFF', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}>
-                    <Download size={14} /> Download CSV
+                    <Download size={14} /> {tr('Download CSV', 'CSV डाउनलोड करें', 'CSV डाउनलोड करा')}
                   </button>
                 </div>
               </div>
@@ -1380,11 +1620,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
               {analytics && (
                 <>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '16px' }}>
-                    <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                      <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>AI Assistant Usage ({dateRange.toUpperCase()})</h4>
+                    <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+                      <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>
+                        {tr('AI Assistant Usage', 'एआई सहायक उपयोग', 'एआय सहाय्यक वापर')} ({dateRange.toUpperCase()})
+                      </h4>
                       {[
-                        { label: 'General Medical Assistant', count: analytics.aiAdoption?.general_knowledge || 0, color: '#0F766E' },
-                        { label: 'Patient Consultation Assistant', count: analytics.aiAdoption?.patient_consultation || 0, color: '#0F4C81' },
+                        { label: tr('General Medical Assistant', 'सामान्य चिकित्सा सहायक', 'सामान्य वैद्यकीय सहाय्यक'), count: analytics.aiAdoption?.general_knowledge || 0, color: '#0F766E' },
+                        { label: tr('Patient Consultation Assistant', 'रोगी परामर्श सहायक', 'रुग्ण सल्लामसलत सहाय्यक'), count: analytics.aiAdoption?.patient_consultation || 0, color: '#0F4C81' },
                       ].map((row) => {
                         const max = Math.max(1, (analytics.aiAdoption?.general_knowledge || 0) + (analytics.aiAdoption?.patient_consultation || 0));
                         return (
@@ -1393,7 +1635,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                               <span>{row.label}</span>
                               <span>{row.count}</span>
                             </div>
-                            <div style={{ height: '8px', background: '#E2E8F0', borderRadius: '999px', marginTop: '4px', overflow: 'hidden' }}>
+                            <div style={{ height: '8px', background: 'var(--border-light)', borderRadius: '999px', marginTop: '4px', overflow: 'hidden' }}>
                               <div style={{ width: `${Math.round((row.count / max) * 100)}%`, height: '100%', background: row.color }} />
                             </div>
                           </div>
@@ -1401,25 +1643,31 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                       })}
                     </div>
 
-                    <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                      <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>Aggregate Clinical Outcomes ({analytics.totalConsultations || 0})</h4>
+                    <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+                      <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>
+                        {tr('Aggregate Clinical Outcomes', 'समग्र क्लिनिकल परिणाम', 'एकत्रित क्लिनिकल परिणाम')} ({analytics.totalConsultations || 0})
+                      </h4>
                       {Object.entries(analytics.byOutcome || {}).length === 0 ? (
-                        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No consultation outcomes recorded in selected window.</div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                          {tr('No consultation outcomes recorded in selected window.', 'चयनित अवधि में कोई परामर्श परिणाम दर्ज नहीं।', 'निवडलेल्या कालावधीत कोणतेही सल्लामसलत परिणाम नोंदवलेले नाहीत.')}
+                        </div>
                       ) : (
                         Object.entries(analytics.byOutcome || {}).map(([status, count]) => (
                           <div key={status} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-light)', fontSize: '0.82rem' }}>
-                            <span style={{ textTransform: 'capitalize' }}>{status}</span>
+                            <span style={{ textTransform: 'capitalize' }}>{trStatus(status)}</span>
                             <strong>{String(count)}</strong>
                           </div>
                         ))
                       )}
                     </div>
 
-                    <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                      <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>Reference Verification Summary</h4>
+                    <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+                      <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>
+                        {tr('Reference Verification Summary', 'संदर्भ सत्यापन सारांश', 'संदर्भ पडताळणी सारांश')}
+                      </h4>
                       {Object.entries(analytics.knowledgeSummary || {}).map(([k, v]) => (
                         <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-light)', fontSize: '0.82rem' }}>
-                          <span>{friendlyRefStatus(k).label}</span>
+                          <span>{refStatusInfo(k).label}</span>
                           <strong>{String(v)}</strong>
                         </div>
                       ))}
@@ -1427,26 +1675,28 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                   </div>
 
                   {/* Non-PHI Doctor Activity Table */}
-                  <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                    <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>Doctor Activity Summary (Selected Window)</h4>
+                  <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+                    <h4 style={{ margin: '0 0 12px', fontWeight: 800 }}>
+                      {tr('Doctor Activity Summary (Selected Window)', 'चिकित्सक गतिविधि सारांश (चयनित अवधि)', 'डॉक्टर कार्य सारांश (निवडलेला कालावधी)')}
+                    </h4>
                     <div style={{ overflowX: 'auto' }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
                         <thead>
                           <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border-medium)', color: 'var(--text-muted)' }}>
-                            <th style={{ padding: '8px' }}>Doctor</th>
-                            <th style={{ padding: '8px' }}>Status</th>
-                            <th style={{ padding: '8px' }}>Reviewer</th>
-                            <th style={{ padding: '8px' }}>Patients Managed</th>
-                            <th style={{ padding: '8px' }}>Consultations (Range)</th>
-                            <th style={{ padding: '8px' }}>AI Chats (Range)</th>
+                            <th style={{ padding: '8px' }}>{tr('Doctor', 'चिकित्सक', 'डॉक्टर')}</th>
+                            <th style={{ padding: '8px' }}>{tr('Status', 'स्थिति', 'स्थिती')}</th>
+                            <th style={{ padding: '8px' }}>{tr('Reviewer', 'समीक्षक', 'समीक्षक')}</th>
+                            <th style={{ padding: '8px' }}>{tr('Patients Managed', 'प्रबंधित रोगी', 'व्यवस्थापित रुग्ण')}</th>
+                            <th style={{ padding: '8px' }}>{tr('Consultations (Range)', 'परामर्श (अवधि)', 'सल्लामसलती (कालावधी)')}</th>
+                            <th style={{ padding: '8px' }}>{tr('AI Chats (Range)', 'एआई चैट (अवधि)', 'एआय चॅट्स (कालावधी)')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {(analytics.doctorActivity || []).map((row: any) => (
                             <tr key={row.doctorId} style={{ borderBottom: '1px solid var(--border-light)' }}>
                               <td style={{ padding: '8px', fontWeight: 600 }}>{row.doctorName}</td>
-                              <td style={{ padding: '8px', textTransform: 'capitalize' }}>{row.verificationStatus}</td>
-                              <td style={{ padding: '8px' }}>{row.canVerifyReferences ? 'Authorized' : '—'}</td>
+                              <td style={{ padding: '8px', textTransform: 'capitalize' }}>{trStatus(row.verificationStatus)}</td>
+                              <td style={{ padding: '8px' }}>{row.canVerifyReferences ? tr('Authorized', 'अधिकृत', 'अधिकृत') : '—'}</td>
                               <td style={{ padding: '8px' }}>{row.totalPatientsManaged}</td>
                               <td style={{ padding: '8px' }}>{row.consultationsInRange}</td>
                               <td style={{ padding: '8px' }}>{row.aiChatsInRange}</td>
@@ -1466,38 +1716,48 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Activity & Security</h2>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Searchable administrative security log & service availability (clinical records masked)</div>
+                  <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>{t.adminNav.activity}</h2>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    {tr('Searchable administrative security log & service availability (clinical records masked)', 'खोजने योग्य प्रशासनिक सुरक्षा लॉग और सेवा उपलब्धता (क्लिनिकल रिकॉर्ड छिपाए गए)', 'शोधता येण्याजोगा प्रशासकीय सुरक्षा लॉग व सेवा उपलब्धता (क्लिनिकल नोंदी लपवलेल्या)')}
+                  </div>
                 </div>
                 <span style={{ padding: '6px 14px', borderRadius: '999px', fontSize: '0.8rem', fontWeight: 800, background: platformStatus === 'Available' ? '#D1FAE5' : '#FEF3C7', color: platformStatus === 'Available' ? '#047857' : '#B45309' }}>
-                  Platform Status: {platformStatus}
+                  {tr('Platform Status:', 'प्लेटफ़ॉर्म स्थिति:', 'प्लॅटफॉर्म स्थिती:')}{' '}
+                  {platformStatus === 'Available'
+                    ? tr('Available', 'उपलब्ध', 'उपलब्ध')
+                    : platformStatus === 'Temporarily Unavailable'
+                      ? tr('Temporarily Unavailable', 'अस्थायी रूप से अनुपलब्ध', 'तात्पुरते अनुपलब्ध')
+                      : tr('Maintenance Required', 'रखरखाव आवश्यक', 'देखभाल आवश्यक')}
                 </span>
               </div>
 
-              <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '14px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
-                <input className="input-field" placeholder="Search action or actor..." value={auditSearch} onChange={(e) => { setAuditPage(1); setAuditSearch(e.target.value); }} />
+              <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '14px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
+                <input className="input-field" placeholder={tr('Search action or actor...', 'क्रिया या उपयोगकर्ता खोजें...', 'कृती किंवा वापरकर्ता शोधा...')} value={auditSearch} onChange={(e) => { setAuditPage(1); setAuditSearch(e.target.value); }} />
                 <select className="input-field" value={auditCategory} onChange={(e) => { setAuditPage(1); setAuditCategory(e.target.value); }}>
-                  <option value="all">All Categories</option>
-                  <option value="auth">Sign-In & Passwords</option>
-                  <option value="doctor">Doctor Governance</option>
-                  <option value="knowledge">Medical Knowledge</option>
-                  <option value="clinical">Clinical Activity</option>
-                  <option value="settings">Settings</option>
+                  <option value="all">{tr('All Categories', 'सभी श्रेणियाँ', 'सर्व श्रेणी')}</option>
+                  <option value="auth">{tr('Sign-In & Passwords', 'साइन-इन और पासवर्ड', 'साइन-इन व पासवर्ड')}</option>
+                  <option value="doctor">{tr('Doctor Governance', 'चिकित्सक शासन', 'डॉक्टर प्रशासन')}</option>
+                  <option value="knowledge">{tr('Medical Knowledge', 'चिकित्सा ज्ञान', 'वैद्यकीय ज्ञान')}</option>
+                  <option value="clinical">{tr('Clinical Activity', 'क्लिनिकल गतिविधि', 'क्लिनिकल घडामोडी')}</option>
+                  <option value="settings">{tr('Settings', 'सेटिंग्स', 'सेटिंग्ज')}</option>
                 </select>
                 <input type="date" className="input-field" value={auditFrom} onChange={(e) => { setAuditPage(1); setAuditFrom(e.target.value); }} />
                 <input type="date" className="input-field" value={auditTo} onChange={(e) => { setAuditPage(1); setAuditTo(e.target.value); }} />
               </div>
 
-              <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+              <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
                 {auditLogs.length === 0 ? (
-                  <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>No administrative events matching filters.</div>
+                  <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                    {tr('No administrative events matching filters.', 'फ़िल्टर से मेल खाती कोई प्रशासनिक घटना नहीं।', 'फिल्टरशी जुळणारी कोणतीही प्रशासकीय नोंद नाही.')}
+                  </div>
                 ) : (
                   auditLogs.map((log) => (
                     <div key={log.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--border-light)', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px', fontSize: '0.82rem' }}>
                       <div>
-                        <strong>{FRIENDLY_ACTION_LABELS[log.action] || log.maskedSummary || log.action.replace(/_/g, ' ')}</strong>
+                        <strong>{friendlyActionLabel(log.action, log.maskedSummary)}</strong>
                         <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                          Performed by {log.admin?.fullName || log.actorRole || 'Administrator'}
+                          {tr('Performed by', 'निष्पादित द्वारा', 'यांच्याद्वारे केले:')}{' '}
+                          {log.admin?.fullName || log.actorRole || tr('Administrator', 'प्रशासक', 'प्रशासक')}
                         </div>
                       </div>
                       <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{new Date(log.createdAt).toLocaleString()}</span>
@@ -1507,12 +1767,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
 
                 {auditTotalPages > 1 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '12px', fontSize: '0.8rem' }}>
-                    <button type="button" disabled={auditPage <= 1} onClick={() => setAuditPage((p) => Math.max(1, p - 1))} style={{ padding: '5px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', cursor: auditPage <= 1 ? 'not-allowed' : 'pointer' }}>
-                      Previous
+                    <button type="button" disabled={auditPage <= 1} onClick={() => setAuditPage((p) => Math.max(1, p - 1))} style={{ padding: '5px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: auditPage <= 1 ? 'not-allowed' : 'pointer' }}>
+                      {tr('Previous', 'पिछला', 'मागील')}
                     </button>
-                    <span>Page {auditPage} of {auditTotalPages}</span>
-                    <button type="button" disabled={auditPage >= auditTotalPages} onClick={() => setAuditPage((p) => Math.min(auditTotalPages, p + 1))} style={{ padding: '5px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', cursor: auditPage >= auditTotalPages ? 'not-allowed' : 'pointer' }}>
-                      Next
+                    <span>{tr(`Page ${auditPage} of ${auditTotalPages}`, `पृष्ठ ${auditPage} / ${auditTotalPages}`, `पान ${auditPage} / ${auditTotalPages}`)}</span>
+                    <button type="button" disabled={auditPage >= auditTotalPages} onClick={() => setAuditPage((p) => Math.min(auditTotalPages, p + 1))} style={{ padding: '5px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: auditPage >= auditTotalPages ? 'not-allowed' : 'pointer' }}>
+                      {tr('Next', 'अगला', 'पुढील')}
                     </button>
                   </div>
                 )}
@@ -1525,15 +1785,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Admin Profile & Platform Settings</h2>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>Manage persisted branding, notification defaults, administrator profile, and security</div>
+                  <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>
+                    {tr('Admin Profile & Platform Settings', 'एडमिन प्रोफ़ाइल और प्लेटफ़ॉर्म सेटिंग्स', 'प्रशासक प्रोफाइल व प्लॅटफॉर्म सेटिंग्ज')}
+                  </h2>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    {tr('Manage persisted branding, notification defaults, administrator profile, and security', 'सहेजी गई ब्रांडिंग, सूचना डिफ़ॉल्ट, प्रशासक प्रोफ़ाइल और सुरक्षा प्रबंधित करें', 'ब्रँडिंग, सूचना प्राधान्ये, प्रशासक प्रोफाइल आणि सुरक्षा व्यवस्थापित करा')}
+                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                   {[
-                    { id: 'profile', label: 'My Profile' },
-                    { id: 'branding', label: 'Branding & Support' },
-                    { id: 'notifications', label: 'Notifications' },
-                    { id: 'security', label: 'Password & Security' },
+                    { id: 'profile', label: tr('My Profile', 'मेरा प्रोफ़ाइल', 'माझे प्रोफाइल') },
+                    { id: 'branding', label: tr('Branding & Support', 'ब्रांडिंग और सहायता', 'ब्रँडिंग व सहाय्य') },
+                    { id: 'notifications', label: tr('Notifications', 'सूचनाएं', 'सूचना') },
+                    { id: 'security', label: tr('Password & Security', 'पासवर्ड और सुरक्षा', 'पासवर्ड व सुरक्षा') },
                   ].map((s) => (
                     <button key={s.id} type="button" onClick={() => setSettingsSection(s.id as SettingsSection)} style={{ padding: '6px 12px', borderRadius: '999px', border: '1px solid var(--border-medium)', background: settingsSection === s.id ? '#0B2D3E' : 'var(--bg-surface)', color: settingsSection === s.id ? '#FFF' : 'var(--text-main)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
                       {s.label}
@@ -1549,23 +1813,29 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                   onSubmit={async (e) => {
                     e.preventDefault();
                     const res = await api.updateProfile({ fullName: adminFullName, email: adminEmail });
-                    if (res.success) setSettingsMsg('Administrator profile updated.');
+                    if (res.success) setSettingsMsg(tr('Administrator profile updated.', 'प्रशासक प्रोफ़ाइल अपडेट की गई।', 'प्रशासक प्रोफाइल अद्यतनित केले.'));
                   }}
                   className="theme-card"
-                  style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+                  style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}
                 >
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
                     <div>
-                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Administrator Full Name</label>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>
+                        {tr('Administrator Full Name', 'प्रशासक का पूरा नाम', 'प्रशासकाचे पूर्ण नाव')}
+                      </label>
                       <input className="input-field" value={adminFullName} onChange={(e) => setAdminFullName(e.target.value)} style={{ width: '100%' }} />
                     </div>
                     <div>
-                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Administrator Email</label>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>
+                        {tr('Administrator Email', 'प्रशासक ईमेल', 'प्रशासक ईमेल')}
+                      </label>
                       <input className="input-field" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} style={{ width: '100%' }} />
                     </div>
                   </div>
                   <div>
-                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save My Profile</button>
+                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
+                      {tr('Save My Profile', 'मेरा प्रोफ़ाइल सहेजें', 'माझे प्रोफाइल जतन करा')}
+                    </button>
                   </div>
                 </form>
               )}
@@ -1575,31 +1845,41 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                   onSubmit={async (e) => {
                     e.preventDefault();
                     const res = await api.adminUpdatePlatformSettings('platform_branding', brandingPrefs);
-                    if (res.success) setSettingsMsg('Branding & support settings persisted.');
+                    if (res.success) setSettingsMsg(tr('Branding & support settings persisted.', 'ब्रांडिंग और सहायता सेटिंग्स सहेजी गईं।', 'ब्रँडिंग व सहाय्य सेटिंग्ज जतन केल्या.'));
                   }}
                   className="theme-card"
-                  style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+                  style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}
                 >
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
                     <div>
-                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Platform Display Name</label>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>
+                        {tr('Platform Display Name', 'प्लेटफ़ॉर्म प्रदर्शन नाम', 'प्लॅटफॉर्म प्रदर्शनाचे नाव')}
+                      </label>
                       <input className="input-field" value={brandingPrefs.platformName} onChange={(e) => setBrandingPrefs({ ...brandingPrefs, platformName: e.target.value })} style={{ width: '100%' }} />
                     </div>
                     <div>
-                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Organization Name</label>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>
+                        {tr('Organization Name', 'संगठन का नाम', 'संस्थेचे नाव')}
+                      </label>
                       <input className="input-field" value={brandingPrefs.organizationName} onChange={(e) => setBrandingPrefs({ ...brandingPrefs, organizationName: e.target.value })} style={{ width: '100%' }} />
                     </div>
                     <div>
-                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Support Contact Email</label>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>
+                        {tr('Support Contact Email', 'सहायता संपर्क ईमेल', 'सहाय्य संपर्क ईमेल')}
+                      </label>
                       <input className="input-field" value={brandingPrefs.supportEmail} onChange={(e) => setBrandingPrefs({ ...brandingPrefs, supportEmail: e.target.value })} style={{ width: '100%' }} />
                     </div>
                     <div>
-                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Support Phone</label>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>
+                        {tr('Support Phone', 'सहायता फ़ोन', 'सहाय्य फोन')}
+                      </label>
                       <input className="input-field" value={brandingPrefs.supportPhone} onChange={(e) => setBrandingPrefs({ ...brandingPrefs, supportPhone: e.target.value })} style={{ width: '100%' }} />
                     </div>
                   </div>
                   <div>
-                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save Branding Settings</button>
+                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
+                      {tr('Save Branding Settings', 'ब्रांडिंग सेटिंग्स सहेजें', 'ब्रँडिंग सेटिंग्ज जतन करा')}
+                    </button>
                   </div>
                 </form>
               )}
@@ -1609,25 +1889,29 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                   onSubmit={async (e) => {
                     e.preventDefault();
                     const res = await api.adminUpdatePlatformSettings('notification_defaults', notifPrefs);
-                    if (res.success) setSettingsMsg('Notification and consent defaults saved.');
+                    if (res.success) setSettingsMsg(tr('Notification and consent defaults saved.', 'सूचना और सहमति डिफ़ॉल्ट सहेजे गए।', 'सूचना व संमती डीफॉल्ट जतन केले.'));
                   }}
                   className="theme-card"
-                  style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+                  style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}
                 >
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem' }}>
                     <input type="checkbox" checked={notifPrefs.enableInAppAlerts} onChange={(e) => setNotifPrefs({ ...notifPrefs, enableInAppAlerts: e.target.checked })} />
-                    Enable in-app clinical follow-up alerts for Doctors
+                    {tr('Enable in-app clinical follow-up alerts for Doctors', 'चिकित्सकों के लिए इन-ऐप क्लिनिकल फ़ॉलो-अप अलर्ट सक्षम करें', 'डॉक्टरांसाठी अ‍ॅपमधील क्लिनिकल पाठपुरावा सूचना सुरू करा')}
                   </label>
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem' }}>
                     <input type="checkbox" checked={notifPrefs.requireConsentBeforeAiAnalysis} onChange={(e) => setNotifPrefs({ ...notifPrefs, requireConsentBeforeAiAnalysis: e.target.checked })} />
-                    Require documented patient AI consent prior to external report analysis
+                    {tr('Require documented patient AI consent prior to external report analysis', 'बाहरी रिपोर्ट विश्लेषण से पहले रोगी की प्रलेखित एआई सहमति आवश्यक करें', 'बाह्य अहवाल विश्लेषणापूर्वी रुग्णाची नोंदवलेली एआय संमती अनिवार्य करा')}
                   </label>
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Follow-Up Reminder Lead Time (Hours)</label>
+                    <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>
+                      {tr('Follow-Up Reminder Lead Time (Hours)', 'फ़ॉलो-अप रिमाइंडर अग्रिम समय (घंटे)', 'पाठपुरावा स्मरणपत्र आगाऊ वेळ (तास)')}
+                    </label>
                     <input type="number" min={1} max={168} className="input-field" value={notifPrefs.followUpReminderHours} onChange={(e) => setNotifPrefs({ ...notifPrefs, followUpReminderHours: Number(e.target.value) || 24 })} />
                   </div>
                   <div>
-                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Save Notification Defaults</button>
+                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
+                      {tr('Save Notification Defaults', 'सूचना डिफ़ॉल्ट सहेजें', 'सूचना डीफॉल्ट जतन करा')}
+                    </button>
                   </div>
                 </form>
               )}
@@ -1640,21 +1924,25 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                     if (res.success) {
                       setAdminCurrPwd('');
                       setAdminNewPwd('');
-                      setSettingsMsg('Administrator password updated and active sessions rotated.');
+                      setSettingsMsg(tr('Administrator password updated and active sessions rotated.', 'प्रशासक पासवर्ड अपडेट किया गया और सक्रिय सत्र नवीनीकृत किए गए।', 'प्रशासक पासवर्ड अद्यतनित केला आणि सक्रिय सत्रे सुरक्षित केली.'));
                     } else {
-                      setSettingsMsg(res.message || 'Could not update password.');
+                      setSettingsMsg(res.message || tr('Could not update password.', 'पासवर्ड अपडेट नहीं हो सका।', 'पासवर्ड अद्यतनित करता आला नाही.'));
                     }
                   }}
                   className="theme-card"
-                  style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}
+                  style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}
                 >
-                  <h4 style={{ margin: 0, fontWeight: 800 }}>Update Administrator Password</h4>
+                  <h4 style={{ margin: 0, fontWeight: 800 }}>
+                    {tr('Update Administrator Password', 'प्रशासक पासवर्ड अपडेट करें', 'प्रशासक पासवर्ड अद्यतनित करा')}
+                  </h4>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
-                    <input type="password" className="input-field" placeholder="Current Password" value={adminCurrPwd} onChange={(e) => setAdminCurrPwd(e.target.value)} required />
-                    <input type="password" className="input-field" placeholder="New Password (min 8 chars)" value={adminNewPwd} onChange={(e) => setAdminNewPwd(e.target.value)} required minLength={8} />
+                    <input type="password" className="input-field" placeholder={tr('Current Password', 'वर्तमान पासवर्ड', 'सध्याचा पासवर्ड')} value={adminCurrPwd} onChange={(e) => setAdminCurrPwd(e.target.value)} required />
+                    <input type="password" className="input-field" placeholder={tr('New Password (min 8 chars)', 'नया पासवर्ड (न्यूनतम 8 अक्षर)', 'नवीन पासवर्ड (किमान ८ अक्षरे)')} value={adminNewPwd} onChange={(e) => setAdminNewPwd(e.target.value)} required minLength={8} />
                   </div>
                   <div>
-                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#0B2D3E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>Change Password</button>
+                    <button type="submit" style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#0B2D3E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
+                      {tr('Change Password', 'पासवर्ड बदलें', 'पासवर्ड बदला')}
+                    </button>
                   </div>
                 </form>
               )}

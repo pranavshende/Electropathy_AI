@@ -3,6 +3,7 @@ import { api } from '../services/api';
 import { User } from '../types';
 import { DoctorProfileSection } from './ClinicalSidebar';
 import { useTheme } from './ThemeContext';
+import { useTranslation } from '../i18n/LanguageContext';
 import { Settings, ShieldCheck, Lock, Bell, Save, Camera, Sun, Moon } from 'lucide-react';
 
 interface DoctorSettingsPageProps {
@@ -17,6 +18,7 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
   onUserUpdated,
 }) => {
   const { theme, toggleTheme } = useTheme();
+  const { setLanguage, tr } = useTranslation();
   const profileRef = useRef<HTMLFormElement | null>(null);
   const clinicRef = useRef<HTMLDivElement | null>(null);
   const securityRef = useRef<HTMLDivElement | null>(null);
@@ -83,10 +85,11 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
         notificationPrefs: { followUpReminders, libraryReviewAlerts },
       });
       if (res.success && res.user) {
+        setLanguage((res.user.preferredLang as any) || preferredLang);
         onUserUpdated(res.user);
-        setProfileMsg('Profile and clinic preferences saved.');
+        setProfileMsg(tr('Profile and clinic preferences saved.', 'प्रोफ़ाइल और क्लिनिक प्राथमिकताएं सहेजी गईं।', 'प्रोफाइल आणि क्लिनिक प्राधान्ये जतन केली.'));
       } else {
-        setProfileErr(res.message || 'Could not update profile.');
+        setProfileErr(res.message || tr('Could not update profile.', 'प्रोफ़ाइल अपडेट नहीं हो सकी।', 'प्रोफाइल अद्यतनित करता आली नाही.'));
       }
     } finally {
       setSavingProfile(false);
@@ -98,7 +101,7 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
     setPwdMsg(null);
     setPwdErr(null);
     if (newPassword !== confirmPassword) {
-      setPwdErr('New passwords do not match.');
+      setPwdErr(tr('New passwords do not match.', 'नए पासवर्ड मेल नहीं खाते।', 'नवीन पासवर्ड जुळत नाहीत.'));
       return;
     }
     setSavingPassword(true);
@@ -108,9 +111,9 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
         setCurrentPassword('');
         setNewPassword('');
         setConfirmPassword('');
-        setPwdMsg('Password changed successfully.');
+        setPwdMsg(tr('Password changed successfully.', 'पासवर्ड सफलतापूर्वक बदल दिया गया।', 'पासवर्ड यशस्वीरित्या बदलला गेला.'));
       } else {
-        setPwdErr(res.message || 'Failed to change password.');
+        setPwdErr(res.message || tr('Failed to change password.', 'पासवर्ड बदलने में विफल।', 'पासवर्ड बदलण्यात अयशस्वी.'));
       }
     } finally {
       setSavingPassword(false);
@@ -122,10 +125,14 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
       <div>
         <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Settings size={22} color="#0D9488" />
-          <span>My Profile & Settings</span>
+          <span>{tr('My Profile & Settings', 'मेरी प्रोफ़ाइल और सेटिंग्स', 'माझी प्रोफाइल आणि सेटिंग्ज')}</span>
         </h2>
         <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-          Manage your profile, clinic information, language, notifications, and account security
+          {tr(
+            'Manage your profile, clinic information, language, notifications, and account security',
+            'अपनी प्रोफ़ाइल, क्लिनिक जानकारी, भाषा, सूचनाएं और खाता सुरक्षा प्रबंधित करें',
+            'तुमची प्रोफाइल, क्लिनिक माहिती, भाषा, सूचना आणि खाते सुरक्षा व्यवस्थापित करा'
+          )}
         </div>
       </div>
 
@@ -135,10 +142,11 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
           <ShieldCheck size={22} color="#0F766E" />
           <div>
             <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#115E59' }}>
-              Verified Clinical Account {user.doctorProfile?.canVerifyReferences ? '• Authorized Reference Reviewer' : ''}
+              {tr('Verified Clinical Account', 'सत्यापित क्लिनिकल खाता', 'प्रमाणित क्लिनिकल खाते')}{' '}
+              {user.doctorProfile?.canVerifyReferences ? tr('• Authorized Reference Reviewer', '• अधिकृत संदर्भ समीक्षक', '• अधिकृत संदर्भ समीक्षक') : ''}
             </div>
             <div style={{ fontSize: '0.78rem', color: '#0F766E' }}>
-              Reg No: <strong>{user.doctorProfile?.registrationNo || 'On file'}</strong> • Qualifications: <strong>{user.doctorProfile?.qualification || 'Verified'}</strong> • 2FA SMS: <strong>Enabled</strong>
+              {tr('Reg No:', 'पंजीकरण क्र.:', 'नोंदणी क्र.:')} <strong>{user.doctorProfile?.registrationNo || tr('On file', 'दर्ज', 'नोंदवलेले')}</strong> • {tr('Qualifications:', 'योग्यता:', 'पात्रता:')} <strong>{user.doctorProfile?.qualification || tr('Verified', 'सत्यापित', 'प्रमाणित')}</strong> • 2FA SMS: <strong>{tr('Enabled', 'सक्रिय', 'सक्रिय')}</strong>
             </div>
           </div>
         </div>
@@ -146,16 +154,16 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
           <button
             type="button"
             onClick={toggleTheme}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', border: '1px solid #5EEAD4', background: '#FFFFFF', color: '#0F766E', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', border: '1px solid #5EEAD4', background: 'var(--bg-surface)', color: 'var(--primary)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
           >
             {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-            <span>{theme === 'dark' ? 'Switch to Light' : 'Switch to Dark'}</span>
+            <span>{theme === 'dark' ? tr('Switch to Light', 'लाइट मोड', 'लाइट मोड') : tr('Switch to Dark', 'डार्क मोड', 'डार्क मोड')}</span>
           </button>
         </div>
       </div>
 
       {/* Profile & Preferences Form */}
-      <form ref={profileRef} onSubmit={handleSaveProfile} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <form ref={profileRef} onSubmit={handleSaveProfile} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <div style={{ width: '60px', height: '60px', borderRadius: '50%', background: '#0B2D3E', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '1.1rem', overflow: 'hidden' }}>
             {profilePhotoUrl ? (
@@ -166,37 +174,37 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
           </div>
           <div>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700 }}>
-              <Camera size={14} /> Upload Photo
+              <Camera size={14} /> {tr('Upload Photo', 'फ़ोटो अपलोड करें', 'फोटो अपलोड करा')}
               <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handlePhotoSelect} style={{ display: 'none' }} />
             </label>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '4px' }}>PNG, JPG or WEBP under 300 KB</div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '4px' }}>{tr('PNG, JPG or WEBP under 300 KB', '300 KB से कम PNG, JPG या WEBP', '300 KB पेक्षा लहान PNG, JPG किंवा WEBP')}</div>
           </div>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Full Name</label>
+            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Full Name', 'पूरा नाम', 'पूर्ण नाव')}</label>
             <input value={fullName} onChange={(e) => setFullName(e.target.value)} className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Email Address</label>
+            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Email Address', 'ईमेल पता', 'ईमेल पत्ता')}</label>
             <input value={email} onChange={(e) => setEmail(e.target.value)} className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Registered Mobile (2FA Login)</label>
+            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Registered Mobile (2FA Login)', 'पंजीकृत मोबाइल (2FA लॉगिन)', 'नोंदणीकृत मोबाइल (2FA लॉगिन)')}</label>
             <input value={user.displayMobile || user.mobileNumber} disabled className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)', opacity: 0.7 }} />
           </div>
           <div ref={clinicRef}>
-            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Clinic / Hospital Name</label>
+            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Clinic / Hospital Name', 'क्लिनिक / अस्पताल का नाम', 'क्लिनिक / रुग्णालयाचे नाव')}</label>
             <input value={clinicName} onChange={(e) => setClinicName(e.target.value)} className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Specialization</label>
+            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Specialization', 'विशेषज्ञता', 'विशेषज्ञता')}</label>
             <input value={specialization} onChange={(e) => setSpecialization(e.target.value)} className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>Preferred Clinical Language</label>
-            <select value={preferredLang} onChange={(e) => setPreferredLang(e.target.value as any)} className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
+            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Preferred Clinical Language', 'पसंदीदा क्लिनिकल भाषा', 'पसंतीची क्लिनिकल भाषा')}</label>
+            <select value={preferredLang} onChange={(e) => { const v = e.target.value as 'en' | 'hi' | 'mr'; setPreferredLang(v); setLanguage(v); }} className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
               <option value="en">English</option>
               <option value="hi">Hindi (हिन्दी)</option>
               <option value="mr">Marathi (मराठी)</option>
@@ -206,15 +214,15 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
 
         <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: '12px' }}>
           <div style={{ fontSize: '0.82rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
-            <Bell size={14} color="#0D9488" /> Notification Preferences
+            <Bell size={14} color="#0D9488" /> {tr('Notification Preferences', 'सूचना प्राथमिकताएं', 'सूचना प्राधान्ये')}
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', marginBottom: '6px', cursor: 'pointer' }}>
             <input type="checkbox" checked={followUpReminders} onChange={(e) => setFollowUpReminders(e.target.checked)} />
-            <span>Follow-up & appointment reminders on Overview dashboard</span>
+            <span>{tr('Follow-up & appointment reminders on Overview dashboard', 'डैशबोर्ड पर फॉलो-अप और अपॉइंटमेंट रिमाइंडर दिखाएं', 'डॅशबोर्डवर फॉलो-अप व अपॉइंटमेंट स्मरणपत्रे दाखवा')}</span>
           </label>
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', cursor: 'pointer' }}>
             <input type="checkbox" checked={libraryReviewAlerts} onChange={(e) => setLibraryReviewAlerts(e.target.checked)} />
-            <span>Alert me when new Medical References await Doctor review</span>
+            <span>{tr('Alert me when new Medical References await Doctor review', 'जब नए चिकित्सा संदर्भ समीक्षा के लिए प्रतीक्षारत हों तो सूचित करें', 'नवीन वैद्यकीय संदर्भ डॉक्टरांच्या पुनरावलोकनासाठी असतील तेव्हा सूचित करा')}</span>
           </label>
         </div>
 
@@ -222,27 +230,27 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
         {profileErr && <div style={{ padding: '8px 12px', borderRadius: '8px', background: '#FEE2E2', color: '#991B1B', fontSize: '0.82rem' }}>{profileErr}</div>}
 
         <div>
-          <button type="submit" disabled={savingProfile} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '10px 18px', borderRadius: '10px', border: 'none', background: '#0F766E', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>
-            <Save size={15} /> {savingProfile ? 'Saving...' : 'Save Profile & Settings'}
+          <button type="submit" disabled={savingProfile} className="btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '10px 18px', fontWeight: 700, cursor: 'pointer' }}>
+            <Save size={15} /> {savingProfile ? tr('Saving...', 'सहेजा जा रहा है...', 'जतन करत आहे...') : tr('Save Profile & Settings', 'प्रोफ़ाइल व सेटिंग्स सहेजें', 'प्रोफाइल आणि सेटिंग्ज जतन करा')}
           </button>
         </div>
       </form>
 
       {/* Password & Account Security */}
-      <form ref={passwordRef} onSubmit={handleChangePassword} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <form ref={passwordRef} onSubmit={handleChangePassword} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div style={{ fontSize: '0.95rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Lock size={16} color="#0F4C81" /> Password & Account Security
+          <Lock size={16} color="var(--primary)" /> {tr('Password & Account Security', 'पासवर्ड व खाता सुरक्षा', 'पासवर्ड आणि खाते सुरक्षा')}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
-          <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="Current password" required className="input-field" style={{ padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
-          <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="New password (min 8 chars)" required minLength={8} className="input-field" style={{ padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
-          <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Confirm new password" required minLength={8} className="input-field" style={{ padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
+          <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder={tr('Current password', 'वर्तमान पासवर्ड', 'सध्याचा पासवर्ड')} required className="input-field" style={{ padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
+          <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder={tr('New password (min 8 chars)', 'नया पासवर्ड (न्यूनतम 8 अक्षर)', 'नवीन पासवर्ड (किमान ८ अक्षरे)')} required minLength={8} className="input-field" style={{ padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
+          <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder={tr('Confirm new password', 'नए पासवर्ड की पुष्टि करें', 'नवीन पासवर्डची खात्री करा')} required minLength={8} className="input-field" style={{ padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
         </div>
         {pwdMsg && <div style={{ padding: '8px 12px', borderRadius: '8px', background: '#DEF7EC', color: '#03543F', fontSize: '0.82rem' }}>{pwdMsg}</div>}
         {pwdErr && <div style={{ padding: '8px 12px', borderRadius: '8px', background: '#FEE2E2', color: '#991B1B', fontSize: '0.82rem' }}>{pwdErr}</div>}
         <div>
-          <button type="submit" disabled={savingPassword} style={{ padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#0F4C81', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>
-            {savingPassword ? 'Updating...' : 'Update Password'}
+          <button type="submit" disabled={savingPassword} className="btn-primary" style={{ padding: '9px 16px', fontWeight: 700, cursor: 'pointer' }}>
+            {savingPassword ? tr('Updating...', 'अपडेट हो रहा है...', 'अद्यतनित करत आहे...') : tr('Update Password', 'पासवर्ड अपडेट करें', 'पासवर्ड अद्यतनित करा')}
           </button>
         </div>
       </form>

@@ -53,7 +53,7 @@ interface FourBottleProtocolCardProps {
 }
 
 export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ dualProtocol, onAdoptProtocol }) => {
-  const { t } = useTranslation();
+  const { t, tr } = useTranslation();
   const [activeOption, setActiveOption] = useState<'A' | 'B'>('A');
 
   const currentProtocol = activeOption === 'A' ? dualProtocol.optionA : (dualProtocol.optionB || dualProtocol.optionA);
@@ -65,7 +65,7 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
       <div style={{ margin: '10px 0', borderRadius: '12px', border: '1px solid #93C5FD', backgroundColor: '#EFF6FF', padding: '14px', color: '#1E3A8A' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '0.86rem', color: '#1D4ED8' }}>
           <AlertCircle size={18} />
-          <span>Clinical Intake Details Needed</span>
+          <span>{tr('Clinical Intake Details Needed', 'क्लिनिकल इनटेक विवरण आवश्यक', 'क्लिनिकल माहिती आवश्यक')}</span>
         </div>
         <p style={{ margin: '6px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: '#1E3A8A' }}>
           {currentProtocol.practitionerNotice}
@@ -118,13 +118,17 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 700, color: 'var(--text-main)' }}>Count Cesare Mattei 4-Bottle Protocol</h3>
+              <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                {tr('Count Cesare Mattei 4-Bottle Protocol', 'काउंट सीज़र मैटी 4-बोतल प्रोटोकॉल', 'काउंट सिझर मॅटेई ४-बॉटल प्रोटोकॉल')}
+              </h3>
               <span className="classic-badge" style={{ color: 'var(--accent)', fontWeight: 600 }}>
-                Electropathy Treatment Reference
+                {tr('Electropathy Treatment Reference', 'इलेक्ट्रोपैथी उपचार संदर्भ', 'इलेक्ट्रोपॅथी उपचार संदर्भ')}
               </span>
             </div>
             <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-              Primary State: <strong style={{ color: 'var(--text-main)' }}>{currentProtocol.primaryConditionState}</strong> • Stage:{' '}
+              {tr('Primary State:', 'प्राथमिक अवस्था:', 'प्राथमिक स्थिती:')}{' '}
+              <strong style={{ color: 'var(--text-main)' }}>{currentProtocol.primaryConditionState}</strong> •{' '}
+              {tr('Stage:', 'चरण:', 'टप्पा:')}{' '}
               <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{currentProtocol.chronicityStage}</span>
             </p>
           </div>
@@ -204,7 +208,7 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
               {/* Remedies List */}
               <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <div style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)' }}>
-                  Remedies (Max 2)
+                  {tr('Remedies (Max 2)', 'औषधियाँ (अधिकतम 2)', 'औषधे (कमाल २)')}
                 </div>
                 {bottle.remedies.map((remedy) => (
                   <div
@@ -237,7 +241,7 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
               {/* Electricity */}
               <div style={{ marginTop: '10px' }}>
                 <div style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', marginBottom: '5px' }}>
-                  Electricity (Max 1)
+                  {tr('Electricity (Max 1)', 'इलेक्ट्रिसिटी (अधिकतम 1)', 'इलेक्ट्रिसिटी (कमाल १)')}
                 </div>
                 {bottle.electricity ? (
                   <div
@@ -261,7 +265,7 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
                   </div>
                 ) : (
                   <div style={{ borderRadius: '8px', border: '1px dashed var(--border-medium)', padding: '6px 8px', textAlign: 'center', fontSize: '0.7rem', fontStyle: 'italic', color: 'var(--text-muted)' }}>
-                    None (Equilibrium preserved)
+                    {tr('None (Equilibrium preserved)', 'कोई नहीं (संतुलन बनाए रखा गया)', 'काहीही नाही (समतोल राखला)')}
                   </div>
                 )}
               </div>
@@ -284,14 +288,14 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)' }}>
             <Sparkles size={14} color="#9A7B3E" style={{ flexShrink: 0 }} />
             <span>
-              <strong style={{ color: 'var(--text-main)' }}>External Compresses:</strong>{' '}
+              <strong style={{ color: 'var(--text-main)' }}>{tr('External Compresses:', 'बाहरी सेक / लेप:', 'बाह्य लेप / शेक:')}</strong>{' '}
               {currentProtocol.externalLocalApplications.length > 0
                 ? currentProtocol.externalLocalApplications.join(' • ')
-                : 'None required'}
+                : tr('None required', 'आवश्यकता नहीं', 'आवश्यक नाही')}
             </span>
           </div>
           <div style={{ color: 'var(--text-muted)' }}>
-            <strong style={{ color: 'var(--text-main)' }}>Constitutional:</strong> {currentProtocol.constitutionalGuidance}
+            <strong style={{ color: 'var(--text-main)' }}>{tr('Constitutional:', 'संवैधानिक मार्गदर्शन:', 'प्रकृती मार्गदर्शन:')}</strong> {currentProtocol.constitutionalGuidance}
           </div>
         </div>
         {onAdoptProtocol && (
@@ -301,7 +305,9 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
             className="btn-primary"
             style={{ marginTop: '10px', padding: '7px 14px', fontSize: '0.76rem' }}
           >
-            Adopt {activeOption === 'A' ? 'Option A' : 'Option B'} Draft into Treatment Plan
+            {activeOption === 'A'
+              ? tr('Adopt Option A Draft into Treatment Plan', 'उपचार योजना में विकल्प A ड्राफ्ट अपनाएं', 'उपचार योजनेत पर्याय A मसुदा स्वीकारा')
+              : tr('Adopt Option B Draft into Treatment Plan', 'उपचार योजना में विकल्प B ड्राफ्ट अपनाएं', 'उपचार योजनेत पर्याय B मसुदा स्वीकारा')}
           </button>
         )}
       </div>

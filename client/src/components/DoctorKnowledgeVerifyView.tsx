@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
+import { useTranslation } from '../i18n/LanguageContext';
 import { CheckCircle2, XCircle, Database, RefreshCw, Loader2 } from 'lucide-react';
 
 export const DoctorKnowledgeVerifyView: React.FC = () => {
+  const { tr } = useTranslation();
   const [documents, setDocuments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -38,12 +40,12 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
       if (res.success) {
         setFeedback(
           action === 'verify'
-            ? 'Medical reference approved and published to the live clinical library.'
-            : 'Medical reference rejected with review comment recorded.'
+            ? tr('Medical reference approved and published to the live clinical library.', 'चिकित्सा संदर्भ स्वीकृत किया गया और लाइव क्लिनिकल लाइब्रेरी में प्रकाशित किया गया।', 'वैद्यकीय संदर्भ मंजूर करून थेट क्लिनिकल लायब्ररीमध्ये प्रकाशित केला आहे.')
+            : tr('Medical reference rejected with review comment recorded.', 'चिकित्सा संदर्भ अस्वीकृत किया गया और समीक्षा टिप्पणी दर्ज की गई।', 'वैद्यकीय संदर्भ पुनरावलोकन टिपणीसह नाकारला आहे.')
         );
         await loadPending();
       } else {
-        setErrorMsg(res.message || 'Verification action failed.');
+        setErrorMsg(res.message || tr('Verification action failed.', 'सत्यापन कार्रवाई विफल रही।', 'पडताळणी प्रक्रिया अयशस्वी झाली.'));
       }
     } finally {
       setProcessingId(null);
@@ -56,10 +58,14 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
         <div>
           <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Database size={20} color="#0284C7" />
-            <span>References Awaiting Review ({documents.length})</span>
+            <span>{tr(`References Awaiting Review (${documents.length})`, `समीक्षा के लिए प्रतीक्षारत संदर्भ (${documents.length})`, `पुनरावलोकनाच्या प्रतीक्षेत संदर्भ (${documents.length})`)}</span>
           </h2>
           <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            Newly uploaded clinical references remain staged until an authorized Doctor approves them for live use.
+            {tr(
+              'Newly uploaded clinical references remain staged until an authorized Doctor approves them for live use.',
+              'नए अपलोड किए गए क्लिनिकल संदर्भ तब तक प्रतीक्षारत रहते हैं जब तक अधिकृत डॉक्टर उन्हें अनुमोदित नहीं करते।',
+              'नवीन अपलोड केलेले क्लिनिकल संदर्भ अधिकृत डॉक्टर मंजूर करेपर्यंत प्रलंबित राहतात.'
+            )}
           </div>
         </div>
         <button
@@ -78,7 +84,7 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
             fontWeight: 600,
           }}
         >
-          <RefreshCw size={14} /> Refresh
+          <RefreshCw size={14} /> {tr('Refresh', 'रिफ्रेश', 'रिफ्रेश')}
         </button>
       </div>
 
@@ -95,10 +101,12 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
       )}
 
       {loading ? (
-        <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading submitted references...</div>
+        <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+          {tr('Loading submitted references...', 'प्रस्तुत संदर्भ लोड हो रहे हैं...', 'सादर केलेले संदर्भ लोड होत आहेत...')}
+        </div>
       ) : documents.length === 0 ? (
-        <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0', padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-          All submitted medical references have been reviewed.
+        <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+          {tr('All submitted medical references have been reviewed.', 'सभी प्रस्तुत चिकित्सा संदर्भों की समीक्षा पूरी हो चुकी है।', 'सर्व सादर केलेल्या वैद्यकीय संदर्भांचे पुनरावलोकन पूर्ण झाले आहे.')}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -107,9 +115,9 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
               key={doc.id}
               className="theme-card"
               style={{
-                background: '#FFFFFF',
+                background: 'var(--bg-surface)',
                 borderRadius: '14px',
-                border: '1px solid #E2E8F0',
+                border: '1px solid var(--border-light)',
                 padding: '16px',
                 display: 'flex',
                 flexWrap: 'wrap',
@@ -121,14 +129,14 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
               <div>
                 <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>{doc.title || doc.fileName}</div>
                 <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                  Category: <strong style={{ textTransform: 'capitalize' }}>{String(doc.collectionType || '').replace(/_/g, ' ')}</strong> •{' '}
-                  {doc.totalChunks} sections • Source: {doc.sourceName || 'Clinical Reference'}
-                  {doc.publicationDate ? ` • Published: ${doc.publicationDate}` : ''}
+                  {tr('Category:', 'श्रेणी:', 'प्रकार:')} <strong style={{ textTransform: 'capitalize' }}>{String(doc.collectionType || '').replace(/_/g, ' ')}</strong> •{' '}
+                  {doc.totalChunks} {tr('sections', 'खंड', 'विभाग')} • {tr('Source:', 'स्रोत:', 'स्रोत:')} {doc.sourceName || 'Clinical Reference'}
+                  {doc.publicationDate ? ` • ${tr('Published:', 'प्रकाशित:', 'प्रकाशन:')} ${doc.publicationDate}` : ''}
                 </div>
                 <input
                   value={commentsMap[doc.id] || ''}
                   onChange={(e) => setCommentsMap((prev) => ({ ...prev, [doc.id]: e.target.value }))}
-                  placeholder="Optional reviewer comments (rationale or correction requested)"
+                  placeholder={tr('Optional reviewer comments (rationale or correction requested)', 'वैकल्पिक समीक्षक टिप्पणी (कारण या सुधार अनुरोध)', 'ऐच्छिक समीक्षक टिप्पणी (कारण किंवा दुरुस्ती विनंती)')}
                   className="input-field"
                   style={{ marginTop: '8px', fontSize: '0.76rem', padding: '5px 8px', width: '100%', minWidth: '240px' }}
                 />
@@ -153,7 +161,7 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
                   }}
                 >
                   {processingId === doc.id ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-                  <span>Verify &amp; Publish</span>
+                  <span>{tr('Verify & Publish', 'सत्यापित करें व प्रकाशित करें', 'पडताळा व प्रकाशित करा')}</span>
                 </button>
                 <button
                   type="button"
@@ -174,7 +182,7 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
                   }}
                 >
                   <XCircle size={14} />
-                  <span>Reject</span>
+                  <span>{tr('Reject', 'अस्वीकार करें', 'नाकारा')}</span>
                 </button>
               </div>
             </div>

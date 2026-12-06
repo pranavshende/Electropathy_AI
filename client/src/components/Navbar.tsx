@@ -10,7 +10,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ currentLang, onLanguageChange }) => {
-  const { language, setLanguage } = useTranslation();
+  const { language, setLanguage, t, tr } = useTranslation();
   const { theme, toggleTheme } = useTheme();
 
   const handleLangSelect = (lang: Language) => {
@@ -33,11 +33,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentLang, onLanguageChange })
             <span className="nav-logo-text">
               {activeLanguage === 'hi' ? 'इलेक्ट्रोपैथी' : activeLanguage === 'mr' ? 'इलेक्ट्रोपॅथी' : 'Electropathy'}{' '}
               <span style={{ color: 'var(--primary)' }}>
-                {activeLanguage === 'en' ? 'AI' : 'एआई'}
+                {activeLanguage === 'hi' ? 'एआई' : activeLanguage === 'mr' ? 'एआय' : 'AI'}
               </span>
             </span>
 
-            <span className="nav-badge-pill">Clinical Workspace</span>
+            <span className="nav-badge-pill">{t.nav.workspace}</span>
           </div>
         </div>
 
@@ -54,7 +54,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentLang, onLanguageChange })
             }}
           >
             <Stethoscope size={13} color="#0F4C5C" />
-            <span>Authorized Doctors &amp; Clinic Administrators Only</span>
+            <span>{tr('Authorized Doctors & Clinic Administrators Only', 'केवल अधिकृत चिकित्सकों और क्लिनिक प्रशासकों के लिए', 'फक्त अधिकृत डॉक्टर आणि क्लिनिक प्रशासकांसाठी')}</span>
           </span>
         </div>
 

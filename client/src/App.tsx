@@ -33,7 +33,10 @@ const DoctorSettingsPage = lazy(() =>
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
-  const [currentLang, setCurrentLang] = useState('en');
+  const [currentLang, setCurrentLang] = useState<string>(() => {
+    const saved = localStorage.getItem('electropathy_lang');
+    return saved === 'hi' || saved === 'mr' ? saved : 'en';
+  });
   const [activeTab, setActiveTab] = useState<DoctorNavTab>('overview');
   const [profileSection, setProfileSection] = useState<DoctorProfileSection>('profile');
   const [isAdminRoute, setIsAdminRoute] = useState(false);
@@ -148,6 +151,13 @@ export default function App() {
   };
 
   if (loading) {
+    const langNow = currentLang === 'hi' ? 'hi' : currentLang === 'mr' ? 'mr' : 'en';
+    const loadingMsg =
+      langNow === 'hi'
+        ? 'इलेक्ट्रोपैथी एआई कार्यक्षेत्र लोड हो रहा है...'
+        : langNow === 'mr'
+          ? 'इलेक्ट्रोपॅथी एआय कार्यक्षेत्र लोड होत आहे...'
+          : 'Loading Electropathy AI Workspace...';
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '14px', background: 'var(--bg-page)' }}>
         <img
@@ -155,7 +165,7 @@ export default function App() {
           alt="Electropathy AI"
           style={{ width: '96px', height: '91px', padding: '6px', borderRadius: '18px', objectFit: 'contain', backgroundColor: '#08142E', boxShadow: '0 8px 24px rgba(8, 20, 46, 0.16)' }}
         />
-        <div className="font-editorial" style={{ color: 'var(--primary)', fontWeight: 600, fontSize: '1.05rem' }}>Loading Electropathy AI Workspace...</div>
+        <div className="font-editorial" style={{ color: 'var(--primary)', fontWeight: 600, fontSize: '1.05rem' }}>{loadingMsg}</div>
       </div>
     );
   }
@@ -192,33 +202,49 @@ export default function App() {
               <ShieldAlert size={34} color={user.doctorProfile?.verificationStatus === 'suspended' ? '#DC2626' : '#D97706'} style={{ margin: '0 auto' }} />
               <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800 }}>
                 {user.doctorProfile?.verificationStatus === 'suspended'
-                  ? 'Clinical Account Suspended'
-                  : 'Doctor Account Awaiting Verification'}
+                  ? currentLang === 'hi'
+                    ? 'क्लिनिकल खाता निलंबित है'
+                    : currentLang === 'mr'
+                      ? 'क्लिनिकल खाते निलंबित आहे'
+                      : 'Clinical Account Suspended'
+                  : currentLang === 'hi'
+                    ? 'चिकित्सक खाता सत्यापन की प्रतीक्षा में'
+                    : currentLang === 'mr'
+                      ? 'डॉक्टर खाते पडताळणीच्या प्रतीक्षेत आहे'
+                      : 'Doctor Account Awaiting Verification'}
               </h2>
               <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
                 {user.doctorProfile?.verificationStatus === 'suspended'
-                  ? 'Your practitioner access has been temporarily suspended by an Administrator. Please contact your clinic administrator for assistance.'
-                  : 'Thank you for signing in. Your medical registration credentials are currently awaiting Administrator verification before clinical tools and patient records can be unlocked.'}
+                  ? currentLang === 'hi'
+                    ? 'एडमिनिस्ट्रेटर द्वारा आपकी क्लिनिकल पहुंच अस्थायी रूप से निलंबित कर दी गई है। सहायता के लिए क्लिनिक एडमिन से संपर्क करें।'
+                    : currentLang === 'mr'
+                      ? 'अ‍ॅडमिनिस्ट्रेटरने तुमचा क्लिनिकल प्रवेश तात्पुरता निलंबित केला आहे. कृपया क्लिनिक अ‍ॅडमिनशी संपर्क साधा.'
+                      : 'Your practitioner access has been temporarily suspended by an Administrator. Please contact your clinic administrator for assistance.'
+                  : currentLang === 'hi'
+                    ? 'साइन इन करने के लिए धन्यवाद। क्लिनिकल टूल्स और रोगी रिकॉर्ड अनलॉक होने से पहले आपके चिकित्सा पंजीकरण की एडमिन द्वारा समीक्षा की जा रही है।'
+                    : currentLang === 'mr'
+                      ? 'साइन इन केल्याबद्दल धन्यवाद. क्लिनिकल टूल्स आणि रुग्ण नोंदी अनलॉक करण्यापूर्वी अ‍ॅडमिनकडून तुमच्या वैद्यकीय नोंदणीची पडताळणी सुरू आहे.'
+                      : 'Thank you for signing in. Your medical registration credentials are currently awaiting Administrator verification before clinical tools and patient records can be unlocked.'}
               </p>
               <div style={{ padding: '12px', borderRadius: '10px', background: 'var(--bg-page)', fontSize: '0.8rem', textAlign: 'left' }}>
-                <div><strong>Name:</strong> {user.fullName || 'Clinician'}</div>
-                <div><strong>Email:</strong> {user.email || '—'}</div>
-                <div><strong>Registration No:</strong> {user.doctorProfile?.registrationNo || 'Pending review'}</div>
+                <div><strong>{currentLang === 'hi' ? 'नाम:' : currentLang === 'mr' ? 'नाव:' : 'Name:'}</strong> {user.fullName || 'Clinician'}</div>
+                <div><strong>{currentLang === 'hi' ? 'ईमेल:' : currentLang === 'mr' ? 'ईमेल:' : 'Email:'}</strong> {user.email || '—'}</div>
+                <div><strong>{currentLang === 'hi' ? 'पंजीकरण संख्या:' : currentLang === 'mr' ? 'नोंदणी क्रमांक:' : 'Registration No:'}</strong> {user.doctorProfile?.registrationNo || 'Pending review'}</div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', marginTop: '6px' }}>
                 <button
                   type="button"
                   onClick={() => refreshMe()}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 16px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', fontWeight: 700, cursor: 'pointer' }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 16px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)', fontWeight: 700, cursor: 'pointer' }}
                 >
-                  <RefreshCw size={14} /> Check Approval Status
+                  <RefreshCw size={14} /> {currentLang === 'hi' ? 'अनुमोदन स्थिति जांचें' : currentLang === 'mr' ? 'मंजुरी स्थिती तपासा' : 'Check Approval Status'}
                 </button>
                 <button
                   type="button"
                   onClick={handleLogout}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#0B2D3E', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}
                 >
-                  <LogOut size={14} /> Sign Out
+                  <LogOut size={14} /> {currentLang === 'hi' ? 'साइन आउट' : currentLang === 'mr' ? 'साइन आउट' : 'Sign Out'}
                 </button>
               </div>
             </div>

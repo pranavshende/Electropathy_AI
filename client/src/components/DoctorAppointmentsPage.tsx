@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { DoctorPatientSummary, FollowUpRecord } from '../types';
+import { useTranslation } from '../i18n/LanguageContext';
 import { CalendarClock, Plus, Check, X, Calendar, List, Clock, AlertCircle, RefreshCw, Loader2 } from 'lucide-react';
 
 interface DoctorAppointmentsPageProps {
@@ -8,6 +9,7 @@ interface DoctorAppointmentsPageProps {
 }
 
 export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ onOpenConsultation }) => {
+  const { language, tr, trStatus } = useTranslation();
   const [items, setItems] = useState<FollowUpRecord[]>([]);
   const [patients, setPatients] = useState<DoctorPatientSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,10 +128,10 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
         <div>
           <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.55rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
             <CalendarClock size={20} color="#0F4C5C" />
-            <span>Appointments &amp; Follow-ups</span>
+            <span>{tr('Appointments & Follow-ups', 'अपॉइंटमेंट और फॉलो-अप', 'अपॉइंटमेंट्स आणि फॉलो-अप')}</span>
           </h2>
           <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-            Manage clinic visits, follow-up reminders, rescheduling, and completion tracking
+            {tr('Manage clinic visits, follow-up reminders, rescheduling, and completion tracking', 'क्लिनिक विजिट, फॉलो-अप रिमाइंडर, पुनर्निर्धारण और स्थिति प्रबंधन', 'क्लिनिक भेटी, फॉलो-अप स्मरणपत्रे, वेळापत्रक बदल आणि पूर्णता ट्रॅक करा')}
           </div>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -151,7 +153,7 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
                 cursor: 'pointer',
               }}
             >
-              <List size={14} /> List
+              <List size={14} /> {tr('List', 'सूची', 'यादी')}
             </button>
             <button
               type="button"
@@ -170,7 +172,7 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
                 cursor: 'pointer',
               }}
             >
-              <Calendar size={14} /> Calendar
+              <Calendar size={14} /> {tr('Calendar', 'कैलेंडर', 'दिनदर्शिका')}
             </button>
           </div>
           <button
@@ -179,7 +181,7 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
             className="btn-secondary"
             style={{ padding: '8px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.8rem' }}
           >
-            <RefreshCw size={14} /> Refresh
+            <RefreshCw size={14} /> {tr('Refresh', 'रिफ्रेश', 'रिफ्रेश')}
           </button>
           <button
             type="button"
@@ -193,7 +195,7 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
               fontSize: '0.84rem',
             }}
           >
-            <Plus size={15} /> Schedule Appointment
+            <Plus size={15} /> {tr('Schedule Appointment', 'अपॉइंटमेंट शेड्यूल करें', 'अपॉइंटमेंट निश्चित करा')}
           </button>
         </div>
       </div>
@@ -207,12 +209,12 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
       {/* Filter Pills */}
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
         {([
-          { id: 'all', label: `All (${items.length})` },
-          { id: 'today', label: "Today's Schedule" },
-          { id: 'upcoming', label: 'Upcoming' },
-          { id: 'pending', label: 'Pending Follow-ups' },
-          { id: 'overdue', label: 'Overdue' },
-          { id: 'completed', label: 'Completed' },
+          { id: 'all', label: tr(`All (${items.length})`, `सभी (${items.length})`, `सर्व (${items.length})`) },
+          { id: 'today', label: tr("Today's Schedule", 'आज का कार्यक्रम', 'आजचे वेळापत्रक') },
+          { id: 'upcoming', label: tr('Upcoming', 'आगामी', 'आगामी') },
+          { id: 'pending', label: tr('Pending Follow-ups', 'लंबित फॉलो-अप', 'प्रलंबित फॉलो-अप') },
+          { id: 'overdue', label: tr('Overdue', 'अतिदेय', 'मुदत संपलेले') },
+          { id: 'completed', label: tr('Completed', 'पूर्ण', 'पूर्ण झालेले') },
         ] as const).map((tab) => (
           <button
             key={tab.id}
@@ -237,16 +239,24 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
       {loading ? (
         <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
           <Loader2 size={22} className="animate-spin" style={{ margin: '0 auto 8px' }} />
-          Loading clinic schedule...
+          {tr('Loading clinic schedule...', 'क्लिनिक शेड्यूल लोड हो रहा है...', 'क्लिनिक वेळापत्रक लोड होत आहे...')}
         </div>
       ) : viewMode === 'calendar' ? (
-        <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
+        <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
           <h3 style={{ margin: '0 0 12px', fontSize: '1rem', fontWeight: 800 }}>
-            {now.toLocaleString('default', { month: 'long', year: 'numeric' })}
+            {now.toLocaleString(language === 'hi' ? 'hi-IN' : language === 'mr' ? 'mr-IN' : 'en-US', { month: 'long', year: 'numeric' })}
           </h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: '6px' }}>
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-              <div key={d} style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textAlign: 'center', padding: '4px 0' }}>{d}</div>
+            {[
+              tr('Sun', 'रवि', 'रवि'),
+              tr('Mon', 'सोम', 'सोम'),
+              tr('Tue', 'मंगल', 'मंगळ'),
+              tr('Wed', 'बुध', 'बुध'),
+              tr('Thu', 'गुरु', 'गुरु'),
+              tr('Fri', 'शुक्र', 'शुक्र'),
+              tr('Sat', 'शनि', 'शनि'),
+            ].map((d, i) => (
+              <div key={i} style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textAlign: 'center', padding: '4px 0' }}>{d}</div>
             ))}
             {Array.from({ length: firstDayOffset }).map((_, i) => (
               <div key={`pad-${i}`} style={{ minHeight: '76px', borderRadius: '8px', background: 'var(--bg-subtle)', opacity: 0.4 }} />
@@ -293,7 +303,7 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
                     </div>
                   ))}
                   {dayItems.length > 2 && (
-                    <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>+{dayItems.length - 2} more</div>
+                    <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>+{dayItems.length - 2} {tr('more', 'अधिक', 'अधिक')}</div>
                   )}
                 </div>
               );
@@ -301,10 +311,10 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
           </div>
         </div>
       ) : (
-        <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
+        <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
           {filteredItems.length === 0 ? (
             <div style={{ padding: '44px 20px', textAlign: 'center', color: 'var(--text-muted)' }}>
-              No scheduled appointments or follow-ups in this filter.
+              {tr('No scheduled appointments or follow-ups in this filter.', 'इस फ़िल्टर में कोई निर्धारित अपॉइंटमेंट या फॉलो-अप नहीं है।', 'या फिल्टरमध्ये कोणतीही नियोजित अपॉइंटमेंट किंवा फॉलो-अप नाही.')}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -327,14 +337,14 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
                   >
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <span style={{ fontWeight: 700, fontSize: '0.92rem' }}>{item.patient?.fullName || 'Patient'}</span>
+                        <span style={{ fontWeight: 700, fontSize: '0.92rem' }}>{item.patient?.fullName || tr('Patient', 'रोगी', 'रुग्ण')}</span>
                         <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>({item.patient?.patientCode})</span>
                         <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '2px 7px', borderRadius: '999px', background: '#E0F2FE', color: '#0369A1' }}>
-                          {item.appointmentType === 'appointment' ? 'Clinic Appointment' : 'Follow-up'}
+                          {item.appointmentType === 'appointment' ? tr('Clinic Appointment', 'क्लिनिक अपॉइंटमेंट', 'क्लिनिक अपॉइंटमेंट') : tr('Follow-up', 'फॉलो-अप', 'फॉलो-अप')}
                         </span>
                         {isOverdue && (
                           <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '2px 7px', borderRadius: '999px', background: '#FEE2E2', color: '#B91C1C', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                            <AlertCircle size={11} /> Overdue
+                            <AlertCircle size={11} /> {tr('Overdue', 'अतिदेय', 'मुदत संपलेली')}
                           </span>
                         )}
                       </div>
@@ -348,7 +358,7 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
                             <Clock size={12} /> {item.scheduledTime}
                           </span>
                         )}
-                        <span>Status: <strong>{item.status}</strong></span>
+                        <span>{tr('Status:', 'स्थिति:', 'स्थिती:')} <strong>{trStatus(item.status)}</strong></span>
                       </div>
                     </div>
 
@@ -357,9 +367,9 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
                         <button
                           type="button"
                           onClick={() => onOpenConsultation(item.consultationId!)}
-                          style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 600 }}
+                          style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 600 }}
                         >
-                          Open Visit
+                          {tr('Open Visit', 'विजिट खोलें', 'भेट उघडा')}
                         </button>
                       )}
                       {item.status !== 'completed' && (
@@ -369,7 +379,7 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
                             onClick={() => handleStatusChange(item.id, 'completed')}
                             style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 10px', borderRadius: '8px', border: 'none', background: '#10B981', color: '#FFFFFF', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 700 }}
                           >
-                            <Check size={13} /> Complete
+                            <Check size={13} /> {tr('Complete', 'पूर्ण करें', 'पूर्ण करा')}
                           </button>
                           <button
                             type="button"
@@ -378,16 +388,16 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
                               setRescheduleDate(new Date(item.scheduledDate).toISOString().slice(0, 10));
                               setRescheduleTime(item.scheduledTime || '10:30');
                             }}
-                            style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 600 }}
+                            style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 600 }}
                           >
-                            Reschedule
+                            {tr('Reschedule', 'पुनर्निर्धारित करें', 'वेळ बदला')}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleStatusChange(item.id, 'cancelled')}
                             style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 10px', borderRadius: '8px', border: '1px solid #FCA5A5', background: 'transparent', color: '#DC2626', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 600 }}
                           >
-                            <X size={13} /> Cancel
+                            <X size={13} /> {tr('Cancel', 'रद्द करें', 'रद्द करा')}
                           </button>
                         </>
                       )}
@@ -410,11 +420,11 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
             onSubmit={handleSchedule}
             onClick={(e) => e.stopPropagation()}
             className="theme-card"
-            style={{ background: '#FFFFFF', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '480px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+            style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '480px', display: 'flex', flexDirection: 'column', gap: '12px' }}
           >
-            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>Schedule Appointment / Follow-up</h3>
+            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>{tr('Schedule Appointment / Follow-up', 'अपॉइंटमेंट / फॉलो-अप निर्धारित करें', 'अपॉइंटमेंट / फॉलो-अप निश्चित करा')}</h3>
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Patient *</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Patient *', 'रोगी *', 'रुग्ण *')}</label>
               <select
                 value={form.patientId}
                 onChange={(e) => setForm({ ...form, patientId: e.target.value })}
@@ -422,7 +432,7 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
                 className="input-field"
                 style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}
               >
-                <option value="">Select authorized patient...</option>
+                <option value="">{tr('Select authorized patient...', 'अधिकृत रोगी चुनें...', 'अधिकृत रुग्ण निवडा...')}</option>
                 {patients.map((p) => (
                   <option key={p.id} value={p.id}>{p.fullName} ({p.patientCode})</option>
                 ))}
@@ -430,7 +440,7 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Date *</label>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Date *', 'दिनांक *', 'दिनांक *')}</label>
                 <input
                   type="date"
                   value={form.scheduledDate}
@@ -441,7 +451,7 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
                 />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Time</label>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Time', 'समय', 'वेळ')}</label>
                 <input
                   type="time"
                   value={form.scheduledTime}
@@ -452,43 +462,43 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
               </div>
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Type</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Type', 'प्रकार', 'प्रकार')}</label>
               <select
                 value={form.appointmentType}
                 onChange={(e) => setForm({ ...form, appointmentType: e.target.value as any })}
                 className="input-field"
                 style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}
               >
-                <option value="appointment">Clinic Appointment</option>
-                <option value="follow_up">Clinical Follow-up</option>
+                <option value="appointment">{tr('Clinic Appointment', 'क्लिनिक अपॉइंटमेंट', 'क्लिनिक अपॉइंटमेंट')}</option>
+                <option value="follow_up">{tr('Clinical Follow-up', 'क्लिनिकल फॉलो-अप', 'क्लिनिकल फॉलो-अप')}</option>
               </select>
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Purpose *</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Purpose *', 'उद्देश्य *', 'हेतू *')}</label>
               <input
                 value={form.purpose}
                 onChange={(e) => setForm({ ...form, purpose: e.target.value })}
-                placeholder="e.g., Reassess fever & review lab findings"
+                placeholder={tr('e.g., Reassess fever & review lab findings', 'उदा. बुखार और लैब रिपोर्ट की पुनः समीक्षा', 'उदा. ताप आणि लॅब अहवालाची पुनर्तपासणी')}
                 required
                 className="input-field"
                 style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}
               />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>Notes</label>
+              <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Notes', 'नोट्स', 'नोंदी')}</label>
               <textarea
                 value={form.notes}
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
                 rows={2}
-                placeholder="Optional preparation notes"
+                placeholder={tr('Optional preparation notes', 'वैकल्पिक तैयारी नोट्स', 'ऐच्छिक पूर्वतयारी नोंदी')}
                 className="input-field"
                 style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}
               />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button type="button" onClick={() => setShowScheduleModal(false)} style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>Cancel</button>
-              <button type="submit" disabled={saving} style={{ padding: '8px 16px', borderRadius: '10px', border: 'none', background: '#0F766E', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>
-                {saving ? 'Scheduling...' : 'Save Appointment'}
+              <button type="button" onClick={() => setShowScheduleModal(false)} style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer' }}>{tr('Cancel', 'रद्द करें', 'रद्द करा')}</button>
+              <button type="submit" disabled={saving} className="btn-primary" style={{ padding: '8px 16px', fontWeight: 700, cursor: 'pointer' }}>
+                {saving ? tr('Scheduling...', 'निर्धारित हो रहा है...', 'निश्चित करत आहे...') : tr('Save Appointment', 'अपॉइंटमेंट सहेजें', 'अपॉइंटमेंट जतन करा')}
               </button>
             </div>
           </form>
@@ -505,14 +515,14 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
             onSubmit={handleRescheduleSubmit}
             onClick={(e) => e.stopPropagation()}
             className="theme-card"
-            style={{ background: '#FFFFFF', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '400px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+            style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '400px', display: 'flex', flexDirection: 'column', gap: '12px' }}
           >
-            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Reschedule: {rescheduleItem.patient?.fullName}</h3>
+            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>{tr('Reschedule:', 'पुनर्निर्धारण:', 'वेळ बदला:')} {rescheduleItem.patient?.fullName}</h3>
             <input type="date" value={rescheduleDate} onChange={(e) => setRescheduleDate(e.target.value)} required className="input-field" style={{ padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
             <input type="time" value={rescheduleTime} onChange={(e) => setRescheduleTime(e.target.value)} className="input-field" style={{ padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button type="button" onClick={() => setRescheduleItem(null)} style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', cursor: 'pointer' }}>Cancel</button>
-              <button type="submit" style={{ padding: '8px 14px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>Update Schedule</button>
+              <button type="button" onClick={() => setRescheduleItem(null)} style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer' }}>{tr('Cancel', 'रद्द करें', 'रद्द करा')}</button>
+              <button type="submit" className="btn-primary" style={{ padding: '8px 14px', fontWeight: 700, cursor: 'pointer' }}>{tr('Update Schedule', 'समय अपडेट करें', 'वेळापत्रक अद्यतनित करा')}</button>
             </div>
           </form>
         </div>

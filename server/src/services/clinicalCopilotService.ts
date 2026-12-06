@@ -190,6 +190,89 @@ export class ClinicalCopilotService {
     const combinedText = `${consultation.chiefComplaint || ''} ${cleanQuery}`;
     const emergencyAlerts = detectEmergencyAlerts(combinedText, latestVitals);
 
+    // Clinical Intake Completeness Gate: do NOT generate DDx / Treatment Plans when chart lacks symptoms & query is non-clinical or too sparse
+    const queryWords = cleanQuery.split(/\s+/).filter(Boolean);
+    const hasClinicalFindingKeywords =
+      /\b(pain|fever|cough|headache|ache|vomit|rash|swelling|nausea|dizzy|breath|bleed|bp|spo2|temp|hb|wbc|glucose|sugar|fatigue|weak|burn|diarrhea|constipat|infection|allergy|itch|throat|chest|abdomen|urine|days?|weeks?|months?|hours?|yrs?|years?)\b/i.test(
+        cleanQuery
+      );
+    const isSummaryOrGreetingQuery =
+      /\b(details?|summary|overview|profile|record|history|info|hello|hi|hey|help|status)\b/i.test(cleanQuery) &&
+      queryWords.length <= 10 &&
+      !hasClinicalFindingKeywords;
+
+    const hasRecordedClinicalContext =
+      Boolean(consultation.clinicalNotes?.trim()) ||
+      Boolean(latestVitals) ||
+      patient.medicalHistory.length > 0 ||
+      patient.medications.length > 0 ||
+      (consultation.investigations?.length || 0) > 0;
+
+    const chiefWords = (consultation.chiefComplaint || '').trim().split(/\s+/).filter(Boolean).length;
+    const hasSubstantiveSymptomInput = (queryWords.length >= 5 && hasClinicalFindingKeywords) || (chiefWords >= 4 && hasClinicalFindingKeywords);
+
+    if (emergencyAlerts.length === 0 && (isSummaryOrGreetingQuery || (!hasRecordedClinicalContext && !hasSubstantiveSymptomInput))) {
+      const missingDetails: string[] = [];
+      if (!consultation.chiefComplaint?.trim()) missingDetails.push('Chief Complaint');
+      if (!consultation.clinicalNotes?.trim()) missingDetails.push('Presenting symptoms, onset/duration, and exam notes');
+      if (!latestVitals) missingDetails.push('Baseline Vitals (BP, Heart Rate, Temp, SpO2)');
+      if (patient.allergies.length === 0) missingDetails.push('Allergy confirmation (recorded or Confirmed None)');
+      if (patient.medicalHistory.length === 0 && patient.medications.length === 0) {
+        missingDetails.push('Past medical history & current medications');
+      }
+
+      const summaryBullets = [
+        `**Recorded Patient Details (${patient.patientCode}):**`,
+        `- **Demographics:** Age ${patient.age ?? 'Unspecified'}, Gender ${patient.gender ?? 'Unspecified'}`,
+        `- **Chief Complaint:** ${consultation.chiefComplaint?.trim() || 'Not recorded yet'}`,
+        `- **Clinical Exam Notes:** ${consultation.clinicalNotes?.trim() || 'Not recorded yet'}`,
+        `- **Latest Vitals:** ${latestVitals ? `BP ${latestVitals.bloodPressureSys ?? '-'}/${latestVitals.bloodPressureDia ?? '-'}, HR ${latestVitals.heartRate ?? '-'}, Temp ${latestVitals.temperatureC ?? '-'}°C, SpO2 ${latestVitals.spo2 ?? '-'}%` : 'None recorded yet'}`,
+        `- **Known Allergies:** ${patient.allergies.length ? patient.allergies.map((a: any) => a.allergen).join(', ') : 'None recorded'}`,
+        `- **Medical History / Meds:** ${patient.medicalHistory.length} conditions, ${patient.medications.length} medications`,
+        '',
+        isSummaryOrGreetingQuery
+          ? 'Please enter the patient’s presenting symptoms, duration, and exam findings before requesting differential diagnoses or treatment options.'
+          : 'Clinical details are not yet sufficient for differential diagnosis or treatment analysis. Please provide the missing details below first:',
+      ].join('\n');
+
+      const intakeQuestions = [
+        'What are the primary symptoms, exact onset/duration, and severity (e.g., mild/moderate/severe)?',
+        'Are there any associated symptoms (fever, nausea, radiation, shortness of breath, photophobia)?',
+        'What are the current visit vitals (BP, pulse, temperature, SpO2)?',
+        'Are there any known drug/remedy allergies, chronic conditions, or current medications?',
+      ];
+
+      const intakePayload = {
+        emergencyAlerts: [],
+        needsMoreInfo: true,
+        intakeStage: 'collect_details',
+        missingDetails,
+        followUpQuestions: intakeQuestions,
+        differentials: [],
+        treatmentDraft: null,
+        dualProtocol: null,
+        recommendationId: null,
+        pendingExtractions: [],
+      };
+
+      const intakeMsg = await prisma.aIConversationMessage.create({
+        data: {
+          aiConversationId: aiConv.id,
+          role: 'assistant',
+          content: summaryBullets,
+          structuredPayload: intakePayload as any,
+          model: 'clinical-intake-gate',
+          latencyMs: 2,
+        },
+      });
+
+      return {
+        aiConversationId: aiConv.id,
+        message: intakeMsg,
+        ...intakePayload,
+      };
+    }
+
     // Retrieve Knowledge Base matches via Dynamic Top-K 8-Collection Hybrid RAG (fallback to in-memory if empty)
     const ragQuery = `${consultation.chiefComplaint || ''} ${cleanQuery}`.trim();
     const wordCountForRag = cleanQuery.split(/\s+/).filter(Boolean).length;
@@ -399,9 +482,17 @@ JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],
       ],
     };
 
-    // Persist DifferentialDiagnosis rows (ai_draft)
+    // Persist DifferentialDiagnosis rows (ai_draft), skipping duplicates on the same consultation
+    const existingDdx = await prisma.differentialDiagnosis.findMany({
+      where: { consultationId },
+      select: { conditionName: true },
+    });
+    const seenConditionNames = new Set(existingDdx.map((d) => d.conditionName.trim().toLowerCase()));
     const savedDifferentials = [];
     for (const dx of sanitizedDifferentials.slice(0, 5)) {
+      const normName = dx.conditionName.trim().toLowerCase();
+      if (seenConditionNames.has(normName)) continue;
+      seenConditionNames.add(normName);
       const row = await prisma.differentialDiagnosis.create({
         data: {
           consultationId,

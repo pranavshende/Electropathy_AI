@@ -35,6 +35,7 @@ export interface OptimizedElectropathyProtocol {
   externalLocalApplications: string[];
   constitutionalGuidance: string;
   practitionerNotice: string;
+  insufficientData?: boolean;
 }
 
 export interface DualProtocolOptimizationOutput {
@@ -56,16 +57,31 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
   const [activeOption, setActiveOption] = useState<'A' | 'B'>('A');
 
   const currentProtocol = activeOption === 'A' ? dualProtocol.optionA : (dualProtocol.optionB || dualProtocol.optionA);
+  const isInsufficientData = Boolean(currentProtocol.insufficientData);
   const isEmergencyIntercept = currentProtocol.bottles.length === 0;
+
+  if (isEmergencyIntercept && isInsufficientData) {
+    return (
+      <div style={{ margin: '10px 0', borderRadius: '12px', border: '1px solid #93C5FD', backgroundColor: '#EFF6FF', padding: '14px', color: '#1E3A8A' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '0.86rem', color: '#1D4ED8' }}>
+          <AlertCircle size={18} />
+          <span>Clinical Intake Details Needed</span>
+        </div>
+        <p style={{ margin: '6px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: '#1E3A8A' }}>
+          {currentProtocol.practitionerNotice}
+        </p>
+      </div>
+    );
+  }
 
   if (isEmergencyIntercept) {
     return (
-      <div className="my-4 rounded-xl border border-red-500/40 bg-red-950/20 p-5 backdrop-blur-sm">
-        <div className="flex items-center gap-3 text-red-400">
-          <AlertCircle className="h-6 w-6 shrink-0" />
-          <h4 className="text-lg font-bold">{t.protocol.safetyIntercept}</h4>
+      <div style={{ margin: '10px 0', borderRadius: '12px', border: '1px solid #DC2626', backgroundColor: '#FEF2F2', padding: '14px', color: '#7F1D1D' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '0.88rem', color: '#991B1B' }}>
+          <AlertCircle size={18} />
+          <span>{t.protocol.safetyIntercept}</span>
         </div>
-        <p className="mt-2 text-sm leading-relaxed text-red-200">
+        <p style={{ margin: '6px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: '#7F1D1D', fontWeight: 600 }}>
           {currentProtocol.practitionerNotice}
         </p>
       </div>

@@ -34,6 +34,8 @@ interface ClinicalCopilotPanelProps {
   onConversationCreated?: (convId: string) => void;
   onClinicalDataChanged?: () => Promise<void>;
   onAdoptProtocol?: (protocol: OptimizedElectropathyProtocol) => void;
+  onOpenIntakeStep?: () => void;
+  intakeIncomplete?: boolean;
 }
 
 function formatReadableExtraction(entityType: string, data: Record<string, any>): { label: string; summary: string } {
@@ -71,6 +73,8 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
   onConversationCreated,
   onClinicalDataChanged,
   onAdoptProtocol,
+  onOpenIntakeStep,
+  intakeIncomplete = false,
 }) => {
   const { language, setLanguage } = useTranslation();
   const [activeMode, setActiveMode] = useState<'patient_consultation' | 'general_knowledge'>(mode);
@@ -503,18 +507,33 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
       {/* Messages & Streaming Output */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
         {messages.length === 0 && !streamingText && (
-          <div style={{ textAlign: 'center', padding: '36px 16px', color: '#64748B', fontSize: '0.84rem' }}>
+          <div style={{ textAlign: 'center', padding: '32px 16px', color: '#64748B', fontSize: '0.84rem' }}>
             <Brain size={32} color="#0284C7" style={{ margin: '0 auto 10px' }} />
             <div style={{ fontWeight: 700, color: '#0F172A', marginBottom: '4px' }}>
-              {activeMode === 'patient_consultation'
-                ? 'Enter patient symptoms, clinical findings, or attach a lab report'
-                : 'Ask general medical, symptom, or Electropathy literature questions'}
+              {activeMode === 'patient_consultation' && intakeIncomplete
+                ? 'Step 1 First: Enter Patient Symptoms, Exam Notes & Vitals'
+                : activeMode === 'patient_consultation'
+                  ? 'Clinical details ready — ask for differential diagnosis or review'
+                  : 'Ask general medical, symptom, or Electropathy literature questions'}
             </div>
             <div>
-              {activeMode === 'patient_consultation'
-                ? 'Generates possible differential diagnoses, investigations, warning signs, and treatment options for clinician review.'
-                : 'General conversations remain completely separate from patient charts.'}
+              {activeMode === 'patient_consultation' && intakeIncomplete
+                ? 'Record presenting symptoms, duration, and vitals in Step 1 above (or type detailed symptoms below) before running clinical analysis.'
+                : activeMode === 'patient_consultation'
+                  ? 'Generates possible differential diagnoses, investigations, warning signs, and treatment options for clinician review.'
+                  : 'General conversations remain completely separate from patient charts.'}
             </div>
+            {activeMode === 'patient_consultation' && intakeIncomplete && onOpenIntakeStep && (
+              <div style={{ marginTop: '12px' }}>
+                <button
+                  type="button"
+                  onClick={onOpenIntakeStep}
+                  style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#0F4C81', color: '#FFFFFF', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}
+                >
+                  Open Step 1 Clinical Intake →
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -552,10 +571,34 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
 
                   <MarkdownMessage content={m.content} />
 
+                  {payload?.needsMoreInfo && (!payload?.differentials || payload.differentials.length === 0) && (
+                    <div style={{ background: '#FFFBEB', borderRadius: '10px', padding: '12px', border: '1px solid #FCD34D', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ fontWeight: 800, fontSize: '0.8rem', color: '#92400E' }}>
+                        Step 1 Required: Complete Clinical Details Before Analysis
+                      </div>
+                      {Array.isArray(payload.missingDetails) && payload.missingDetails.length > 0 && (
+                        <div style={{ fontSize: '0.75rem', color: '#78350F' }}>
+                          <strong>Missing on chart:</strong> {payload.missingDetails.join(' • ')}
+                        </div>
+                      )}
+                      {onOpenIntakeStep && (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={onOpenIntakeStep}
+                            style={{ padding: '6px 12px', borderRadius: '8px', border: 'none', background: '#0F4C81', color: '#FFFFFF', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Fill Clinical Details &amp; Vitals First →
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {payload?.followUpQuestions?.length > 0 && (
                     <div style={{ background: '#EFF6FF', borderRadius: '10px', padding: '10px', border: '1px solid #BFDBFE' }}>
                       <div style={{ fontWeight: 800, fontSize: '0.76rem', color: '#1E40AF', marginBottom: '4px' }}>
-                        Targeted Follow-Up Questions:
+                        {payload?.needsMoreInfo ? 'Details Needed to Proceed:' : 'Targeted Follow-Up Questions:'}
                       </div>
                       <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.78rem', color: '#1E3A8A' }}>
                         {payload.followUpQuestions.map((q: string, idx: number) => (
@@ -665,14 +708,24 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
           </div>
         )}
 
-        {/* Structured Differential Diagnosis Cards */}
+        {/* Structured Differential Diagnosis Cards (deduplicated by condition name) */}
         {activeMode === 'patient_consultation' && differentials.length > 0 && (
           <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: '12px' }}>
-            <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#0F172A', marginBottom: '8px' }}>
-              Possible Differential Diagnoses ({differentials.length})
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {differentials.map((ddx) => (
+            {(() => {
+              const seen = new Set<string>();
+              const uniqueDdx = differentials.filter((d) => {
+                const key = (d.conditionName || '').trim().toLowerCase();
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+              });
+              return (
+                <>
+                  <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#0F172A', marginBottom: '8px' }}>
+                    Possible Differential Diagnoses ({uniqueDdx.length})
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {uniqueDdx.map((ddx) => (
                 <div key={ddx.id} style={{ padding: '10px 12px', borderRadius: '10px', border: '1px solid #CBD5E1', backgroundColor: '#FFFFFF', fontSize: '0.78rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                     <div style={{ fontWeight: 800, color: '#0F172A' }}>
@@ -704,8 +757,11 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                     </div>
                   )}
                 </div>
-              ))}
-            </div>
+                    ))}
+                  </div>
+                </>
+              );
+            })()}
           </div>
         )}
       </div>

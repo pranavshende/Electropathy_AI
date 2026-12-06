@@ -34,6 +34,7 @@ export interface OptimizedElectropathyProtocol {
   externalLocalApplications: string[];
   constitutionalGuidance: string;
   practitionerNotice: string;
+  insufficientData?: boolean;
 }
 
 export interface DualProtocolOptimizationOutput {
@@ -63,8 +64,8 @@ class Stage6ProtocolOptimizerService {
   ): DualProtocolOptimizationOutput {
     const optimizationId = `OPT-${Date.now()}`;
 
-    // Emergency Gate Check: Abort remedy generation if patient has critical red-flag alerts
-    if (!assessment.safetyGate.passed || convergence.totalEvaluatedCandidates === 0) {
+    // Emergency Gate Check: Abort remedy generation ONLY if patient has critical red-flag alerts
+    if (!assessment.safetyGate.passed) {
       const emergencyOptionA: OptimizedElectropathyProtocol = {
         protocolId: `PROTO-EMERGENCY-${Date.now()}`,
         patientName: assessment.demographics.fullName,
@@ -76,7 +77,8 @@ class Stage6ProtocolOptimizerService {
         totalUniqueElectricities: 0,
         externalLocalApplications: [],
         constitutionalGuidance: 'Emergency medical referral active. Electropathy constitutional protocol withheld.',
-        practitionerNotice: 'CRITICAL SAFETY INTERCEPT: EMERGENCY MEDICAL INTERVENTION REQUIRED. Patient presents with acute red-flag symptoms requiring immediate hospital emergency evaluation. Do not administer oral electropathy formulations during acute organ failure, infarction, or surgical emergency.'
+        practitionerNotice: 'CRITICAL SAFETY INTERCEPT: EMERGENCY MEDICAL INTERVENTION REQUIRED. Patient presents with acute red-flag symptoms requiring immediate hospital emergency evaluation. Do not administer oral electropathy formulations during acute organ failure, infarction, or surgical emergency.',
+        insufficientData: false,
       };
 
       return {
@@ -85,6 +87,39 @@ class Stage6ProtocolOptimizerService {
         patientName: assessment.demographics.fullName,
         primaryState: convergence.primaryStateName,
         optionA: emergencyOptionA,
+        optionB: undefined,
+        optimizationSummary: {
+          totalCandidatesPool: 0,
+          noDuplicateRemediesEnforced: true,
+          noDuplicateElectricitiesEnforced: true,
+          maxOneElectricityPerBottleEnforced: true,
+          maxTwoRemediesPerBottleEnforced: true
+        }
+      };
+    }
+
+    if (convergence.totalEvaluatedCandidates === 0) {
+      const intakeOptionA: OptimizedElectropathyProtocol = {
+        protocolId: `PROTO-INTAKE-${Date.now()}`,
+        patientName: assessment.demographics.fullName,
+        primaryConditionState: convergence.primaryStateName || 'Awaiting Clinical Intake',
+        chronicityStage: assessment.clinicalFindings.chronicityStage,
+        optionLabel: 'Option A (Primary)',
+        bottles: [],
+        totalUniqueRemedies: 0,
+        totalUniqueElectricities: 0,
+        externalLocalApplications: [],
+        constitutionalGuidance: 'Complete clinical intake (symptoms, duration, vitals, and history) before generating protocol recommendations.',
+        practitionerNotice: 'CLINICAL INTAKE REQUIRED: Insufficient symptom details recorded to evaluate a 4-Bottle reference protocol yet.',
+        insufficientData: true,
+      };
+
+      return {
+        optimizationId,
+        convergenceId: convergence.convergenceId,
+        patientName: assessment.demographics.fullName,
+        primaryState: convergence.primaryStateName,
+        optionA: intakeOptionA,
         optionB: undefined,
         optimizationSummary: {
           totalCandidatesPool: 0,

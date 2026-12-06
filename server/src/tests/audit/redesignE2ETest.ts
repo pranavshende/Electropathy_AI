@@ -291,6 +291,22 @@ async function runRedesignE2E() {
     const listConsults = await client.get(`${baseUrl}/doctor/consultations?status=in_progress`, { headers: { Authorization: `Bearer ${docAToken}` } });
     assert(listConsults.status === 200 && listConsults.data.consultations?.some((c: any) => c.id === consultId), 'Consultations page filter lists new consultation');
 
+    const intakeGateRes = await client.post(
+      `${baseUrl}/doctor/consultations/${consultId}/ai/message`,
+      { query: 'give pranavs details', preferredLang: 'en' },
+      { headers: { Authorization: `Bearer ${docAToken}` } }
+    );
+    assert(
+      intakeGateRes.status === 200 &&
+        intakeGateRes.data.needsMoreInfo === true &&
+        intakeGateRes.data.intakeStage === 'collect_details' &&
+        Array.isArray(intakeGateRes.data.differentials) &&
+        intakeGateRes.data.differentials.length === 0 &&
+        intakeGateRes.data.treatmentDraft === null &&
+        intakeGateRes.data.dualProtocol === null,
+      'Step 1 Intake Gate blocks premature DDx/treatment/safety-intercept on summary/missing-symptom queries'
+    );
+
     const aiMsgRes = await client.post(
       `${baseUrl}/doctor/consultations/${consultId}/ai/message`,
       { query: 'Dry cough with mild evening fever; suggest DDx and draft options', preferredLang: 'en' },

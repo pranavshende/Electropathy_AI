@@ -46,6 +46,17 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
   const [version, setVersion] = useState<number>(consultation.version || 1);
   const [saving, setSaving] = useState(false);
 
+  const hasInitialIntake =
+    Boolean(consultation.clinicalNotes?.trim()) ||
+    Boolean(consultation.clinicalObservations?.[0] || consultation.patient.clinicalObservations?.[0]);
+  const [showIntakeStep, setShowIntakeStep] = useState<boolean>(!hasInitialIntake);
+  const [quickBpSys, setQuickBpSys] = useState('');
+  const [quickBpDia, setQuickBpDia] = useState('');
+  const [quickHr, setQuickHr] = useState('');
+  const [quickTemp, setQuickTemp] = useState('');
+  const [quickSpo2, setQuickSpo2] = useState('');
+  const [savingIntake, setSavingIntake] = useState(false);
+
   // Autosave status tracking (in-memory only; never writes PHI to browser storage)
   const [autosaveState, setAutosaveState] = useState<'idle' | 'saving' | 'saved' | 'error' | 'conflict'>('idle');
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(
@@ -310,6 +321,59 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
     }
   };
 
+  const handleCompleteIntakeStep = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!chiefComplaint.trim() && !clinicalNotes.trim()) {
+      setErrorMsg('Please enter the primary complaint or symptoms & exam notes first.');
+      return;
+    }
+    setSavingIntake(true);
+    setErrorMsg(null);
+    try {
+      const updRes = await api.updateConsultation(consultation.id, {
+        chiefComplaint: chiefComplaint.trim(),
+        clinicalNotes: clinicalNotes.trim(),
+        provisionalDiagnosis: provisionalDx.trim(),
+        outcomeStatus,
+        expectedVersion: version,
+      });
+      if (updRes.success && updRes.consultation) {
+        lastSavedSnapshotRef.current = JSON.stringify({
+          chiefComplaint: chiefComplaint.trim(),
+          clinicalNotes: clinicalNotes.trim(),
+          provisionalDx: provisionalDx.trim(),
+          outcomeStatus,
+        });
+        setVersion(updRes.consultation.version || version + 1);
+      }
+
+      if (quickBpSys || quickBpDia || quickHr || quickTemp || quickSpo2) {
+        await api.recordPatientVitals(consultation.patient.id, {
+          consultationId: consultation.id,
+          bloodPressureSys: quickBpSys ? Number(quickBpSys) : undefined,
+          bloodPressureDia: quickBpDia ? Number(quickBpDia) : undefined,
+          heartRate: quickHr ? Number(quickHr) : undefined,
+          temperatureC: quickTemp ? Number(quickTemp) : undefined,
+          spo2: quickSpo2 ? Number(quickSpo2) : undefined,
+        });
+        setQuickBpSys('');
+        setQuickBpDia('');
+        setQuickHr('');
+        setQuickTemp('');
+        setQuickSpo2('');
+      }
+
+      await onRefresh();
+      setShowIntakeStep(false);
+      setMobileTab('copilot');
+      setFeedback('Step 1 Clinical Intake saved — ready for AI Differential Analysis.');
+    } catch {
+      setErrorMsg('Unable to save Step 1 intake details.');
+    } finally {
+      setSavingIntake(false);
+    }
+  };
+
   const handleBackClick = () => {
     if (isDirty && !window.confirm('You have unsaved draft changes. Leave consultation anyway?')) {
       return;
@@ -442,6 +506,136 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
         </div>
       )}
 
+      {/* Guided 3-Step Clinical Flow Header */}
+      {(() => {
+        const step1Done = Boolean(clinicalNotes.trim() || latestVitals || consultation.patient.medicalHistory.length > 0);
+        const step3Done = consultation.confirmedDiagnoses.length > 0 || consultation.treatmentPlans.length > 0;
+        return (
+          <div
+            className="theme-card"
+            style={{
+              background: '#FFFFFF',
+              borderRadius: '12px',
+              border: '1px solid #E2E8F0',
+              padding: '10px 14px',
+              marginBottom: '12px',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              fontSize: '0.76rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span style={{ padding: '4px 10px', borderRadius: '999px', fontWeight: 700, background: step1Done ? '#D1FAE5' : '#FEF3C7', color: step1Done ? '#047857' : '#92400E' }}>
+                {step1Done ? '✓ Step 1: Clinical Details Captured' : '1. Enter Symptoms, Notes & Vitals First'}
+              </span>
+              <span style={{ color: '#94A3B8' }}>→</span>
+              <span style={{ padding: '4px 10px', borderRadius: '999px', fontWeight: 700, background: step1Done ? '#E0F2FE' : '#F1F5F9', color: step1Done ? '#0369A1' : '#64748B' }}>
+                2. AI Differential &amp; Guidance
+              </span>
+              <span style={{ color: '#94A3B8' }}>→</span>
+              <span style={{ padding: '4px 10px', borderRadius: '999px', fontWeight: 700, background: step3Done ? '#D1FAE5' : '#F1F5F9', color: step3Done ? '#047857' : '#64748B' }}>
+                {step3Done ? '✓ 3. Diagnosis & Plan Recorded' : '3. Confirm Diagnosis & Plan'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowIntakeStep((v) => !v)}
+              style={{ padding: '5px 10px', borderRadius: '8px', border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#0F4C81', fontWeight: 700, fontSize: '0.72rem', cursor: 'pointer' }}
+            >
+              {showIntakeStep ? 'Hide Step 1 Form' : 'Update Step 1 Symptoms & Vitals'}
+            </button>
+          </div>
+        );
+      })()}
+
+      {/* Prominent Step 1 Intake Gate Form */}
+      {showIntakeStep && (
+        <form
+          onSubmit={handleCompleteIntakeStep}
+          className="theme-card"
+          style={{
+            background: '#F0F9FF',
+            border: '1px solid #7DD3FC',
+            borderRadius: '14px',
+            padding: '16px',
+            marginBottom: '14px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '0.92rem', color: '#0C4A6E' }}>
+                Step 1: Patient Presenting Symptoms, History &amp; Baseline Vitals
+              </div>
+              <div style={{ fontSize: '0.76rem', color: '#0369A1' }}>
+                Capture presenting complaints, onset/duration, and vitals first so clinical analysis is grounded in real patient data.
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#0C4A6E', marginBottom: '4px' }}>
+                Chief Complaint *
+              </label>
+              <input
+                className="input-field"
+                placeholder="e.g., Frontal headache & low fever"
+                value={chiefComplaint}
+                onChange={(e) => setChiefComplaint(e.target.value)}
+                required
+                style={{ width: '100%' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#0C4A6E', marginBottom: '4px' }}>
+                Symptoms, Onset/Duration &amp; Exam Findings *
+              </label>
+              <textarea
+                className="input-field"
+                rows={2}
+                placeholder="e.g., Throbbing headache x 3 days, mild photophobia, evening fever 37.9°C, no vomiting"
+                value={clinicalNotes}
+                onChange={(e) => setClinicalNotes(e.target.value)}
+                required
+                style={{ width: '100%', height: 'auto', padding: '8px' }}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '8px' }}>
+            <input className="input-field" type="number" placeholder="BP Sys (mmHg)" value={quickBpSys} onChange={(e) => setQuickBpSys(e.target.value)} />
+            <input className="input-field" type="number" placeholder="BP Dia (mmHg)" value={quickBpDia} onChange={(e) => setQuickBpDia(e.target.value)} />
+            <input className="input-field" type="number" placeholder="Pulse (bpm)" value={quickHr} onChange={(e) => setQuickHr(e.target.value)} />
+            <input className="input-field" type="number" step="0.1" placeholder="Temp (°C)" value={quickTemp} onChange={(e) => setQuickTemp(e.target.value)} />
+            <input className="input-field" type="number" placeholder="SpO2 (%)" value={quickSpo2} onChange={(e) => setQuickSpo2(e.target.value)} />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => setShowIntakeStep(false)}
+              style={{ padding: '7px 14px', borderRadius: '8px', border: '1px solid #94A3B8', background: '#FFFFFF', color: '#334155', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer' }}
+            >
+              Skip for Now
+            </button>
+            <button
+              type="submit"
+              disabled={savingIntake}
+              className="btn-primary"
+              style={{ padding: '7px 16px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700 }}
+            >
+              {savingIntake ? 'Saving Details...' : 'Save Clinical Details & Proceed →'}
+            </button>
+          </div>
+        </form>
+      )}
+
       {/* Mobile (< 1024px) 3-Tab Switcher */}
       <div className="consultation-mobile-tabs">
         {[
@@ -546,6 +740,8 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
             patientDocuments={consultation.patient.medicalDocuments}
             onClinicalDataChanged={onRefresh}
             onAdoptProtocol={handleAdoptProtocol}
+            intakeIncomplete={!clinicalNotes.trim() && !latestVitals && consultation.patient.medicalHistory.length === 0}
+            onOpenIntakeStep={() => setShowIntakeStep(true)}
           />
         </div>
 

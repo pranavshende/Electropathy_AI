@@ -559,16 +559,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
 
   if (!adminUser) {
     return (
-      <div style={{ maxWidth: '460px', margin: '48px auto', width: '100%' }}>
+      <div style={{ maxWidth: '460px', margin: '48px auto', width: '100%', padding: '0 16px' }}>
         <button
           type="button"
           onClick={onBackToApp}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'none', border: 'none', color: '#0F4C81', fontWeight: 600, cursor: 'pointer', marginBottom: '16px' }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'none', border: 'none', color: 'var(--primary)', fontWeight: 600, cursor: 'pointer', marginBottom: '16px' }}
         >
           <ArrowLeft size={16} /> Back to Doctor Sign-In
         </button>
 
-        <div className="theme-card" style={{ backgroundColor: '#FFFFFF', borderRadius: '20px', border: '1px solid #E2E8F0', padding: '28px', boxShadow: '0 20px 40px -15px rgba(15, 23, 42, 0.1)' }}>
+        <div className="theme-card" style={{ backgroundColor: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '28px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
             <div
               style={{
@@ -584,11 +584,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
               <img src="/logo-mark.png" alt="Electropathy AI Logo" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
             </div>
             <div>
-              <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.3rem', fontWeight: 600 }}>Admin Dashboard Sign-In</h2>
+              <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.3rem', fontWeight: 600, color: 'var(--text-main)' }}>Admin Dashboard Sign-In</h2>
               <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Electropathy AI Governance Portal</div>
             </div>
           </div>
-          <p style={{ fontSize: '0.82rem', color: '#64748B', marginBottom: '18px' }}>
+          <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '18px' }}>
             Sign in with administrator credentials and 2-step mobile verification.
           </p>
 
@@ -601,23 +601,23 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
           {loginStep === 'credentials' ? (
             <form onSubmit={handleAdminStep1} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
-                <label className="input-label">Administrator Email</label>
+                <label htmlFor="admin-portal-email" className="input-label">Administrator Email</label>
                 <div style={{ position: 'relative' }}>
                   <Mail size={15} style={{ position: 'absolute', left: '11px', top: '11px', color: '#94A3B8' }} />
-                  <input type="email" className="input-field" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@electropathy.ai" required style={{ paddingLeft: '34px' }} />
+                  <input id="admin-portal-email" name="email" type="email" autoComplete="username" className="input-field" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@electropathy.ai" required style={{ paddingLeft: '34px' }} />
                 </div>
               </div>
               <div>
-                <label className="input-label">Password</label>
+                <label htmlFor="admin-portal-password" className="input-label">Password</label>
                 <div style={{ position: 'relative' }}>
                   <Lock size={15} style={{ position: 'absolute', left: '11px', top: '11px', color: '#94A3B8' }} />
-                  <input type={showPassword ? 'text' : 'password'} className="input-field" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter password" required style={{ paddingLeft: '34px', paddingRight: '36px' }} />
-                  <button type="button" onClick={() => setShowPassword(!showPassword)} style={{ position: 'absolute', right: '8px', top: '8px', background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}>
+                  <input id="admin-portal-password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" className="input-field" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter password" required style={{ paddingLeft: '34px', paddingRight: '36px' }} />
+                  <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)} style={{ position: 'absolute', right: '8px', top: '8px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
-              <button type="submit" disabled={loginLoading} style={{ height: '40px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}>
+              <button type="submit" disabled={loginLoading} className="btn-primary" style={{ height: '40px', borderRadius: '10px', fontWeight: 700, cursor: 'pointer' }}>
                 {loginLoading ? 'Checking...' : 'Continue to Verification'}
               </button>
             </form>
@@ -807,7 +807,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       {/* Mobile Header */}
-      <div className="hide-on-desktop" style={{ background: '#111C26', color: '#FFFFFF', padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+      <div className="hide-on-desktop" style={{ position: 'sticky', top: 0, zIndex: 40, background: '#111C26', color: '#FFFFFF', padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <button type="button" onClick={() => setMobileMenuOpen(true)} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '8px', padding: '6px', color: '#FFF', display: 'flex' }}>
           <Menu size={20} />
         </button>
@@ -836,7 +836,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
       )}
 
       <div style={{ flex: 1, display: 'flex' }}>
-        <aside className="hide-on-mobile" style={{ width: '240px', flexShrink: 0, background: '#111C26', borderRight: '1px solid rgba(255,255,255,0.06)', minHeight: '100vh', position: 'sticky', top: 0 }}>
+        <aside className="hide-on-mobile" style={{ width: '240px', flexShrink: 0, background: '#111C26', borderRight: '1px solid rgba(255,255,255,0.06)', height: '100vh', maxHeight: '100vh', alignSelf: 'flex-start', position: 'sticky', top: 0, overflowY: 'auto', zIndex: 20 }}>
           {sidebarContent}
         </aside>
 

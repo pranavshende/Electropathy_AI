@@ -65,7 +65,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   }, [cooldown]);
 
   const resetToCredentials = (nextPortal?: 'doctor' | 'admin') => {
-    if (nextPortal) setPortal(nextPortal);
+    if (nextPortal && nextPortal !== portal) {
+      setPortal(nextPortal);
+      setIdentifier('');
+      setPassword('');
+      setShowPassword(false);
+    } else if (nextPortal) {
+      setPortal(nextPortal);
+    }
     setStep('credentials');
     setChallengeToken('');
     setMaskedMobile('');
@@ -487,7 +494,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           ) : step === 'credentials' ? (
             <form onSubmit={handleStep1Login} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
-                <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155' }}>
+                <label htmlFor="login-identifier" className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)' }}>
                   {portal === 'admin' ? 'Administrator Email' : 'Email or Mobile Number'}
                 </label>
                 <div style={{ position: 'relative' }}>
@@ -496,7 +503,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                     style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', color: '#94A3B8' }}
                   />
                   <input
+                    id="login-identifier"
+                    name="identifier"
                     type={portal === 'admin' ? 'email' : 'text'}
+                    autoComplete="username"
                     className="input-field"
                     placeholder={portal === 'admin' ? 'admin@electropathy.ai' : 'doctor@clinic.com or 10-digit mobile'}
                     value={identifier}
@@ -509,7 +519,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               </div>
 
               <div>
-                <label className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155' }}>
+                <label htmlFor="login-password" className="input-label" style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-main)' }}>
                   Password
                 </label>
                 <div style={{ position: 'relative' }}>
@@ -518,7 +528,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                     style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', color: '#94A3B8' }}
                   />
                   <input
+                    id="login-password"
+                    name="password"
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
                     className="input-field"
                     placeholder="Enter your password"
                     value={password}
@@ -528,6 +541,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   />
                   <button
                     type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                     onClick={() => setShowPassword(!showPassword)}
                     style={{
                       position: 'absolute',
@@ -536,7 +550,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                       transform: 'translateY(-50%)',
                       background: 'none',
                       border: 'none',
-                      color: '#64748B',
+                      color: 'var(--text-muted)',
                       cursor: 'pointer',
                     }}
                   >

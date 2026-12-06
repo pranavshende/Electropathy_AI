@@ -452,9 +452,12 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
           flexShrink: 0,
           background: '#111C26',
           borderRight: '1px solid rgba(255,255,255,0.06)',
-          minHeight: '100vh',
+          height: '100vh',
+          maxHeight: '100vh',
+          alignSelf: 'flex-start',
           position: 'sticky',
           top: 0,
+          overflowY: 'auto',
           transition: 'width 0.18s ease',
           zIndex: 20,
         }}

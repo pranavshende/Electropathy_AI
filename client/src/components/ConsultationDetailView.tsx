@@ -464,6 +464,8 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
           )}
           <button
             type="button"
+            aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+            title={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
             onClick={toggleTheme}
             style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-subtle)', color: 'var(--text-main)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
           >

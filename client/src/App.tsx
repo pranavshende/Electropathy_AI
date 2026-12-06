@@ -136,6 +136,8 @@ export default function App() {
 
   const handleExitAdmin = () => {
     setIsAdminRoute(false);
+    setUser((prev) => (prev?.role === 'admin' ? null : prev));
+    setActiveTab('overview');
     if (
       window.location.pathname === '/admin' ||
       window.location.search.includes('admin') ||

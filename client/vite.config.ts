@@ -4,6 +4,11 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 const apiProxyTarget = process.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:5000';
+const spaHtmlBypass = (req: { headers?: { accept?: string } }) => {
+  if (req.headers?.accept?.includes('text/html')) {
+    return '/index.html';
+  }
+};
 
 export default defineConfig({
   plugins: [
@@ -20,23 +25,28 @@ export default defineConfig({
       },
       '/auth': {
         target: apiProxyTarget,
-        changeOrigin: true
+        changeOrigin: true,
+        bypass: spaHtmlBypass
       },
       '/doctor': {
         target: apiProxyTarget,
-        changeOrigin: true
+        changeOrigin: true,
+        bypass: spaHtmlBypass
       },
       '/patients': {
         target: apiProxyTarget,
-        changeOrigin: true
+        changeOrigin: true,
+        bypass: spaHtmlBypass
       },
       '/conversations': {
         target: apiProxyTarget,
-        changeOrigin: true
+        changeOrigin: true,
+        bypass: spaHtmlBypass
       },
       '/admin': {
         target: apiProxyTarget,
-        changeOrigin: true
+        changeOrigin: true,
+        bypass: spaHtmlBypass
       }
     }
   }

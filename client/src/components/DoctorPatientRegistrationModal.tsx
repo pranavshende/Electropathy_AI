@@ -214,6 +214,7 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
 
           <button
             type="button"
+            aria-label="Close register new patient dialog"
             onClick={onClose}
             style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
           >

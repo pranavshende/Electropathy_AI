@@ -77,10 +77,10 @@ export const DoctorMedicalLibraryPage: React.FC<DoctorMedicalLibraryPageProps> =
 
   return (
     <div style={{ maxWidth: '1240px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: '12px', paddingBottom: '6px', borderBottom: '1px solid var(--border-subtle)' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <BookOpen size={22} color="#0D9488" />
+          <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.55rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <BookOpen size={20} color="#0F4C5C" />
             <span>Medical Reference Library</span>
           </h2>
           <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
@@ -221,14 +221,15 @@ export const DoctorMedicalLibraryPage: React.FC<DoctorMedicalLibraryPageProps> =
                     setCategory(cat.id);
                     setPage(1);
                   }}
+                  className={category === cat.id ? 'classic-badge' : ''}
                   style={{
                     padding: '6px 12px',
                     borderRadius: '999px',
-                    border: '1px solid var(--border-medium)',
-                    background: category === cat.id ? '#0F766E' : 'var(--bg-page)',
+                    border: category === cat.id ? '1px solid var(--primary)' : '1px solid var(--border-medium)',
+                    background: category === cat.id ? 'var(--primary)' : 'var(--bg-surface)',
                     color: category === cat.id ? '#FFFFFF' : 'var(--text-main)',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
+                    fontSize: '0.76rem',
+                    fontWeight: 600,
                     cursor: 'pointer',
                   }}
                 >
@@ -246,7 +247,7 @@ export const DoctorMedicalLibraryPage: React.FC<DoctorMedicalLibraryPageProps> =
                 Searching verified medical references...
               </div>
             ) : items.length === 0 ? (
-              <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+              <div className="theme-card" style={{ borderRadius: '10px', padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
                 No approved medical references matched your search.
               </div>
             ) : (
@@ -254,20 +255,20 @@ export const DoctorMedicalLibraryPage: React.FC<DoctorMedicalLibraryPageProps> =
                 <div
                   key={item.id}
                   className="theme-card"
-                  style={{ background: '#FFFFFF', borderRadius: '12px', border: '1px solid var(--border-light)', padding: '14px 16px' }}
+                  style={{ borderRadius: '10px', padding: '14px 16px' }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 9px', borderRadius: '999px', background: '#E0F2FE', color: '#0369A1' }}>
+                      <span className="classic-badge" style={{ background: 'var(--primary-subtle)', color: 'var(--primary)', borderColor: 'var(--border-medium)' }}>
                         {FRIENDLY_CATEGORY[item.collectionType] || item.category || 'Medical Reference'}
                       </span>
                       {item.document?.title && (
-                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                        <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-main)' }}>
                           {item.document.title}
                         </span>
                       )}
                       {item.evidenceClass && (
-                        <span style={{ fontSize: '0.68rem', padding: '2px 7px', borderRadius: '999px', background: '#F1F5F9', color: '#475569' }}>
+                        <span className="classic-badge">
                           {String(item.evidenceClass).replace(/_/g, ' ')}
                         </span>
                       )}

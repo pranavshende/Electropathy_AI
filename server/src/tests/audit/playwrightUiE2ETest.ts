@@ -299,6 +299,16 @@ async function runPlaywrightE2E() {
     const ordinaryReviewBtnCount = await page.locator('button:has-text("Review Medical References")').count();
     assert(ordinaryReviewBtnCount === 0, 'Ordinary Doctor does NOT see Review Medical References button in Medical Library');
 
+    // Verify Dark Mode toggle in Doctor Profile Menu preserves zero overflow and sets data-theme="dark"
+    await page.locator('aside button[aria-haspopup="menu"]').first().click();
+    await page.locator('button:has-text("Appearance")').first().click();
+    const docTheme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    assert(docTheme === 'dark', `Doctor Profile Menu toggles Dark Mode (theme=${docTheme})`);
+    const darkDesktopOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    assert(!darkDesktopOverflow, 'Dark Mode Desktop Doctor Workspace has zero horizontal overflow');
+    // Toggle back to Light Mode so subsequent defaults remain clean
+    await page.locator('button:has-text("Appearance")').first().click();
+
     // Check Mobile Viewport (390x844) responsiveness
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(250);
@@ -358,10 +368,17 @@ async function runPlaywrightE2E() {
     await pageAdm.waitForSelector('text=Doctor Activity Summary', { timeout: 8000 });
     assert(true, 'Admin Reports renders date-range analytics and non-PHI Doctor Activity table');
 
-    // Check Admin Profile Menu
+    // Check Admin Profile Menu & Dark Mode toggle
     await pageAdm.click('button:has-text("Profile & Settings")');
     await pageAdm.waitForSelector('text=Branding & Platform Settings', { timeout: 5000 });
     assert(true, 'Admin Profile Menu opens cleanly from sidebar footer');
+
+    await pageAdm.click('button:has-text("Switch to Dark Mode")');
+    const admTheme = await pageAdm.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    assert(admTheme === 'dark', `Admin Profile Menu toggles Dark Mode (theme=${admTheme})`);
+    const admDarkOverflow = await pageAdm.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    assert(!admDarkOverflow, 'Dark Mode Desktop Admin Portal has zero horizontal overflow');
+    await pageAdm.click('button:has-text("Switch to Light Mode")');
 
     await pageAdm.setViewportSize({ width: 390, height: 844 });
     await pageAdm.waitForTimeout(200);

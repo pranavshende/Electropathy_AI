@@ -281,8 +281,9 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
               style={{
                 width: '34px',
                 height: '34px',
-                borderRadius: '10px',
-                background: '#0D9488',
+                borderRadius: '9px',
+                background: '#0F4C5C',
+                border: '1px solid rgba(255,255,255,0.14)',
                 color: '#FFFFFF',
                 display: 'flex',
                 alignItems: 'center',
@@ -290,14 +291,14 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
                 flexShrink: 0,
               }}
             >
-              <Activity size={18} />
+              <Activity size={17} />
             </div>
             {(!collapsed || isMobileDrawer) && (
               <div style={{ overflow: 'hidden' }}>
-                <div style={{ fontWeight: 800, fontSize: '0.96rem', color: '#FFFFFF', whiteSpace: 'nowrap' }}>
+                <div className="font-editorial" style={{ fontWeight: 600, fontSize: '1.08rem', color: '#F8FAFC', whiteSpace: 'nowrap', letterSpacing: '-0.01em' }}>
                   Electropathy AI
                 </div>
-                <div style={{ fontSize: '0.7rem', color: '#94A3B8', fontWeight: 500 }}>Doctor workspace</div>
+                <div style={{ fontSize: '0.68rem', color: '#93A1B1', fontWeight: 500, letterSpacing: '0.03em' }}>Clinical Workspace</div>
               </div>
             )}
           </div>
@@ -328,7 +329,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
         </div>
 
         {/* 6 Primary Navigation Links */}
-        <nav aria-label="Doctor navigation" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <nav aria-label="Doctor navigation" style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
           {PRIMARY_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -343,20 +344,21 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
                   alignItems: 'center',
                   justifyContent: collapsed && !isMobileDrawer ? 'center' : 'flex-start',
                   gap: '10px',
-                  padding: collapsed && !isMobileDrawer ? '10px' : '10px 12px',
-                  borderRadius: '10px',
+                  padding: collapsed && !isMobileDrawer ? '10px' : '9px 12px',
+                  borderRadius: '8px',
                   border: 'none',
+                  borderLeft: !collapsed || isMobileDrawer ? `2.5px solid ${active ? '#5EEAD4' : 'transparent'}` : 'none',
                   cursor: 'pointer',
                   fontSize: '0.84rem',
-                  fontWeight: active ? 700 : 500,
-                  background: active ? '#157A8C' : 'transparent',
-                  color: active ? '#FFFFFF' : '#CBD5E1',
+                  fontWeight: active ? 600 : 400,
+                  background: active ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
+                  color: active ? '#FFFFFF' : '#B4C0CC',
                   textAlign: 'left',
                   transition: 'background 0.15s ease, color 0.15s ease',
                   width: '100%',
                 }}
               >
-                <Icon size={17} style={{ flexShrink: 0, opacity: active ? 1 : 0.85 }} />
+                <Icon size={16} style={{ flexShrink: 0, color: active ? '#5EEAD4' : 'currentColor', opacity: active ? 1 : 0.8 }} />
                 {(!collapsed || isMobileDrawer) && <span style={{ whiteSpace: 'nowrap' }}>{item.label}</span>}
               </button>
             );
@@ -447,9 +449,10 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
       <aside
         className="hide-on-mobile"
         style={{
-          width: collapsed ? '74px' : '240px',
+          width: collapsed ? '72px' : '236px',
           flexShrink: 0,
-          background: '#0B2D3E',
+          background: '#111C26',
+          borderRight: '1px solid rgba(255,255,255,0.06)',
           minHeight: '100vh',
           position: 'sticky',
           top: 0,
@@ -467,13 +470,13 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
           position: 'sticky',
           top: 0,
           zIndex: 40,
-          background: '#0B2D3E',
+          background: '#111C26',
           color: '#FFFFFF',
           padding: '10px 14px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          borderBottom: '1px solid rgba(255,255,255,0.1)',
+          borderBottom: '1px solid rgba(255,255,255,0.08)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -500,13 +503,13 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
             type="button"
             onClick={() => handleSelect('ai_assistant')}
             style={{
-              background: '#157A8C',
+              background: '#0F4C5C',
               color: '#FFFFFF',
-              border: 'none',
+              border: '1px solid rgba(255,255,255,0.12)',
               borderRadius: '8px',
               padding: '6px 10px',
-              fontSize: '0.75rem',
-              fontWeight: 700,
+              fontSize: '0.74rem',
+              fontWeight: 600,
               cursor: 'pointer',
             }}
           >
@@ -548,7 +551,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
           onClick={() => setMobileOpen(false)}
         >
           <div
-            style={{ width: '264px', background: '#0B2D3E', height: '100%', position: 'relative', overflowY: 'auto' }}
+            style={{ width: '264px', background: '#111C26', height: '100%', position: 'relative', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
             <button

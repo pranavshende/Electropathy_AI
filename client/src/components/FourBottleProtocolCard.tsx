@@ -88,125 +88,146 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
     );
   }
 
-  const getElectricityBadgeClass = (code?: string) => {
-    switch (code) {
-      case 'R.E.':
-        return 'bg-red-500/20 text-red-300 border-red-500/40';
-      case 'B.E.':
-        return 'bg-blue-500/20 text-blue-300 border-blue-500/40';
-      case 'Y.E.':
-        return 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40';
-      case 'W.E.':
-        return 'bg-slate-300/20 text-slate-200 border-slate-300/40';
-      case 'G.E.':
-        return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
-      default:
-        return 'bg-purple-500/20 text-purple-300 border-purple-500/40';
-    }
-  };
-
-  const getCategoryBadgeClass = (cat?: string) => {
-    if (cat?.includes('Category_A')) {
-      return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
-    }
-    if (cat?.includes('Category_B')) {
-      return 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30';
-    }
-    return 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30';
-  };
-
   return (
-    <div className="my-4 overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900/90 shadow-2xl backdrop-blur-md">
-      {/* Header Banner */}
-      <div className="border-b border-slate-800 bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 px-6 py-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-400 ring-1 ring-indigo-500/30">
-              <Layers className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-slate-100">Count Cesare Mattei 4-Bottle Protocol</h3>
-                <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-400 ring-1 ring-emerald-500/30">
-                  Electropathy Treatment Reference
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                Primary State: <span className="font-semibold text-slate-300">{currentProtocol.primaryConditionState}</span> • Stage: <span className="font-medium text-indigo-300">{currentProtocol.chronicityStage}</span>
-              </p>
-            </div>
+    <div
+      className="theme-card"
+      style={{
+        margin: '10px 0',
+        overflow: 'hidden',
+        borderRadius: '12px',
+        border: '1px solid var(--border-light)',
+        backgroundColor: 'var(--bg-surface)',
+      }}
+    >
+      {/* Classic Editorial Header Banner */}
+      <div
+        style={{
+          borderBottom: '1px solid var(--border-light)',
+          backgroundColor: 'var(--bg-elevated)',
+          padding: '14px 18px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ width: '34px', height: '34px', borderRadius: '8px', backgroundColor: 'var(--primary-light)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <Layers size={17} />
           </div>
-
-          {/* Option A / Option B Toggle Buttons */}
-          {dualProtocol.optionB && (
-            <div className="flex items-center rounded-xl bg-slate-800/80 p-1 ring-1 ring-slate-700">
-              <button
-                type="button"
-                onClick={() => setActiveOption('A')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-                  activeOption === 'A'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {t.protocol.optionA}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveOption('B')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-                  activeOption === 'B'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {t.protocol.optionB}
-              </button>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 700, color: 'var(--text-main)' }}>Count Cesare Mattei 4-Bottle Protocol</h3>
+              <span className="classic-badge" style={{ color: 'var(--accent)', fontWeight: 600 }}>
+                Electropathy Treatment Reference
+              </span>
             </div>
-          )}
+            <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              Primary State: <strong style={{ color: 'var(--text-main)' }}>{currentProtocol.primaryConditionState}</strong> • Stage:{' '}
+              <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{currentProtocol.chronicityStage}</span>
+            </p>
+          </div>
         </div>
+
+        {/* Option A / Option B Switch */}
+        {dualProtocol.optionB && (
+          <div style={{ display: 'flex', alignItems: 'center', background: 'var(--bg-subtle)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
+            <button
+              type="button"
+              onClick={() => setActiveOption('A')}
+              style={{
+                padding: '5px 10px',
+                borderRadius: '6px',
+                border: 'none',
+                fontSize: '0.74rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                background: activeOption === 'A' ? 'var(--primary)' : 'transparent',
+                color: activeOption === 'A' ? '#FFFFFF' : 'var(--text-muted)',
+              }}
+            >
+              {t.protocol.optionA}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveOption('B')}
+              style={{
+                padding: '5px 10px',
+                borderRadius: '6px',
+                border: 'none',
+                fontSize: '0.74rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                background: activeOption === 'B' ? 'var(--primary)' : 'transparent',
+                color: activeOption === 'B' ? '#FFFFFF' : 'var(--text-muted)',
+              }}
+            >
+              {t.protocol.optionB}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 4 Bottles Grid */}
-      <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2 lg:grid-cols-4">
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px', padding: '16px' }}>
         {currentProtocol.bottles.map((bottle) => (
           <div
             key={bottle.bottleNumber}
-            className="group relative flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-800/40 p-4 transition-all duration-200 hover:border-slate-700 hover:bg-slate-800/70"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              borderRadius: '10px',
+              border: '1px solid var(--border-light)',
+              backgroundColor: 'var(--bg-elevated)',
+              padding: '14px',
+            }}
           >
             <div>
               {/* Bottle Header */}
-              <div className="flex items-center justify-between border-b border-slate-800/60 pb-2.5">
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-900/80 px-2 py-0.5 text-xs font-bold text-indigo-400 ring-1 ring-slate-700">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '8px' }}>
+                <span className="classic-badge font-mono-clinical" style={{ color: 'var(--primary)', fontWeight: 700 }}>
                   {t.protocol.bottleTitle} {bottle.bottleNumber}
                 </span>
-                <span className="text-[11px] font-medium text-emerald-400">
+                <span className="font-mono-clinical" style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--accent)' }}>
                   {bottle.recommendedDilution}
                 </span>
               </div>
 
               {/* Title & Purpose */}
-              <div className="mt-2.5">
-                <h4 className="text-sm font-semibold text-slate-200">{bottle.bottleName}</h4>
-                <p className="mt-0.5 text-[11px] leading-tight text-slate-400">{bottle.bottlePurpose}</p>
+              <div style={{ marginTop: '10px' }}>
+                <h4 style={{ margin: 0, fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-main)' }}>{bottle.bottleName}</h4>
+                <p style={{ margin: '3px 0 0', fontSize: '0.72rem', lineHeight: 1.4, color: 'var(--text-muted)' }}>{bottle.bottlePurpose}</p>
               </div>
 
               {/* Remedies List */}
-              <div className="mt-3.5 space-y-2">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Remedies (Max 2)</div>
+              <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)' }}>
+                  Remedies (Max 2)
+                </div>
                 {bottle.remedies.map((remedy) => (
                   <div
                     key={remedy.code}
-                    className="flex items-center justify-between rounded-lg border border-slate-700/60 bg-slate-900/60 p-2"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '6px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border-light)',
+                      backgroundColor: 'var(--bg-surface)',
+                      padding: '7px 9px',
+                    }}
                   >
                     <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-slate-100">{remedy.code}</span>
-                        <span className="text-xs text-slate-400">({remedy.name})</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        <span className="font-mono-clinical" style={{ fontWeight: 700, fontSize: '0.78rem', color: 'var(--text-main)' }}>{remedy.code}</span>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>({remedy.name})</span>
                       </div>
-                      <div className="mt-0.5 text-[10px] text-slate-400">{remedy.group} • {remedy.role}</div>
+                      <div style={{ marginTop: '2px', fontSize: '0.68rem', color: 'var(--text-muted)' }}>{remedy.group} • {remedy.role}</div>
                     </div>
-                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold border ${getCategoryBadgeClass(remedy.convergenceCategory)}`}>
+                    <span className="classic-badge" style={{ fontSize: '0.64rem', flexShrink: 0 }}>
                       {remedy.convergenceCategory?.replace('Category_', 'Cat-') || 'Cat-C'}
                     </span>
                   </div>
@@ -214,23 +235,32 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
               </div>
 
               {/* Electricity */}
-              <div className="mt-3 space-y-1.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Electricity (Max 1)</div>
+              <div style={{ marginTop: '10px' }}>
+                <div style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', marginBottom: '5px' }}>
+                  Electricity (Max 1)
+                </div>
                 {bottle.electricity ? (
                   <div
-                    className={`flex items-center justify-between rounded-lg border p-2 ${getElectricityBadgeClass(
-                      bottle.electricity.code
-                    )}`}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border-medium)',
+                      backgroundColor: 'var(--bg-surface)',
+                      padding: '6px 9px',
+                      color: 'var(--text-main)',
+                    }}
                   >
-                    <div className="flex items-center gap-1.5">
-                      <Zap className="h-3.5 w-3.5 shrink-0" />
-                      <span className="text-xs font-bold">{bottle.electricity.code}</span>
-                      <span className="text-[11px]">({bottle.electricity.polarity})</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <Zap size={13} color="#9A7B3E" />
+                      <span className="font-mono-clinical" style={{ fontSize: '0.74rem', fontWeight: 700 }}>{bottle.electricity.code}</span>
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>({bottle.electricity.polarity})</span>
                     </div>
-                    <span className="text-[10px] opacity-80">{bottle.electricity.name}</span>
+                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{bottle.electricity.name}</span>
                   </div>
                 ) : (
-                  <div className="rounded-lg border border-slate-800 bg-slate-900/40 px-2 py-1.5 text-center text-[11px] italic text-slate-400">
+                  <div style={{ borderRadius: '8px', border: '1px dashed var(--border-medium)', padding: '6px 8px', textAlign: 'center', fontSize: '0.7rem', fontStyle: 'italic', color: 'var(--text-muted)' }}>
                     None (Equilibrium preserved)
                   </div>
                 )}
@@ -238,9 +268,9 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
             </div>
 
             {/* Dosage Schedule Footer */}
-            <div className="mt-4 border-t border-slate-800/80 pt-2.5">
-              <div className="flex items-center gap-1 text-[11px] font-medium text-slate-300">
-                <Droplets className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+            <div style={{ marginTop: '12px', borderTop: '1px solid var(--border-subtle)', paddingTop: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.72rem', fontWeight: 500, color: 'var(--text-main)' }}>
+                <Droplets size={13} color="#0F4C5C" style={{ flexShrink: 0 }} />
                 <span>{bottle.dosageSchedule}</span>
               </div>
             </div>
@@ -249,26 +279,27 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
       </div>
 
       {/* External Applications & Guidance Strip */}
-      <div className="border-t border-slate-800 bg-slate-950/60 px-6 py-3.5">
-        <div className="flex flex-col gap-2 text-xs md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-2 text-slate-300">
-            <Sparkles className="h-4 w-4 shrink-0 text-indigo-400" />
+      <div style={{ borderTop: '1px solid var(--border-light)', backgroundColor: 'var(--bg-elevated)', padding: '10px 18px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '0.74rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-muted)' }}>
+            <Sparkles size={14} color="#9A7B3E" style={{ flexShrink: 0 }} />
             <span>
-              <strong className="text-slate-100">External Compresses:</strong>{' '}
+              <strong style={{ color: 'var(--text-main)' }}>External Compresses:</strong>{' '}
               {currentProtocol.externalLocalApplications.length > 0
                 ? currentProtocol.externalLocalApplications.join(' • ')
                 : 'None required'}
             </span>
           </div>
-          <div className="text-slate-400">
-            <strong className="text-slate-200">Constitutional:</strong> {currentProtocol.constitutionalGuidance}
+          <div style={{ color: 'var(--text-muted)' }}>
+            <strong style={{ color: 'var(--text-main)' }}>Constitutional:</strong> {currentProtocol.constitutionalGuidance}
           </div>
         </div>
         {onAdoptProtocol && (
           <button
             type="button"
             onClick={() => onAdoptProtocol(currentProtocol)}
-            className="mt-3 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-500"
+            className="btn-primary"
+            style={{ marginTop: '10px', padding: '7px 14px', fontSize: '0.76rem' }}
           >
             Adopt {activeOption === 'A' ? 'Option A' : 'Option B'} Draft into Treatment Plan
           </button>

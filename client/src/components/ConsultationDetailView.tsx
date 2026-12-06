@@ -424,11 +424,13 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
           </button>
 
           <div>
-            <div style={{ fontWeight: 800, fontSize: '1rem' }}>
-              {consultation.patient.fullName}{' '}
-              <span style={{ color: '#0284C7', fontSize: '0.82rem' }}>({consultation.patient.patientCode})</span>
+            <div className="font-editorial" style={{ fontWeight: 600, fontSize: '1.22rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span>{consultation.patient.fullName}</span>
+              <span className="classic-badge font-mono-clinical" style={{ color: 'var(--primary)', fontWeight: 700 }}>
+                {consultation.patient.patientCode}
+              </span>
             </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '2px' }}>
               <span>
                 {[consultation.patient.age ? `${consultation.patient.age}y` : null, consultation.patient.gender, `Status: ${consultation.status}`]
                   .filter(Boolean)
@@ -527,17 +529,17 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
               fontSize: '0.76rem',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <span style={{ padding: '4px 10px', borderRadius: '999px', fontWeight: 700, background: step1Done ? '#D1FAE5' : '#FEF3C7', color: step1Done ? '#047857' : '#92400E' }}>
-                {step1Done ? '✓ Step 1: Clinical Details Captured' : '1. Enter Symptoms, Notes & Vitals First'}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <span className="classic-badge font-mono-clinical" style={{ color: step1Done ? 'var(--success)' : 'var(--warning)', borderColor: step1Done ? 'var(--success)' : 'var(--warning)', background: step1Done ? 'var(--success-light)' : 'var(--warning-light)', fontWeight: 600 }}>
+                {step1Done ? '01 Clinical Intake ✓' : '01 Clinical Intake'}
               </span>
-              <span style={{ color: '#94A3B8' }}>→</span>
-              <span style={{ padding: '4px 10px', borderRadius: '999px', fontWeight: 700, background: step1Done ? '#E0F2FE' : '#F1F5F9', color: step1Done ? '#0369A1' : '#64748B' }}>
-                2. AI Differential &amp; Guidance
+              <span style={{ color: 'var(--text-light)' }}>—</span>
+              <span className="classic-badge font-mono-clinical" style={{ color: step1Done ? 'var(--primary)' : 'var(--text-muted)', fontWeight: 600 }}>
+                02 Clinical Assessment
               </span>
-              <span style={{ color: '#94A3B8' }}>→</span>
-              <span style={{ padding: '4px 10px', borderRadius: '999px', fontWeight: 700, background: step3Done ? '#D1FAE5' : '#F1F5F9', color: step3Done ? '#047857' : '#64748B' }}>
-                {step3Done ? '✓ 3. Diagnosis & Plan Recorded' : '3. Confirm Diagnosis & Plan'}
+              <span style={{ color: 'var(--text-light)' }}>—</span>
+              <span className="classic-badge font-mono-clinical" style={{ color: step3Done ? 'var(--success)' : 'var(--text-muted)', background: step3Done ? 'var(--success-light)' : 'var(--bg-elevated)', fontWeight: 600 }}>
+                {step3Done ? '03 Diagnosis & Plan ✓' : '03 Diagnosis & Plan'}
               </span>
             </div>
             <button

@@ -114,31 +114,27 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
   return (
     <div style={{ maxWidth: '1240px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '18px' }}>
       {/* Header */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: '12px', paddingBottom: '6px', borderBottom: '1px solid var(--border-subtle)' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Stethoscope size={22} color="#0D9488" />
+          <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.55rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Stethoscope size={20} color="#0F4C5C" />
             <span>Consultations</span>
           </h2>
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-            Manage active visits, review completed records, record diagnoses and generate reports
+          <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+            Manage active visits, review completed records, record diagnoses, and generate reports
           </div>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
           <button
             type="button"
             onClick={loadData}
-            className="theme-card"
+            className="btn-secondary"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              padding: '9px 14px',
-              borderRadius: '10px',
-              border: '1px solid var(--border-medium)',
-              cursor: 'pointer',
+              padding: '8px 14px',
               fontSize: '0.82rem',
-              fontWeight: 600,
             }}
           >
             <RefreshCw size={14} /> Refresh
@@ -146,21 +142,16 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
           <button
             type="button"
             onClick={() => setShowNewModal(true)}
+            className="btn-primary"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              padding: '9px 16px',
-              borderRadius: '10px',
-              border: 'none',
-              background: '#0F766E',
-              color: '#FFFFFF',
-              cursor: 'pointer',
+              padding: '8px 16px',
               fontSize: '0.84rem',
-              fontWeight: 700,
             }}
           >
-            <Plus size={16} /> Start New Consultation
+            <Plus size={15} /> Start New Consultation
           </button>
         </div>
       </div>

@@ -672,16 +672,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
     <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', padding: '18px 12px', color: '#E2E8F0', position: 'relative' }}>
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '4px 6px', marginBottom: '22px' }}>
-          <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#157A8C', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <ShieldCheck size={18} />
+          <div style={{ width: '34px', height: '34px', borderRadius: '9px', background: '#0F4C5C', border: '1px solid rgba(255,255,255,0.14)', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <ShieldCheck size={17} />
           </div>
           <div>
-            <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#FFFFFF' }}>{brandingPrefs.platformName || 'Electropathy AI'}</div>
-            <div style={{ fontSize: '0.7rem', color: '#94A3B8' }}>Admin Portal</div>
+            <div className="font-editorial" style={{ fontWeight: 600, fontSize: '1.05rem', color: '#F8FAFC' }}>{brandingPrefs.platformName || 'Electropathy AI'}</div>
+            <div style={{ fontSize: '0.68rem', color: '#93A1B1' }}>Admin Portal</div>
           </div>
         </div>
 
-        <nav aria-label="Admin primary navigation" style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <nav aria-label="Admin primary navigation" style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -697,18 +697,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '10px',
-                  padding: '10px 12px',
-                  borderRadius: '10px',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
                   border: 'none',
+                  borderLeft: `2.5px solid ${active ? '#5EEAD4' : 'transparent'}`,
                   cursor: 'pointer',
                   fontSize: '0.84rem',
-                  fontWeight: active ? 700 : 500,
-                  background: active ? '#157A8C' : 'transparent',
-                  color: active ? '#FFFFFF' : '#CBD5E1',
+                  fontWeight: active ? 600 : 400,
+                  background: active ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
+                  color: active ? '#FFFFFF' : '#B4C0CC',
                   textAlign: 'left',
+                  transition: 'background 0.15s ease, color 0.15s ease',
                 }}
               >
-                <Icon size={16} />
+                <Icon size={16} style={{ color: active ? '#5EEAD4' : 'currentColor', opacity: active ? 1 : 0.8 }} />
                 <span>{item.label}</span>
               </button>
             );
@@ -790,19 +792,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       {/* Mobile Header */}
-      <div className="hide-on-desktop" style={{ background: '#0B2D3E', color: '#FFFFFF', padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="hide-on-desktop" style={{ background: '#111C26', color: '#FFFFFF', padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <button type="button" onClick={() => setMobileMenuOpen(true)} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '8px', padding: '6px', color: '#FFF', display: 'flex' }}>
           <Menu size={20} />
         </button>
-        <span style={{ fontWeight: 800 }}>Admin Portal</span>
-        <button type="button" onClick={() => openProfileSettings('profile')} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '8px', padding: '6px 10px', color: '#FFF', fontSize: '0.76rem', fontWeight: 700 }}>
+        <span className="font-editorial" style={{ fontWeight: 600, fontSize: '1rem' }}>Admin Portal</span>
+        <button type="button" onClick={() => openProfileSettings('profile')} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: '8px', padding: '6px 10px', color: '#FFF', fontSize: '0.76rem', fontWeight: 600 }}>
           Settings
         </button>
       </div>
 
       {mobileMenuOpen && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 100, display: 'flex', background: 'rgba(15,23,42,0.5)' }} onClick={() => setMobileMenuOpen(false)}>
-          <div style={{ width: '260px', background: '#0B2D3E', height: '100%', position: 'relative' }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ width: '260px', background: '#111C26', height: '100%', position: 'relative' }} onClick={(e) => e.stopPropagation()}>
             <button type="button" onClick={() => setMobileMenuOpen(false)} style={{ position: 'absolute', top: '12px', right: '10px', background: 'rgba(255,255,255,0.12)', border: 'none', borderRadius: '8px', padding: '4px', color: '#FFF' }}>
               <X size={16} />
             </button>
@@ -812,22 +814,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
       )}
 
       <div style={{ flex: 1, display: 'flex' }}>
-        <aside className="hide-on-mobile" style={{ width: '245px', flexShrink: 0, background: '#0B2D3E', minHeight: '100vh', position: 'sticky', top: 0 }}>
+        <aside className="hide-on-mobile" style={{ width: '240px', flexShrink: 0, background: '#111C26', borderRight: '1px solid rgba(255,255,255,0.06)', minHeight: '100vh', position: 'sticky', top: 0 }}>
           {sidebarContent}
         </aside>
 
-        <main style={{ flex: 1, minWidth: 0, padding: '22px', maxWidth: '1260px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        <main style={{ flex: 1, minWidth: 0, padding: '24px', maxWidth: '1260px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
           {/* 1. DASHBOARD OVERVIEW */}
           {activeTab === 'overview' && (
             <>
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: '12px', paddingBottom: '8px', borderBottom: '1px solid var(--border-subtle)' }}>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 800 }}>Admin Dashboard</h2>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                  <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.65rem', fontWeight: 600 }}>Admin Dashboard</h2>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
                     Clinic operations, doctor verification, and medical knowledge governance (patient records remain restricted to treating Doctors)
                   </div>
                 </div>
-                <button type="button" onClick={loadOverview} className="theme-card" style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: '#FFFFFF', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600 }}>
+                <button type="button" onClick={loadOverview} className="btn-secondary" style={{ padding: '8px 14px', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}>
                   <RefreshCw size={14} /> Refresh
                 </button>
               </div>
@@ -843,9 +845,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                   { label: 'Approved References', value: overview?.knowledgeBase?.approved ?? 0 },
                   { label: 'Awaiting Review', value: overview?.knowledgeBase?.awaitingReview ?? 0 },
                 ].map((kpi, idx) => (
-                  <div key={idx} className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '16px' }}>
-                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600 }}>{kpi.label}</div>
-                    <div style={{ fontSize: '1.7rem', fontWeight: 800, color: '#0B2D3E', marginTop: '4px' }}>
+                  <div key={idx} className="theme-card" style={{ borderRadius: '12px', border: '1px solid var(--border-light)', padding: '16px 18px' }}>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{kpi.label}</div>
+                    <div className="kpi-number" style={{ fontSize: '1.75rem', fontWeight: 600, color: 'var(--text-main)', marginTop: '4px' }}>
                       {loadingOverview ? '—' : kpi.value}
                     </div>
                   </div>
@@ -853,28 +855,28 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-                <button type="button" onClick={() => { setActiveTab('doctors'); setShowCreateDoctor(true); }} style={{ padding: '10px 16px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFF', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <button type="button" onClick={() => { setActiveTab('doctors'); setShowCreateDoctor(true); }} className="btn-primary" style={{ padding: '9px 16px', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.84rem' }}>
                   <UserPlus size={15} /> Add Doctor
                 </button>
-                <button type="button" onClick={() => { setDocStatusFilter('pending'); setActiveTab('doctors'); }} style={{ padding: '10px 16px', borderRadius: '10px', border: 'none', background: '#0B2D3E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
+                <button type="button" onClick={() => { setDocStatusFilter('pending'); setActiveTab('doctors'); }} className="btn-accent" style={{ padding: '9px 16px', fontSize: '0.84rem' }}>
                   Review Doctor Approvals ({overview?.doctors?.pending ?? 0})
                 </button>
-                <button type="button" onClick={() => setActiveTab('library')} className="theme-card" style={{ padding: '10px 16px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
+                <button type="button" onClick={() => setActiveTab('library')} className="btn-secondary" style={{ padding: '9px 16px', fontSize: '0.84rem' }}>
                   Upload Medical Reference
                 </button>
-                <button type="button" onClick={() => setActiveTab('reports')} className="theme-card" style={{ padding: '10px 16px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: '#FFF', fontWeight: 700, cursor: 'pointer' }}>
+                <button type="button" onClick={() => setActiveTab('reports')} className="btn-secondary" style={{ padding: '9px 16px', fontSize: '0.84rem' }}>
                   View Reports
                 </button>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
-                <div className="theme-card" style={{ background: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-                  <h3 style={{ margin: '0 0 10px', fontSize: '1rem', fontWeight: 800 }}>Items Requiring Attention</h3>
+                <div className="theme-card" style={{ borderRadius: '12px', border: '1px solid var(--border-light)', padding: '18px' }}>
+                  <h3 style={{ margin: '0 0 10px', fontSize: '0.98rem', fontWeight: 600 }}>Items Requiring Attention</h3>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.84rem' }}>
-                    <div style={{ padding: '10px', borderRadius: '10px', background: '#FFFBEB', border: '1px solid #FDE68A' }}>
+                    <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'var(--warning-light)', border: '1px solid var(--border-light)', color: 'var(--warning)' }}>
                       <strong>{overview?.doctors?.pending ?? 0}</strong> Doctor account(s) awaiting credential verification
                     </div>
-                    <div style={{ padding: '10px', borderRadius: '10px', background: '#EFF6FF', border: '1px solid #BFDBFE' }}>
+                    <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'var(--primary-light)', border: '1px solid var(--border-light)', color: 'var(--primary)' }}>
                       <strong>{overview?.knowledgeBase?.awaitingReview ?? 0}</strong> Medical Reference(s) awaiting Reviewer approval
                     </div>
                   </div>

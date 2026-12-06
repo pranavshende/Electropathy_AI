@@ -327,10 +327,11 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
 
   return (
     <div
+      className="theme-card"
       style={{
-        backgroundColor: '#FFFFFF',
-        borderRadius: '16px',
-        border: '1px solid #E2E8F0',
+        backgroundColor: 'var(--bg-surface)',
+        borderRadius: '12px',
+        border: '1px solid var(--border-light)',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -341,9 +342,10 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
       {/* Header */}
       <div
         style={{
-          padding: '14px 18px',
-          backgroundColor: '#0B2D3E',
+          padding: '12px 16px',
+          backgroundColor: '#111C26',
           color: '#FFFFFF',
+          borderBottom: '1px solid rgba(255,255,255,0.08)',
           display: 'flex',
           flexWrap: 'wrap',
           justifyContent: 'space-between',
@@ -546,10 +548,10 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
               style={{
                 alignSelf: m.role === 'user' ? 'flex-end' : 'stretch',
                 maxWidth: m.role === 'user' ? '82%' : '100%',
-                backgroundColor: m.role === 'user' ? '#0F4C81' : '#F8FAFC',
-                color: m.role === 'user' ? '#FFFFFF' : '#0F172A',
-                border: m.role === 'user' ? 'none' : '1px solid #E2E8F0',
-                borderRadius: '14px',
+                backgroundColor: m.role === 'user' ? '#0F4C5C' : 'var(--bg-elevated)',
+                color: m.role === 'user' ? '#FFFFFF' : 'var(--text-main)',
+                border: m.role === 'user' ? 'none' : '1px solid var(--border-light)',
+                borderRadius: '12px',
                 padding: '12px 14px',
                 fontSize: '0.84rem',
               }}

@@ -200,136 +200,80 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   return (
     <div className="hero-container-responsive">
       <div className="hero-grid-responsive">
-        {/* LEFT COLUMN: CLINICAL CDSS BRIEFING */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              borderRadius: '999px',
-              border: '1px solid rgba(14, 165, 233, 0.3)',
-              backgroundColor: 'rgba(240, 249, 255, 0.85)',
-              padding: '6px 14px',
-              fontSize: '0.75rem',
-              fontWeight: 800,
-              color: '#0369A1',
-              backdropFilter: 'blur(8px)',
-              width: 'fit-content',
-            }}
-          >
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: '#0284C7' }} />
-            <span>DOCTOR &amp; CLINIC CLINICAL WORKSPACE</span>
+        {/* LEFT COLUMN: CLASSIC EDITORIAL CLINICAL BRIEFING */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '22px', paddingTop: '8px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--primary)' }}>
+            <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#2A6F68' }} />
+            <span>Doctor &amp; Clinic Clinical Workspace</span>
           </div>
 
           <div>
             <h1
+              className="font-editorial"
               style={{
-                fontSize: 'clamp(2rem, 4vw, 3.1rem)',
-                fontWeight: 900,
-                letterSpacing: '-0.03em',
-                color: '#090D16',
-                lineHeight: 1.1,
-                margin: '0 0 12px',
+                fontSize: 'clamp(2rem, 3.6vw, 2.85rem)',
+                fontWeight: 600,
+                color: 'var(--text-main)',
+                lineHeight: 1.15,
+                margin: '0 0 14px',
               }}
             >
-              {t.hero.title1} <br />
-              <span
-                style={{
-                  background: 'linear-gradient(135deg, #0284C7 0%, #00F2FE 50%, #00A896 100%)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                }}
-              >
-                Doctor &amp; Clinic Portal
-              </span>
+              {t.hero.title1}
+              <br />
+              <span style={{ color: 'var(--primary)' }}>Doctor &amp; Clinic Portal</span>
             </h1>
             <p
               style={{
                 fontSize: '0.92rem',
-                color: '#475569',
-                lineHeight: 1.6,
-                maxWidth: '560px',
+                color: 'var(--text-muted)',
+                lineHeight: 1.65,
+                maxWidth: '520px',
                 margin: 0,
               }}
             >
-              Evidence-grounded Electropathy &amp; clinical reference workspace built exclusively for verified doctors
-              and authorized clinic administrators. Differential support, longitudinal patient records,
-              and Doctor-approved treatment planning.
+              Calm, evidence-grounded Electropathy and clinical decision support built exclusively for verified
+              physicians and authorized clinic administrators. Differential guidance, longitudinal charting, and
+              clinician-approved care plans.
             </p>
           </div>
 
           <div
-            className="medical-dark-feature-card"
+            className="theme-card"
             style={{
-              borderRadius: '24px',
-              backgroundColor: '#090D16',
-              padding: '28px 24px',
-              color: '#FFFFFF',
-              boxShadow: '0 20px 40px -10px rgba(9, 13, 22, 0.4)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
+              borderRadius: '12px',
+              border: '1px solid var(--border-light)',
+              backgroundColor: 'var(--bg-surface)',
+              padding: '20px 22px',
             }}
           >
-            <div
-              style={{
-                fontSize: '0.7rem',
-                fontWeight: 800,
-                letterSpacing: '0.08em',
-                textTransform: 'uppercase',
-                color: '#38BDF8',
-                marginBottom: '8px',
-              }}
-            >
-              CLINICAL GOVERNANCE &amp; SECURITY
+            <div style={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#9A7B3E', marginBottom: '6px' }}>
+              Clinical Governance &amp; Privacy
             </div>
-            <h3
-              style={{
-                fontSize: '1.3rem',
-                fontWeight: 900,
-                letterSpacing: '-0.02em',
-                color: '#FFFFFF',
-                marginBottom: '10px',
-                lineHeight: 1.25,
-              }}
-            >
-              Strict Doctor-Only Access with 2FA Protection
+            <h3 style={{ fontSize: '1.02rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '8px' }}>
+              Clinician-Exclusive Access with 2FA Verification
             </h3>
-            <p
-              style={{
-                fontSize: '0.82rem',
-                color: '#94A3B8',
-                lineHeight: 1.5,
-                maxWidth: '520px',
-                marginBottom: '16px',
-              }}
-            >
-              Public patient registration is disabled. All accounts are provisioned and verified by clinic
-              administrators and protected with Password + BlackSMS 2FA authentication.
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.55, marginBottom: '14px' }}>
+              Independent patient sign-ups remain disabled. All doctor accounts are provisioned and credential-verified
+              by clinic administrators and secured with password + mobile verification code authentication.
             </p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', fontSize: '0.72rem', color: '#BAE6FD' }}>
-              <span style={{ padding: '5px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              <span className="classic-badge">
                 {language === 'hi' ? 'केवल डॉक्टरों के लिए' : language === 'mr' ? 'केवळ डॉक्टरांसाठी' : 'Doctor-Only Workspace'}
               </span>
-              <span style={{ padding: '5px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)' }}>
-                SMS 2FA Protected
-              </span>
-              <span style={{ padding: '5px 12px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)' }}>
-                Clinic Admin Verified
-              </span>
+              <span className="classic-badge">SMS 2FA Protected</span>
+              <span className="classic-badge">Admin Credential Verified</span>
             </div>
           </div>
         </div>
 
-        {/* RIGHT COLUMN: CLINICAL AUTH CARD */}
+        {/* RIGHT COLUMN: CLEAN PAPER AUTH CARD */}
         <div
-          className="medical-glass-card"
+          className="theme-card"
           style={{
-            borderRadius: '24px',
-            border: '1px solid rgba(186, 230, 253, 0.8)',
-            backgroundColor: 'rgba(255, 255, 255, 0.94)',
-            padding: '28px 24px',
-            boxShadow: '0 20px 45px -15px rgba(15, 23, 42, 0.08), 0 0 25px rgba(56, 189, 248, 0.08)',
-            backdropFilter: 'blur(24px)',
+            borderRadius: '12px',
+            border: '1px solid var(--border-light)',
+            backgroundColor: 'var(--bg-surface)',
+            padding: '26px 24px',
           }}
         >
           {/* Role Switcher: Doctor Portal vs Admin Portal */}
@@ -337,11 +281,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             style={{
               display: 'grid',
               gridTemplateColumns: '1fr 1fr',
-              backgroundColor: '#F1F5F9',
-              padding: '4px',
-              borderRadius: '12px',
-              marginBottom: '18px',
-              border: '1px solid #E2E8F0',
+              backgroundColor: 'var(--bg-subtle)',
+              padding: '3px',
+              borderRadius: '10px',
+              marginBottom: '20px',
+              border: '1px solid var(--border-light)',
             }}
           >
             <button
@@ -352,19 +296,18 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '8px',
-                padding: '9px 12px',
-                borderRadius: '9px',
-                fontSize: '0.84rem',
-                fontWeight: portal === 'doctor' ? 700 : 600,
-                color: portal === 'doctor' ? '#007A6B' : '#64748B',
-                backgroundColor: portal === 'doctor' ? '#FFFFFF' : 'transparent',
-                boxShadow: portal === 'doctor' ? '0 2px 8px rgba(0, 168, 150, 0.16)' : 'none',
-                border: portal === 'doctor' ? '1px solid #CCFBF1' : '1px solid transparent',
+                gap: '7px',
+                padding: '8px 10px',
+                borderRadius: '8px',
+                fontSize: '0.82rem',
+                fontWeight: portal === 'doctor' ? 700 : 500,
+                color: portal === 'doctor' ? 'var(--primary)' : 'var(--text-muted)',
+                backgroundColor: portal === 'doctor' ? 'var(--bg-surface)' : 'transparent',
+                border: portal === 'doctor' ? '1px solid var(--border-light)' : '1px solid transparent',
                 cursor: 'pointer',
               }}
             >
-              <Stethoscope size={16} color={portal === 'doctor' ? '#00A896' : '#94A3B8'} />
+              <Stethoscope size={15} color={portal === 'doctor' ? '#0F4C5C' : 'currentColor'} />
               <span>Doctor Sign In</span>
             </button>
 
@@ -376,25 +319,24 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '8px',
-                padding: '9px 12px',
-                borderRadius: '9px',
-                fontSize: '0.84rem',
-                fontWeight: portal === 'admin' ? 700 : 600,
-                color: portal === 'admin' ? '#0F4C81' : '#64748B',
-                backgroundColor: portal === 'admin' ? '#FFFFFF' : 'transparent',
-                boxShadow: portal === 'admin' ? '0 2px 8px rgba(15, 76, 129, 0.16)' : 'none',
-                border: portal === 'admin' ? '1px solid #BAE6FD' : '1px solid transparent',
+                gap: '7px',
+                padding: '8px 10px',
+                borderRadius: '8px',
+                fontSize: '0.82rem',
+                fontWeight: portal === 'admin' ? 700 : 500,
+                color: portal === 'admin' ? 'var(--primary)' : 'var(--text-muted)',
+                backgroundColor: portal === 'admin' ? 'var(--bg-surface)' : 'transparent',
+                border: portal === 'admin' ? '1px solid var(--border-light)' : '1px solid transparent',
                 cursor: 'pointer',
               }}
             >
-              <ShieldCheck size={16} color={portal === 'admin' ? '#0F4C81' : '#94A3B8'} />
+              <ShieldCheck size={15} color={portal === 'admin' ? '#0F4C5C' : 'currentColor'} />
               <span>Admin Portal</span>
             </button>
           </div>
 
-          <div style={{ textAlign: 'center', marginBottom: '16px' }}>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0F172A', marginBottom: '4px' }}>
+          <div style={{ textAlign: 'center', marginBottom: '18px' }}>
+            <h2 className="font-editorial" style={{ fontSize: '1.45rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: '4px' }}>
               {step === 'recovery'
                 ? 'Set New Password'
                 : step === 'credentials'
@@ -403,13 +345,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                     : 'System Administrator Sign In'
                   : '2FA Mobile Verification'}
             </h2>
-            <p style={{ color: '#64748B', fontSize: '0.78rem', margin: 0 }}>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', margin: 0 }}>
               {step === 'recovery'
                 ? 'Complete your single-use administrator-issued password recovery link.'
                 : step === 'credentials'
                   ? portal === 'doctor'
-                    ? 'Sign in with your verified credentials to access patient records and clinical tools.'
-                    : 'Administrative portal for doctor verification, medical library, and platform settings.'
+                    ? 'Sign in with your verified credentials to access patient charts and clinical tools.'
+                    : 'Operational portal for doctor verification, medical library, and platform governance.'
                   : `Enter the 6-digit verification code sent to ${maskedMobile}.`}
             </p>
           </div>

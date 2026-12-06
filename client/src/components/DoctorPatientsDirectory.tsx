@@ -124,7 +124,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
             <Users size={22} color="#0D9488" />
             <span>Patients ({total})</span>
           </h2>
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
             Manage your registered clinic patients, vitals, clinical history, and consultations
           </div>
         </div>
@@ -132,21 +132,16 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
         <button
           type="button"
           onClick={() => setShowRegisterModal(true)}
+          className="btn-primary"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: '8px',
-            padding: '10px 18px',
-            borderRadius: '10px',
-            border: 'none',
-            background: '#157A8C',
-            color: '#FFFFFF',
-            fontWeight: 700,
-            fontSize: '0.85rem',
-            cursor: 'pointer',
+            padding: '9px 16px',
+            fontSize: '0.84rem',
           }}
         >
-          <UserPlus size={16} />
+          <UserPlus size={15} />
           <span>+ Add Patient</span>
         </button>
       </div>
@@ -164,9 +159,8 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
           flexWrap: 'wrap',
           gap: '10px',
           marginBottom: '18px',
-          backgroundColor: '#FFFFFF',
           padding: '12px',
-          borderRadius: '14px',
+          borderRadius: '12px',
           border: '1px solid var(--border-light)',
         }}
       >
@@ -180,10 +174,10 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
             padding: '0 12px',
             borderRadius: '10px',
             border: '1px solid var(--border-medium)',
-            backgroundColor: 'var(--bg-page)',
+            backgroundColor: 'var(--bg-elevated)',
           }}
         >
-          <Search size={16} color="#64748B" />
+          <Search size={15} color="#5C6773" />
           <input
             type="text"
             placeholder="Search by patient name, patient ID (PAT-...), or phone..."
@@ -208,7 +202,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
             setGender(e.target.value);
             setPage(1);
           }}
-          style={{ width: '140px', padding: '9px 10px', borderRadius: '10px' }}
+          style={{ width: '140px', padding: '9px 10px' }}
         >
           <option value="all">All Genders</option>
           <option value="male">Male</option>
@@ -216,7 +210,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
           <option value="other">Other</option>
         </select>
 
-        <div style={{ display: 'flex', background: 'var(--bg-page)', padding: '3px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
+        <div style={{ display: 'flex', background: 'var(--bg-subtle)', padding: '3px', borderRadius: '10px', border: '1px solid var(--border-light)' }}>
           {(['active', 'archived'] as const).map((mode) => (
             <button
               key={mode}
@@ -227,12 +221,12 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
               }}
               style={{
                 padding: '6px 12px',
-                borderRadius: '8px',
+                borderRadius: '7px',
                 border: 'none',
                 fontSize: '0.78rem',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
-                background: archivedFilter === mode ? '#0B2D3E' : 'transparent',
+                background: archivedFilter === mode ? 'var(--primary)' : 'transparent',
                 color: archivedFilter === mode ? '#FFFFFF' : 'var(--text-muted)',
               }}
             >

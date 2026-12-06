@@ -488,12 +488,12 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
           ) : (
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>{patient.fullName}</h2>
-                <span style={{ padding: '3px 10px', borderRadius: '999px', background: '#E6F4F1', color: '#0F766E', fontSize: '0.74rem', fontWeight: 800 }}>
+                <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.55rem', fontWeight: 600 }}>{patient.fullName}</h2>
+                <span className="classic-badge font-mono-clinical" style={{ color: 'var(--primary)', fontWeight: 700 }}>
                   {patient.patientCode}
                 </span>
                 {!isArchived && (
-                  <button type="button" onClick={() => setEditingDemo(true)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#64748B' }} title="Amend basic info">
+                  <button type="button" onClick={() => setEditingDemo(true)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--text-muted)' }} title="Amend basic info">
                     <Edit2 size={14} />
                   </button>
                 )}
@@ -511,7 +511,8 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
             <button
               type="button"
               onClick={handleStartConsultation}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: '10px', border: 'none', background: '#157A8C', color: '#FFFFFF', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}
+              className="btn-primary"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', fontSize: '0.82rem' }}
             >
               <Stethoscope size={15} /> Start Consultation
             </button>
@@ -520,7 +521,8 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
             <button
               type="button"
               onClick={() => onAskAiAboutPatient(patient.id, consultations[0]?.id || null)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: '10px', border: 'none', background: '#0B2D3E', color: '#FFFFFF', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}
+              className="btn-accent"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', fontSize: '0.82rem' }}
             >
               <MessageSquareHeart size={15} /> Ask AI About Patient
             </button>
@@ -529,7 +531,8 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
             type="button"
             disabled={downloadingPdf}
             onClick={handleDownloadPatientPdf}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 12px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}
+            className="btn-secondary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 12px', fontSize: '0.8rem' }}
           >
             <Download size={14} /> {downloadingPdf ? 'Generating...' : 'Download Summary PDF'}
           </button>
@@ -537,7 +540,8 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
             <button
               type="button"
               onClick={() => setShowArchiveModal(true)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '9px 12px', borderRadius: '10px', border: '1px solid #FECACA', background: '#FEF2F2', color: '#991B1B', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}
+              className="btn-danger-outline"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '8px 12px', fontSize: '0.8rem' }}
             >
               <Archive size={14} /> Archive
             </button>
@@ -547,33 +551,24 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
 
       {/* Allergy Critical Alert Banner */}
       {patient.allergies && patient.allergies.length > 0 && (
-        <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: '0.82rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ padding: '10px 14px', borderRadius: '10px', background: 'var(--danger-light)', border: '1px solid var(--danger-border)', color: 'var(--danger)', fontSize: '0.82rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <AlertTriangle size={16} />
           <span>Known Allergies: {patient.allergies.map((a) => `${a.allergen} (${a.severity || 'moderate'})`).join(' • ')}</span>
         </div>
       )}
 
-      {actionError && <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#FEE2E2', color: '#991B1B', fontSize: '0.82rem' }}>{actionError}</div>}
-      {actionSuccess && <div style={{ padding: '10px 14px', borderRadius: '10px', background: '#DEF7EC', color: '#03543F', fontSize: '0.82rem' }}>{actionSuccess}</div>}
+      {actionError && <div style={{ padding: '10px 14px', borderRadius: '10px', background: 'var(--danger-light)', border: '1px solid var(--danger-border)', color: 'var(--danger)', fontSize: '0.82rem' }}>{actionError}</div>}
+      {actionSuccess && <div style={{ padding: '10px 14px', borderRadius: '10px', background: 'var(--success-light)', color: 'var(--success)', fontSize: '0.82rem' }}>{actionSuccess}</div>}
 
-      {/* 8-Tab Horizontal Navigation Bar */}
-      <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '4px' }}>
+      {/* 8-Tab Classic Underline Navigation Bar */}
+      <div className="classic-tabs" style={{ overflowX: 'auto' }}>
         {PROFILE_TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setActiveTab(t.id)}
-            style={{
-              padding: '8px 14px',
-              borderRadius: '10px',
-              border: '1px solid var(--border-medium)',
-              background: activeTab === t.id ? '#0B2D3E' : 'var(--bg-surface)',
-              color: activeTab === t.id ? '#FFFFFF' : 'var(--text-main)',
-              fontWeight: 700,
-              fontSize: '0.8rem',
-              whiteSpace: 'nowrap',
-              cursor: 'pointer',
-            }}
+            className={`classic-tab ${activeTab === t.id ? 'active' : ''}`}
+            style={{ whiteSpace: 'nowrap' }}
           >
             {t.label}
           </button>

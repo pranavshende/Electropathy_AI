@@ -123,38 +123,42 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
   return (
     <div style={{ maxWidth: '1240px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* Welcome Header */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: '12px', paddingBottom: '6px', borderBottom: '1px solid var(--border-subtle)' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-main)' }}>
+          <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.75rem', fontWeight: 600, color: 'var(--text-main)' }}>
             Welcome, {greetingName}
           </h2>
           <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-            Here&apos;s what&apos;s happening in your clinic today.
+            Overview of active patients, visits, follow-ups, and clinical assistant activity.
           </div>
         </div>
         <button
           type="button"
           onClick={loadDashboard}
-          className="theme-card"
+          className="btn-secondary"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
             padding: '8px 14px',
-            borderRadius: '10px',
-            border: '1px solid var(--border-medium)',
-            background: '#FFFFFF',
-            cursor: 'pointer',
             fontSize: '0.8rem',
-            fontWeight: 600,
           }}
         >
           <RefreshCw size={14} /> Refresh
         </button>
       </div>
 
-      {/* 4 Clean KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px' }}>
+      {/* Unified 4-KPI Classic Summary Strip */}
+      <div
+        className="theme-card"
+        style={{
+          borderRadius: '12px',
+          border: '1px solid var(--border-light)',
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+          overflow: 'hidden',
+        }}
+      >
         {[
           { label: 'Total active patients', value: loading ? '—' : data?.kpis?.totalPatients ?? 0, onClick: () => onNavigateTab('patients') },
           { label: "Today's consultations", value: loading ? '—' : data?.kpis?.todaysConsultations ?? 0, onClick: () => onNavigateTab('consultations') },
@@ -174,118 +178,95 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
           <div
             key={i}
             onClick={card.onClick}
-            className="theme-card"
             style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: '14px',
-              padding: '16px 18px',
-              border: '1px solid var(--border-light)',
+              padding: '18px 20px',
+              borderRight: i < 3 ? '1px solid var(--border-subtle)' : 'none',
               cursor: 'pointer',
+              transition: 'background 0.15s ease',
             }}
           >
-            <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)' }}>{card.label}</div>
-            <div style={{ fontSize: '1.85rem', fontWeight: 800, color: '#0B2D3E', marginTop: '4px' }}>{card.value}</div>
+            <div style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{card.label}</div>
+            <div className="kpi-number" style={{ fontSize: '1.9rem', fontWeight: 600, color: 'var(--text-main)', marginTop: '6px' }}>{card.value}</div>
           </div>
         ))}
       </div>
 
       {/* Quick Actions */}
       <div>
-        <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-main)', marginBottom: '10px' }}>Quick actions</div>
+        <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>Quick Actions</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
           <button
             type="button"
             onClick={() => setShowRegisterModal(true)}
+            className="btn-primary"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '7px',
-              padding: '10px 18px',
-              borderRadius: '10px',
-              border: 'none',
-              background: '#157A8C',
-              color: '#FFFFFF',
-              fontWeight: 700,
+              padding: '9px 16px',
               fontSize: '0.84rem',
-              cursor: 'pointer',
             }}
           >
-            <UserPlus size={16} /> + Add patient
+            <UserPlus size={15} /> + Add patient
           </button>
           <button
             type="button"
             onClick={() => setShowStartConsultModal(true)}
+            className="btn-accent"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '7px',
-              padding: '10px 18px',
-              borderRadius: '10px',
-              border: 'none',
-              background: '#0F4C5C',
-              color: '#FFFFFF',
-              fontWeight: 700,
+              padding: '9px 16px',
               fontSize: '0.84rem',
-              cursor: 'pointer',
             }}
           >
-            <Stethoscope size={16} /> Start consultation
+            <Stethoscope size={15} /> Start consultation
           </button>
           <button
             type="button"
             onClick={() => onNavigateTab('ai_assistant')}
+            className="btn-secondary"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '7px',
-              padding: '10px 18px',
-              borderRadius: '10px',
-              border: 'none',
-              background: '#0B2D3E',
-              color: '#FFFFFF',
-              fontWeight: 700,
+              padding: '9px 16px',
               fontSize: '0.84rem',
-              cursor: 'pointer',
             }}
           >
-            <MessageSquareHeart size={16} /> Ask AI Assistant
+            <MessageSquareHeart size={15} color="#0F4C5C" /> Ask AI Assistant
           </button>
           <button
             type="button"
             onClick={() => onNavigateTab('appointments')}
-            className="theme-card"
+            className="btn-secondary"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '7px',
-              padding: '10px 16px',
-              borderRadius: '10px',
-              border: '1px solid var(--border-medium)',
-              background: '#FFFFFF',
-              color: 'var(--text-main)',
-              fontWeight: 700,
+              padding: '9px 16px',
               fontSize: '0.84rem',
-              cursor: 'pointer',
             }}
           >
-            <CalendarClock size={16} color="#0F4C81" /> Schedule Appointment
+            <CalendarClock size={15} color="#0F4C5C" /> Schedule Appointment
           </button>
         </div>
       </div>
 
       {/* Main 2-Column Content Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px', alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '18px', alignItems: 'start' }}>
         {/* Left Column: Recent Patients & Recent Consultations */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div className="theme-card" style={{ backgroundColor: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800 }}>Recent patients</h3>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          <div className="theme-card" style={{ borderRadius: '12px', border: '1px solid var(--border-light)', padding: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', paddingBottom: '8px', borderBottom: '1px solid var(--border-subtle)' }}>
+              <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 600 }}>Recent patients</h3>
               <button
                 type="button"
                 onClick={() => onNavigateTab('patients')}
-                style={{ background: 'none', border: 'none', color: '#0D9488', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}
+                style={{ background: 'none', border: 'none', color: 'var(--primary)', fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}
               >
-                View all
+                View all →
               </button>
             </div>
 
@@ -298,8 +279,8 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
                 No patients registered yet. Click <strong>+ Add patient</strong> to register your first patient.
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {recentPatients.slice(0, 5).map((p: any) => {
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                {recentPatients.slice(0, 5).map((p: any, idx: number) => {
                   const initials = (p.fullName || 'P').split(/\s+/).slice(0, 2).map((x: string) => x[0]?.toUpperCase()).join('');
                   const lastVisit = p.consultations?.[0]?.visitDate
                     ? `Last visit ${new Date(p.consultations[0].visitDate).toLocaleDateString()}`
@@ -312,23 +293,22 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        padding: '10px 12px',
-                        borderRadius: '10px',
-                        border: '1px solid var(--border-light)',
+                        padding: '10px 4px',
+                        borderBottom: idx < Math.min(recentPatients.length, 5) - 1 ? '1px solid var(--border-subtle)' : 'none',
                         cursor: 'pointer',
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{ width: '34px', height: '34px', borderRadius: '50%', background: '#E6F4F1', color: '#0F766E', fontWeight: 800, fontSize: '0.76rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'var(--primary-light)', color: 'var(--primary)', fontWeight: 700, fontSize: '0.74rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           {initials}
                         </div>
                         <div>
-                          <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>{p.fullName}</div>
-                          <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{lastVisit}</div>
+                          <div style={{ fontWeight: 600, fontSize: '0.875rem', color: 'var(--text-main)' }}>{p.fullName}</div>
+                          <div className="font-mono-clinical" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{lastVisit}</div>
                         </div>
                       </div>
-                      <span style={{ fontSize: '0.78rem', color: '#0D9488', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
-                        View profile <ChevronRight size={14} />
+                      <span style={{ fontSize: '0.76rem', color: 'var(--primary)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+                        View chart <ChevronRight size={14} />
                       </span>
                     </div>
                   );
@@ -337,15 +317,15 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
             )}
           </div>
 
-          <div className="theme-card" style={{ backgroundColor: '#FFFFFF', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800 }}>Recent consultations</h3>
+          <div className="theme-card" style={{ borderRadius: '12px', border: '1px solid var(--border-light)', padding: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', paddingBottom: '8px', borderBottom: '1px solid var(--border-subtle)' }}>
+              <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 600 }}>Recent consultations</h3>
               <button
                 type="button"
                 onClick={() => onNavigateTab('consultations')}
-                style={{ background: 'none', border: 'none', color: '#0D9488', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}
+                style={{ background: 'none', border: 'none', color: 'var(--primary)', fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}
               >
-                View all
+                View all →
               </button>
             </div>
             {(!data?.recentConsultations || data.recentConsultations.length === 0) ? (
@@ -353,8 +333,8 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
                 No consultations recorded yet.
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {data.recentConsultations.slice(0, 5).map((c) => (
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                {data.recentConsultations.slice(0, 5).map((c, idx) => (
                   <div
                     key={c.id}
                     onClick={() => openConsultation(c.id)}
@@ -362,20 +342,19 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      padding: '10px 12px',
-                      borderRadius: '10px',
-                      border: '1px solid var(--border-light)',
+                      padding: '10px 4px',
+                      borderBottom: idx < Math.min(data.recentConsultations.length, 5) - 1 ? '1px solid var(--border-subtle)' : 'none',
                       cursor: 'pointer',
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>{c.patient?.fullName || 'Patient'}</div>
+                      <div style={{ fontWeight: 600, fontSize: '0.86rem', color: 'var(--text-main)' }}>{c.patient?.fullName || 'Patient'}</div>
                       <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
                         {c.chiefComplaint || 'Clinical visit'} • {new Date(c.visitDate).toLocaleDateString()}
                       </div>
                     </div>
-                    <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '3px 8px', borderRadius: '999px', background: c.status === 'completed' ? '#D1FAE5' : '#E0F2FE', color: c.status === 'completed' ? '#047857' : '#0369A1' }}>
-                      {c.status === 'completed' ? 'Completed' : 'In Progress'}
+                    <span className="classic-badge" style={{ color: c.status === 'completed' ? 'var(--success)' : 'var(--primary)' }}>
+                      ● {c.status === 'completed' ? 'Completed' : 'In Progress'}
                     </span>
                   </div>
                 ))}
@@ -385,35 +364,30 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
         </div>
 
         {/* Right Column: AI Clinical Assistant Card, Follow-Ups, Recent AI Conversations & Reminders */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
           <div
             className="theme-card"
             style={{
-              backgroundColor: '#E6F4F1',
-              borderRadius: '14px',
-              border: '1px solid #B2DFDB',
+              borderRadius: '12px',
+              border: '1px solid var(--border-light)',
+              borderTop: '3px solid var(--primary)',
               padding: '20px',
             }}
           >
-            <h3 style={{ margin: '0 0 6px', fontSize: '1.02rem', fontWeight: 800, color: '#0B2D3E' }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: '1rem', fontWeight: 600, color: 'var(--text-main)' }}>
               AI Clinical Assistant
             </h3>
-            <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: '#334155', lineHeight: 1.45 }}>
-              Ask a general clinical question, explore Electropathy treatment references, or open patient-specific differential support.
+            <p style={{ margin: '0 0 14px', fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+              Ask a general medical reference question, explore Electropathy formulations, or launch patient-scoped differential support.
             </p>
             <button
               type="button"
               onClick={() => onNavigateTab('ai_assistant')}
+              className="btn-primary"
               style={{
                 width: '100%',
-                padding: '10px 16px',
-                borderRadius: '10px',
-                border: 'none',
-                background: '#157A8C',
-                color: '#FFFFFF',
-                fontWeight: 700,
-                fontSize: '0.86rem',
-                cursor: 'pointer',
+                padding: '9px 16px',
+                fontSize: '0.84rem',
               }}
             >
               Start conversation

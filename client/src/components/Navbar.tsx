@@ -1,7 +1,8 @@
 import React from 'react';
-import { Activity, Stethoscope } from 'lucide-react';
+import { Activity, Stethoscope, Sun, Moon } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { Language } from '../i18n/translations';
+import { useTheme } from './ThemeContext';
 
 interface NavbarProps {
   currentLang: string;
@@ -10,6 +11,7 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ currentLang, onLanguageChange }) => {
   const { language, setLanguage } = useTranslation();
+  const { theme, toggleTheme } = useTheme();
 
   const handleLangSelect = (lang: Language) => {
     setLanguage(lang);
@@ -21,43 +23,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentLang, onLanguageChange })
   return (
     <header className="nav-header">
       <div className="nav-capsule">
-        {/* Brand Logo */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            flexShrink: 0,
-            userSelect: 'none',
-          }}
-        >
+        {/* Classic Brand Wordmark */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0, userSelect: 'none' }}>
           <div className="nav-logo-icon">
-            <Activity size={18} />
-            <span
-              style={{
-                position: 'absolute',
-                bottom: '-1px',
-                right: '-1px',
-                width: '9px',
-                height: '9px',
-                borderRadius: '50%',
-                backgroundColor: '#10B981',
-                border: '1.5px solid #FFFFFF',
-              }}
-            />
+            <Activity size={17} />
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span className="nav-logo-text">
-              {activeLanguage === 'hi' ? 'इलेक्ट्रोपैथी' : activeLanguage === 'mr' ? 'इलेक्ट्रोपॅथी' : 'Electropathy'}
-              <span
-                style={{
-                  background: 'linear-gradient(135deg, #0284C7 0%, #00A896 100%)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                }}
-              >
-                {activeLanguage === 'en' ? 'AI' : ' एआई'}
+              {activeLanguage === 'hi' ? 'इलेक्ट्रोपैथी' : activeLanguage === 'mr' ? 'इलेक्ट्रोपॅथी' : 'Electropathy'}{' '}
+              <span style={{ color: 'var(--primary)' }}>
+                {activeLanguage === 'en' ? 'AI' : 'एआई'}
               </span>
             </span>
 
@@ -66,28 +42,44 @@ export const Navbar: React.FC<NavbarProps> = ({ currentLang, onLanguageChange })
         </div>
 
         {/* Access Notice */}
-        <div className="hide-on-mobile" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div
+        <div className="hide-on-mobile" style={{ alignItems: 'center', gap: '8px' }}>
+          <span
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              borderRadius: '999px',
-              backgroundColor: 'rgba(240, 249, 255, 0.9)',
-              border: '1px solid #BAE6FD',
-              padding: '5px 12px',
-              fontSize: '0.72rem',
-              fontWeight: 700,
-              color: '#0369A1',
+              fontSize: '0.74rem',
+              fontWeight: 500,
+              color: 'var(--text-muted)',
             }}
           >
-            <Stethoscope size={12} color="#0284C7" />
-            <span>Authorized Doctors &amp; Admins Only</span>
-          </div>
+            <Stethoscope size={13} color="#0F4C5C" />
+            <span>Authorized Doctors &amp; Clinic Administrators Only</span>
+          </span>
         </div>
 
-        {/* Language Selector */}
+        {/* Theme & Language Controls */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '32px',
+              height: '32px',
+              borderRadius: '8px',
+              border: '1px solid var(--border-light)',
+              background: 'var(--bg-elevated)',
+              color: 'var(--text-muted)',
+              cursor: 'pointer',
+            }}
+          >
+            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+
           <div className="nav-lang-switcher">
             {(['en', 'hi', 'mr'] as const).map((lang) => {
               const isSelected = activeLanguage === lang;

@@ -122,18 +122,18 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
 
   return (
     <div style={{ maxWidth: '1240px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: '12px', paddingBottom: '6px', borderBottom: '1px solid var(--border-subtle)' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <CalendarClock size={22} color="#0D9488" />
-            <span>Appointments & Follow-ups</span>
+          <h2 className="font-editorial" style={{ margin: 0, fontSize: '1.55rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <CalendarClock size={20} color="#0F4C5C" />
+            <span>Appointments &amp; Follow-ups</span>
           </h2>
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
             Manage clinic visits, follow-up reminders, rescheduling, and completion tracking
           </div>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', background: '#FFFFFF', borderRadius: '10px', border: '1px solid var(--border-medium)', padding: '2px' }} className="theme-card">
+          <div style={{ display: 'flex', background: 'var(--bg-subtle)', borderRadius: '10px', border: '1px solid var(--border-light)', padding: '2px' }}>
             <button
               type="button"
               onClick={() => setViewMode('list')}
@@ -142,11 +142,11 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
                 alignItems: 'center',
                 gap: '5px',
                 padding: '6px 12px',
-                borderRadius: '8px',
+                borderRadius: '7px',
                 border: 'none',
-                background: viewMode === 'list' ? '#0B2D3E' : 'transparent',
+                background: viewMode === 'list' ? 'var(--primary)' : 'transparent',
                 color: viewMode === 'list' ? '#FFFFFF' : 'var(--text-muted)',
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: '0.78rem',
                 cursor: 'pointer',
               }}
@@ -161,11 +161,11 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
                 alignItems: 'center',
                 gap: '5px',
                 padding: '6px 12px',
-                borderRadius: '8px',
+                borderRadius: '7px',
                 border: 'none',
-                background: viewMode === 'calendar' ? '#0B2D3E' : 'transparent',
+                background: viewMode === 'calendar' ? 'var(--primary)' : 'transparent',
                 color: viewMode === 'calendar' ? '#FFFFFF' : 'var(--text-muted)',
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: '0.78rem',
                 cursor: 'pointer',
               }}
@@ -176,29 +176,24 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
           <button
             type="button"
             onClick={loadData}
-            className="theme-card"
-            style={{ padding: '8px 12px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: '#FFFFFF', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.8rem', fontWeight: 600 }}
+            className="btn-secondary"
+            style={{ padding: '8px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.8rem' }}
           >
             <RefreshCw size={14} /> Refresh
           </button>
           <button
             type="button"
             onClick={() => setShowScheduleModal(true)}
+            className="btn-primary"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              padding: '9px 16px',
-              borderRadius: '10px',
-              border: 'none',
-              background: '#0F766E',
-              color: '#FFFFFF',
-              fontWeight: 700,
+              padding: '8px 16px',
               fontSize: '0.84rem',
-              cursor: 'pointer',
             }}
           >
-            <Plus size={16} /> Schedule Appointment
+            <Plus size={15} /> Schedule Appointment
           </button>
         </div>
       </div>
@@ -224,12 +219,12 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
             type="button"
             onClick={() => setFilter(tab.id)}
             style={{
-              padding: '7px 14px',
+              padding: '6px 13px',
               borderRadius: '999px',
-              border: '1px solid var(--border-medium)',
-              background: filter === tab.id ? '#0F4C81' : 'var(--bg-surface)',
+              border: `1px solid ${filter === tab.id ? 'var(--primary)' : 'var(--border-light)'}`,
+              background: filter === tab.id ? 'var(--primary)' : 'var(--bg-surface)',
               color: filter === tab.id ? '#FFFFFF' : 'var(--text-main)',
-              fontWeight: 700,
+              fontWeight: 600,
               fontSize: '0.78rem',
               cursor: 'pointer',
             }}

@@ -158,13 +158,28 @@ export class DatasetIngestionService {
       return rows;
     }
 
-    // Fallback plain text / PDF text extraction (chunked into ~800 char segments)
+    // Overlapping sliding window chunker for plain text / Markdown / OCR text (~750 chars, 120 char overlap)
     const rawText = buffer.toString('utf-8').replace(/\r\n/g, '\n');
     const paragraphs = rawText
       .split(/\n{2,}/)
       .map((p) => p.trim())
       .filter((p) => p.length > 20);
-    return paragraphs.map((p) => ({ content: p.slice(0, 1200) }));
+    const chunks: Array<{ content: string; category?: string; metadata?: any }> = [];
+    for (const para of paragraphs) {
+      if (para.length <= 900) {
+        chunks.push({ content: para });
+        continue;
+      }
+      let start = 0;
+      while (start < para.length) {
+        const end = Math.min(para.length, start + 750);
+        const slice = para.slice(start, end).trim();
+        if (slice.length > 30) chunks.push({ content: slice });
+        if (end >= para.length) break;
+        start += 630; // 120-char overlap preserves cross-boundary context
+      }
+    }
+    return chunks;
   }
 
   /**

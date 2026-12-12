@@ -1,9 +1,16 @@
 import axios from 'axios';
 import crypto from 'crypto';
 import { prisma } from '../db/prisma.js';
-import { CORE_ELECTROPATHY_REMEDIES, SPG_BOTANICAL_FORMULATIONS } from '../data/electropathy/index.js';
-import { DOCTOR_APPROVED_DATASET } from './knowledgeData.js';
+import { SPG_BOTANICAL_FORMULATIONS } from '../data/electropathy/index.js';
 import { multilingualNlpService } from './multilingualNlpService.js';
+import { DISEASES_CORPUS_CHUNKS, SYMPTOMS_CORPUS_CHUNKS, StructuredClinicalChunkSpec } from '../data/clinical/diseasesSymptomsCorpus.js';
+import { DIAGNOSTIC_CRITERIA_CORPUS_CHUNKS, INVESTIGATIONS_CORPUS_CHUNKS } from '../data/clinical/diagnosticsLabsCorpus.js';
+import {
+  CLINICAL_GUIDELINES_CORPUS_CHUNKS,
+  CONTRAINDICATIONS_CORPUS_CHUNKS,
+  EMERGENCY_RED_FLAGS_CORPUS_CHUNKS,
+} from '../data/clinical/guidelinesSafetyCorpus.js';
+import { ELECTROPATHY_LITERATURE_CORPUS_CHUNKS } from '../data/clinical/electropathyCorpus.js';
 
 export const KNOWLEDGE_COLLECTIONS = [
   'diseases_conditions',
@@ -38,6 +45,8 @@ const STOPWORDS = new Set([
   'has', 'have', 'he', 'how', 'if', 'in', 'into', 'is', 'it', 'its', 'may', 'might', 'nor', 'not',
   'of', 'on', 'or', 'should', 'that', 'the', 'their', 'then', 'there', 'these', 'this', 'those',
   'to', 'was', 'were', 'what', 'when', 'where', 'which', 'who', 'why', 'will', 'with', 'would',
+  'clinical', 'condition', 'conditions', 'disease', 'diseases', 'existent', 'medical', 'non',
+  'patient', 'patients', 'syndrome',
 ]);
 
 export interface CitationValidationResult {
@@ -51,7 +60,7 @@ const EMBEDDING_DIM = 768;
 export class RagService {
   private externalEmbedDisabledUntil = 0;
   private consecutiveEmbedFailures = 0;
-  private queryEmbeddingCache: Map<string, number[]> = new Map();
+  private queryEmbeddingCache: Map<string, { vector: number[]; embeddingModel: 'gemini-embedding-001' | 'deterministic-fallback' }> = new Map();
   private readonly MAX_EMBED_CACHE = 500;
 
   invalidateCache(): void {
@@ -59,11 +68,13 @@ export class RagService {
   }
 
   /**
-   * Generates a 768-dim embedding via Gemini embedding API with cache, fast circuit-breaker + deterministic fallback.
+   * Generates a 768-dim embedding + model tag via Gemini embedding API with cache, retry, & deterministic fallback.
    */
-  async generateEmbedding(text: string): Promise<number[]> {
+  async generateEmbeddingWithMeta(
+    text: string
+  ): Promise<{ vector: number[]; embeddingModel: 'gemini-embedding-001' | 'deterministic-fallback' }> {
     const clean = text.trim().slice(0, 4000);
-    if (!clean) return this.deterministicEmbedding('');
+    if (!clean) return { vector: this.deterministicEmbedding(''), embeddingModel: 'deterministic-fallback' };
 
     const cacheKey = crypto.createHash('sha1').update(clean).digest('hex');
     const cached = this.queryEmbeddingCache.get(cacheKey);
@@ -72,37 +83,142 @@ export class RagService {
     const apiKey = (process.env.GEMINI_API_KEY || process.env.Gemini_API_KEY || '').trim();
 
     if (apiKey && process.env.NODE_ENV !== 'test' && Date.now() > this.externalEmbedDisabledUntil) {
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${apiKey}`;
-        const res = await axios.post(
-          url,
-          {
-            model: 'models/gemini-embedding-001',
-            content: { parts: [{ text: clean }] },
-            outputDimensionality: EMBEDDING_DIM,
-          },
-          { timeout: 6000 }
-        );
-        const values = res.data?.embedding?.values;
-        if (Array.isArray(values) && values.length === EMBEDDING_DIM) {
-          this.consecutiveEmbedFailures = 0;
-          if (this.queryEmbeddingCache.size >= this.MAX_EMBED_CACHE) {
-            const firstKey = this.queryEmbeddingCache.keys().next().value;
-            if (firstKey) this.queryEmbeddingCache.delete(firstKey);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${apiKey}`;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const res = await axios.post(
+            url,
+            {
+              model: 'models/gemini-embedding-001',
+              content: { parts: [{ text: clean }] },
+              outputDimensionality: EMBEDDING_DIM,
+            },
+            { timeout: 10000 }
+          );
+          const values = res.data?.embedding?.values;
+          if (Array.isArray(values) && values.length === EMBEDDING_DIM) {
+            this.consecutiveEmbedFailures = 0;
+            const entry = { vector: values, embeddingModel: 'gemini-embedding-001' as const };
+            if (this.queryEmbeddingCache.size >= this.MAX_EMBED_CACHE) {
+              const firstKey = this.queryEmbeddingCache.keys().next().value;
+              if (firstKey) this.queryEmbeddingCache.delete(firstKey);
+            }
+            this.queryEmbeddingCache.set(cacheKey, entry);
+            return entry;
           }
-          this.queryEmbeddingCache.set(cacheKey, values);
-          return values;
-        }
-      } catch {
-        this.consecutiveEmbedFailures += 1;
-        // Trip circuit-breaker for 2 minutes only after 3 consecutive failures
-        if (this.consecutiveEmbedFailures >= 3) {
-          this.externalEmbedDisabledUntil = Date.now() + 2 * 60 * 1000;
+        } catch {
+          if (attempt < 2) {
+            await new Promise((r) => setTimeout(r, attempt === 0 ? 700 : 1800));
+            continue;
+          }
+          this.consecutiveEmbedFailures += 1;
+          if (this.consecutiveEmbedFailures >= 6) {
+            this.externalEmbedDisabledUntil = Date.now() + 10 * 1000;
+          }
         }
       }
     }
 
-    return this.deterministicEmbedding(clean);
+    return { vector: this.deterministicEmbedding(clean), embeddingModel: 'deterministic-fallback' };
+  }
+
+  /**
+   * Batch-embeds multiple texts using Gemini `batchEmbedContents` with retry/backoff to prevent rate-limit fallback.
+   */
+  async generateEmbeddingsBatch(
+    texts: string[]
+  ): Promise<Array<{ vector: number[]; embeddingModel: 'gemini-embedding-001' | 'deterministic-fallback' }>> {
+    const apiKey = (process.env.GEMINI_API_KEY || process.env.Gemini_API_KEY || '').trim();
+    const cleaned = texts.map((t) => t.trim().slice(0, 4000));
+    const results: Array<{ vector: number[]; embeddingModel: 'gemini-embedding-001' | 'deterministic-fallback' }> = new Array(
+      cleaned.length
+    );
+
+    if (!apiKey || process.env.NODE_ENV === 'test') {
+      return cleaned.map((t) => ({ vector: this.deterministicEmbedding(t), embeddingModel: 'deterministic-fallback' as const }));
+    }
+
+    const BATCH_SIZE = 20;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents?key=${apiKey}`;
+
+    for (let start = 0; start < cleaned.length; start += BATCH_SIZE) {
+      const slice = cleaned.slice(start, start + BATCH_SIZE);
+      let batchSuccess = false;
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const res = await axios.post(
+            url,
+            {
+              requests: slice.map((text) => ({
+                model: 'models/gemini-embedding-001',
+                content: { parts: [{ text: text || 'clinical knowledge' }] },
+                outputDimensionality: EMBEDDING_DIM,
+              })),
+            },
+            { timeout: 30000 }
+          );
+          const embeddings = res.data?.embeddings;
+          if (Array.isArray(embeddings) && embeddings.length === slice.length) {
+            for (let i = 0; i < slice.length; i++) {
+              const vals = embeddings[i]?.values;
+              if (Array.isArray(vals) && vals.length === EMBEDDING_DIM) {
+                results[start + i] = { vector: vals, embeddingModel: 'gemini-embedding-001' };
+              } else {
+                results[start + i] = {
+                  vector: this.deterministicEmbedding(slice[i]!),
+                  embeddingModel: 'deterministic-fallback',
+                };
+              }
+            }
+            this.consecutiveEmbedFailures = 0;
+            this.externalEmbedDisabledUntil = 0;
+            batchSuccess = true;
+            break;
+          }
+        } catch {
+          if (attempt < 2) {
+            await new Promise((r) => setTimeout(r, attempt === 0 ? 1200 : 2800));
+          }
+        }
+      }
+
+      if (!batchSuccess) {
+        for (let i = 0; i < slice.length; i++) {
+          results[start + i] = {
+            vector: this.deterministicEmbedding(slice[i]!),
+            embeddingModel: 'deterministic-fallback',
+          };
+        }
+      }
+
+      if (start + BATCH_SIZE < cleaned.length) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
+
+    return results;
+  }
+
+  async indexChunksBatch(items: Array<{ id: string; content: string }>): Promise<void> {
+    if (items.length === 0) return;
+    const embeddings = await this.generateEmbeddingsBatch(items.map((item) => item.content));
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]!;
+      const emb = embeddings[i]!;
+      const vecLiteral = `[${emb.vector.join(',')}]`;
+      await prisma.$executeRawUnsafe(
+        `UPDATE knowledge_chunks SET embedding = $1::vector, metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('embeddingModel', $3::text) WHERE id = $2`,
+        vecLiteral,
+        item.id,
+        emb.embeddingModel
+      );
+    }
+  }
+
+  async generateEmbedding(text: string): Promise<number[]> {
+    const res = await this.generateEmbeddingWithMeta(text);
+    return res.vector;
   }
 
   /**
@@ -133,12 +249,13 @@ export class RagService {
   }
 
   async indexChunkEmbedding(chunkId: string, content: string): Promise<void> {
-    const vec = await this.generateEmbedding(content);
-    const vecLiteral = `[${vec.join(',')}]`;
+    const { vector, embeddingModel } = await this.generateEmbeddingWithMeta(content);
+    const vecLiteral = `[${vector.join(',')}]`;
     await prisma.$executeRawUnsafe(
-      `UPDATE knowledge_chunks SET embedding = $1::vector WHERE id = $2`,
+      `UPDATE knowledge_chunks SET embedding = $1::vector, metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('embeddingModel', $3::text) WHERE id = $2`,
       vecLiteral,
-      chunkId
+      chunkId,
+      embeddingModel
     );
   }
 
@@ -157,18 +274,12 @@ export class RagService {
     const limit = Math.min(20, options?.limit || 6);
     const nlp = multilingualNlpService.expandQuery(query);
     const expandedQuery = `${query} ${nlp.normalizedEnglishQuery} ${nlp.searchKeywords.join(' ')}`.trim();
-    const queryVec = await this.generateEmbedding(expandedQuery);
+    const { vector: queryVec, embeddingModel: queryEmbedModel } = await this.generateEmbeddingWithMeta(expandedQuery);
     const vecLiteral = `[${queryVec.join(',')}]`;
 
     const allowedStatuses = options?.includeUnvalidatedSpg
       ? ['verified', 'transcribed_unvalidated']
       : ['verified'];
-
-    const collectionFilterSql =
-      options?.collectionTypes && options.collectionTypes.length > 0
-        ? `AND kc.collection_or_type_match`
-        : '';
-    void collectionFilterSql;
 
     // Extract meaningful non-stopword clinical tokens & remedy codes (e.g., s1, c10, ven1, 140/90)
     const rawTokens = expandedQuery
@@ -182,14 +293,25 @@ export class RagService {
       new Set(
         query
           .toLowerCase()
-          .replace(/[^a-z0-9/\u0900-\u097f\s-]/g, ' ')
+          .replace(/[^a-z0-9/\u0900-\u097f\s.-]/g, ' ')
           .split(/[\s/]+/)
           .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
       )
     );
-    const orTsQuery = kwTokens.map((t) => t.replace(/[^a-z0-9]/g, '')).filter((t) => t.length >= 2).join(' | ');
+    const englishTsQuery = kwTokens.map((t) => t.replace(/[^a-z0-9]/g, '')).filter((t) => t.length >= 2).join(' | ');
+    const simpleTsQuery = Array.from(
+      new Set(
+        expandedQuery
+          .toLowerCase()
+          .replace(/[^a-z0-9\u0900-\u097f\s]/g, ' ')
+          .split(/\s+/)
+          .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
+      )
+    )
+      .slice(0, 22)
+      .join(' | ');
 
-    // Execute Semantic pgvector & PostgreSQL FTS GIN searches in parallel
+    // Execute Semantic pgvector & Bilingual PostgreSQL FTS GIN searches in parallel
     const semanticPromise = prisma.$queryRawUnsafe<any[]>(
       `SELECT kc.id, kc."documentId", kc."collectionType", kc."evidenceClass", kc."reviewStatus",
               kc.category, kc.content, kc.metadata,
@@ -201,30 +323,51 @@ export class RagService {
          AND kc.embedding IS NOT NULL
          ${options?.collectionTypes?.length ? `AND kc."collectionType" = ANY($3::text[])` : ''}
        ORDER BY kc.embedding <=> $1::vector ASC
-       LIMIT 24`,
+       LIMIT 30`,
       ...(options?.collectionTypes?.length
         ? [vecLiteral, allowedStatuses, options.collectionTypes]
         : [vecLiteral, allowedStatuses])
     );
 
-    const keywordPromise = orTsQuery
-      ? prisma.$queryRawUnsafe<any[]>(
-          `SELECT kc.id, kc."documentId", kc."collectionType", kc."evidenceClass", kc."reviewStatus",
-                  kc.category, kc.content, kc.metadata,
-                  ts_rank_cd(to_tsvector('english', kc.content), to_tsquery('english', $1)) AS kw_rank
-           FROM knowledge_chunks kc
-           WHERE kc."isEnabled" = true
-             AND kc."isApproved" = true
-             AND kc."reviewStatus" = ANY($2::text[])
-             AND to_tsvector('english', kc.content) @@ to_tsquery('english', $1)
-             ${options?.collectionTypes?.length ? `AND kc."collectionType" = ANY($3::text[])` : ''}
-           ORDER BY kw_rank DESC
-           LIMIT 24`,
-          ...(options?.collectionTypes?.length
-            ? [orTsQuery, allowedStatuses, options.collectionTypes]
-            : [orTsQuery, allowedStatuses])
-        )
-      : Promise.resolve([]);
+    const keywordPromise = (() => {
+      if (!englishTsQuery && !simpleTsQuery) return Promise.resolve([]);
+      const args: any[] = [allowedStatuses, vecLiteral];
+      const conds: string[] = [];
+      const rankExprs: string[] = [];
+      if (englishTsQuery) {
+        args.push(englishTsQuery);
+        const p = `$${args.length}`;
+        conds.push(`to_tsvector('english', kc.content) @@ to_tsquery('english', ${p})`);
+        rankExprs.push(`ts_rank_cd(to_tsvector('english', kc.content), to_tsquery('english', ${p}))`);
+      }
+      if (simpleTsQuery) {
+        args.push(simpleTsQuery);
+        const p = `$${args.length}`;
+        conds.push(`to_tsvector('simple', kc.content) @@ to_tsquery('simple', ${p})`);
+        rankExprs.push(`ts_rank_cd(to_tsvector('simple', kc.content), to_tsquery('simple', ${p}))`);
+      }
+      let colClause = '';
+      if (options?.collectionTypes?.length) {
+        args.push(options.collectionTypes);
+        colClause = `AND kc."collectionType" = ANY($${args.length}::text[])`;
+      }
+      const rankSql = rankExprs.length > 1 ? `GREATEST(${rankExprs.join(', ')})` : rankExprs[0]!;
+      return prisma.$queryRawUnsafe<any[]>(
+        `SELECT kc.id, kc."documentId", kc."collectionType", kc."evidenceClass", kc."reviewStatus",
+                kc.category, kc.content, kc.metadata,
+                ${rankSql} AS kw_rank,
+                CASE WHEN kc.embedding IS NOT NULL THEN 1 - (kc.embedding <=> $2::vector) ELSE 0 END AS sim
+         FROM knowledge_chunks kc
+         WHERE kc."isEnabled" = true
+           AND kc."isApproved" = true
+           AND kc."reviewStatus" = ANY($1::text[])
+           AND (${conds.join(' OR ')})
+           ${colClause}
+         ORDER BY kw_rank DESC
+         LIMIT 30`,
+        ...args
+      );
+    })();
 
     const [semanticRows, keywordRows] = await Promise.all([semanticPromise, keywordPromise]);
 
@@ -243,8 +386,9 @@ export class RagService {
 
     keywordRows.forEach((row, idx) => {
       const kw = Number(row.kw_rank || 0);
-      const entry = byId.get(row.id) || { row, rrf: 0, sim: 0, kw: 0 };
+      const entry = byId.get(row.id) || { row, rrf: 0, sim: Number(row.sim || 0), kw: 0 };
       entry.kw = kw;
+      if (entry.sim === 0 && row.sim !== undefined) entry.sim = Number(row.sim || 0);
       entry.rrf += 1.25 / (60 + idx + 1);
       byId.set(row.id, entry);
     });
@@ -299,11 +443,29 @@ export class RagService {
       .slice(0, limit);
 
     const top = ranked[0];
-    // Strict abstention gate calibrated for unified gemini-embedding-001 + word-boundary FTS
-    // Blocks nonsense tokens (sim<0.58), single-word substring leaks, and unrelated domain text with zero whole-word domain overlap
-    const noWholeWordMatch = !top || top.matchedCount === 0;
-    const lowSemanticConfidence = !top || top.sim < 0.56;
-    if (!top || lowSemanticConfidence || (noWholeWordMatch && top.sim < 0.78)) {
+    // Hybrid abstention gate calibrated for unified Gemini semantic similarity + bilingual FTS precision
+    const sameEmbeddingSpace = Boolean(
+      top &&
+        queryEmbedModel === 'gemini-embedding-001' &&
+        (top.metadata?.embeddingModel || 'gemini-embedding-001') === 'gemini-embedding-001'
+    );
+    const hasExactCodeHit = Boolean(
+      top?.metadata?.code && rawUserTokens.includes(String(top.metadata.code).toLowerCase())
+    );
+    const hasStrongLexicalMatch = Boolean(
+      top &&
+        (top as any).matchedCount >= 2 &&
+        (sameEmbeddingSpace ? top.sim >= 0.42 && (top.kw > 0.01 || top.sim >= 0.48) : top.kw >= 0.015)
+    );
+    const hasModerateMatchWithSemantic = Boolean(
+      top &&
+        sameEmbeddingSpace &&
+        (top as any).matchedCount >= 1 &&
+        top.sim >= 0.56
+    );
+    const hasHighSemanticMatch = Boolean(top && sameEmbeddingSpace && top.sim >= 0.72);
+
+    if (!top || (!hasExactCodeHit && !hasStrongLexicalMatch && !hasModerateMatchWithSemantic && !hasHighSemanticMatch)) {
       return {
         chunks: [],
         abstained: true,
@@ -316,11 +478,12 @@ export class RagService {
   }
 
   /**
-   * Post-Generation Citation Validator: ensures every cited ID/code exists in retrieved chunks.
+   * Post-Generation Citation Validator: ensures every cited ID/code exists ONLY in retrieved chunks or convergence candidates.
    */
   validateCitations(
     citedReferences: string[],
-    retrievedChunks: Array<{ id: string; citation?: string; metadata?: any }>
+    retrievedChunks: Array<{ id: string; citation?: string; metadata?: any }>,
+    allowedConvergenceCodes: string[] = []
   ): CitationValidationResult {
     const validTokens = new Set<string>();
     for (const c of retrievedChunks) {
@@ -329,8 +492,8 @@ export class RagService {
       if (c.metadata?.code) validTokens.add(String(c.metadata.code).toLowerCase());
       if (c.metadata?.sourceCode) validTokens.add(String(c.metadata.sourceCode).toLowerCase());
     }
-    for (const r of CORE_ELECTROPATHY_REMEDIES) {
-      validTokens.add(r.code.toLowerCase());
+    for (const code of allowedConvergenceCodes) {
+      if (code) validTokens.add(String(code).toLowerCase());
     }
 
     const verifiedCitations: string[] = [];
@@ -339,9 +502,10 @@ export class RagService {
     for (const ref of citedReferences) {
       const clean = ref.trim();
       if (!clean) continue;
-      const lower = clean.toLowerCase();
+      const lower = clean.replace(/^cite:\s*/i, '').replace(/^\[|\]$/g, '').trim().toLowerCase();
+      if (!lower) continue;
       const isGrounded = Array.from(validTokens).some(
-        (token) => lower === token || lower.includes(token) || token.includes(lower)
+        (token) => lower === token || lower.includes(token) || (lower.length >= 4 && token.includes(lower))
       );
       if (isGrounded) {
         verifiedCitations.push(clean);
@@ -358,9 +522,20 @@ export class RagService {
   }
 
   /**
-   * Seeds starter verified documents across all 8 collections + pgvector embeddings (idempotent).
+   * Seeds & syncs structured verified documents across all 8 collections + pgvector embeddings (hash-idempotent).
    */
   async seedEightCollections(): Promise<{ seededDocuments: number; indexedChunks: number }> {
+    const mapSpecChunks = (list: StructuredClinicalChunkSpec[]) =>
+      list.map((item) => ({
+        category: item.category,
+        content: item.content,
+        language: item.language || 'en',
+        metadata: {
+          citation: item.citation,
+          ...(item.code ? { code: item.code } : {}),
+        },
+      }));
+
     const specs: Array<{
       fileName: string;
       title: string;
@@ -369,7 +544,7 @@ export class RagService {
       reviewStatus: 'verified' | 'pending_review';
       isApproved: boolean;
       sourceName: string;
-      chunks: Array<{ category: string; content: string; metadata?: any }>;
+      chunks: Array<{ category: string; content: string; language?: string; metadata?: any }>;
     }> = [
       {
         fileName: 'seed-emergency-red-flags.json',
@@ -378,90 +553,38 @@ export class RagService {
         evidenceClass: 'Class_I_Mandatory_Safety',
         reviewStatus: 'verified',
         isApproved: true,
-        sourceName: 'CDSS Clinical Safety Governance v1',
-        chunks: [
-          {
-            category: 'Emergency',
-            content:
-              'RED FLAG: Acute substernal chest pain, diaphoresis, radiating jaw/arm pain, or hemodynamic instability requires immediate 12-lead ECG, cardiac troponin, and emergency ACS triage.',
-            metadata: { citation: 'Class I: Emergency Red Flag Protocol [ERF-ACS-01]' },
-          },
-          {
-            category: 'Emergency',
-            content:
-              'RED FLAG: SpO2 < 90%, severe dyspnea, stridor, or cyanosis indicates acute respiratory compromise requiring immediate oxygenation and airway assessment.',
-            metadata: { citation: 'Class I: Emergency Red Flag Protocol [ERF-RESP-02]' },
-          },
-          {
-            category: 'Emergency',
-            content:
-              'RED FLAG: Acute focal neurological deficit (hemiplegia, facial droop, aphasia, sudden severe headache, seizure) requires urgent stroke CT workup.',
-            metadata: { citation: 'Class I: Emergency Red Flag Protocol [ERF-NEURO-03]' },
-          },
-        ],
+        sourceName: 'CDSS Clinical Safety Governance v2',
+        chunks: mapSpecChunks(EMERGENCY_RED_FLAGS_CORPUS_CHUNKS),
       },
       {
         fileName: 'seed-contraindications-interactions.json',
-        title: 'Electropathy Electricities & Clinical Contraindications Matrix',
+        title: 'Clinical & Electropathy Contraindications Matrix',
         collectionType: 'contraindications_interactions',
         evidenceClass: 'Class_II_A_Doctor_Curated',
         reviewStatus: 'verified',
         isApproved: true,
-        sourceName: 'Dr. Wandhare Safety Matrix v1',
-        chunks: [
-          {
-            category: 'Safety',
-            content:
-              'ELECTRICITY CONTRAINDICATIONS: Red Electricity (RE) is stimulating/arterial and contraindicated in active hemorrhage, hypertensive crisis, acute inflammatory fever, and pregnancy uterine stimulation.',
-            metadata: { citation: 'Class II-A: Safety Matrix [SAFE-ELEC-RE]', code: 'RE' },
-          },
-          {
-            category: 'Safety',
-            content:
-              'PREGNANCY & PEDIATRIC SAFETY: Avoid unvalidated high-potency strong dilutions and abortifacient/emmenagogue botanicals in pregnancy; adjust pediatric drops strictly by age/weight and verify allergies.',
-            metadata: { citation: 'Class I/II-A: Pregnancy & Pediatric Rule [SAFE-PREG-01]' },
-          },
-        ],
+        sourceName: 'Primary Care & Dr. Wandhare Safety Matrix v2',
+        chunks: mapSpecChunks(CONTRAINDICATIONS_CORPUS_CHUNKS),
       },
       {
         fileName: 'seed-diseases-conditions.json',
-        title: 'Core Primary Care Disease Presentations',
+        title: 'Primary Care Outpatient Disease Presentations & Differentials',
         collectionType: 'diseases_conditions',
         evidenceClass: 'Class_I_Clinical_Reference',
         reviewStatus: 'verified',
         isApproved: true,
-        sourceName: 'Primary Care Clinical Reference v1',
-        chunks: [
-          {
-            category: 'Infectious',
-            content:
-              'Cervical Lymphadenitis: Enlarged, tender cervical lymph nodes often secondary to viral or bacterial URI, dental infection, or tuberculosis; evaluate duration, B-symptoms, and fluctuance.',
-            metadata: { citation: 'Class I: Clinical Reference [DIS-LYMPH-01]' },
-          },
-          {
-            category: 'GI',
-            content:
-              'GERD / Hyperacidity & Peptic Dyspepsia: Epigastric burning, acid regurgitation, postprandial fullness; screen for alarm features (dysphagia, GI bleed, unexplained weight loss, age > 55).',
-            metadata: { citation: 'Class I: Clinical Reference [DIS-GI-02]' },
-          },
-        ],
+        sourceName: 'Primary Care Clinical Reference v2',
+        chunks: mapSpecChunks(DISEASES_CORPUS_CHUNKS),
       },
       {
         fileName: 'seed-symptoms-findings.json',
-        title: 'Multilingual Symptoms & Semiology Index',
+        title: 'Multilingual Symptoms & Semiology Index (EN / HI / MR)',
         collectionType: 'symptoms_findings',
         evidenceClass: 'Class_I_Clinical_Reference',
         reviewStatus: 'verified',
         isApproved: true,
-        sourceName: 'Multilingual Clinical Semiology v1',
-        chunks: [
-          {
-            category: 'Symptoms',
-            content:
-              'Fever / Pyrexia (ताप / बुखार): Document onset, peak temperature, pattern (intermittent, continuous), rigors, and localizing signs (cough, dysuria, lymphadenopathy).',
-            metadata: { citation: 'Class I: Symptom Semiology [SYM-FEV-01]' },
-          },
-        ],
+        sourceName: 'Multilingual Clinical Semiology v2',
+        chunks: mapSpecChunks(SYMPTOMS_CORPUS_CHUNKS),
       },
       {
         fileName: 'seed-diagnostic-criteria.json',
@@ -470,15 +593,8 @@ export class RagService {
         evidenceClass: 'Class_I_Clinical_Reference',
         reviewStatus: 'verified',
         isApproved: true,
-        sourceName: 'Clinical Diagnostic Criteria v1',
-        chunks: [
-          {
-            category: 'Criteria',
-            content:
-              'Hypertension Diagnostic Threshold: Confirm elevated BP across >= 2 separate visits (>= 140/90 mmHg clinic or >= 135/85 home); screen for end-organ damage and secondary causes.',
-            metadata: { citation: 'Class I: Diagnostic Criteria [DX-HTN-01]' },
-          },
-        ],
+        sourceName: 'Clinical Diagnostic Criteria v2',
+        chunks: mapSpecChunks(DIAGNOSTIC_CRITERIA_CORPUS_CHUNKS),
       },
       {
         fileName: 'seed-medical-investigations.json',
@@ -487,15 +603,8 @@ export class RagService {
         evidenceClass: 'Class_I_Clinical_Reference',
         reviewStatus: 'verified',
         isApproved: true,
-        sourceName: 'Clinical Pathology Reference v1',
-        chunks: [
-          {
-            category: 'Investigations',
-            content:
-              'Fever & Lymphadenopathy Workup: CBC with differential, ESR/CRP, peripheral smear, throat/sputum culture as indicated, and ultrasound neck if persistent > 2 weeks.',
-            metadata: { citation: 'Class I: Lab Reference [INV-LYMPH-01]' },
-          },
-        ],
+        sourceName: 'Clinical Pathology Reference v2',
+        chunks: mapSpecChunks(INVESTIGATIONS_CORPUS_CHUNKS),
       },
       {
         fileName: 'seed-clinical-guidelines.json',
@@ -504,36 +613,18 @@ export class RagService {
         evidenceClass: 'Class_I_Evidence_Based',
         reviewStatus: 'verified',
         isApproved: true,
-        sourceName: 'Clinical Guidelines Reference v1',
-        chunks: [
-          {
-            category: 'Guidelines',
-            content:
-              'Integration Safety Guideline: Never advise discontinuing established life-sustaining allopathic therapies (insulin, antihypertensives, antiplatelets, antiepileptics) in favor of unvalidated complementary remedies.',
-            metadata: { citation: 'Class I: Evidence Guideline [GL-INT-01]' },
-          },
-        ],
+        sourceName: 'Clinical Guidelines Reference v2',
+        chunks: mapSpecChunks(CLINICAL_GUIDELINES_CORPUS_CHUNKS),
       },
       {
         fileName: 'seed-electropathy-core-and-protocols.json',
-        title: 'Dr. Wandhare Curated Electropathy Core & Protocols',
+        title: 'Dr. Wandhare Curated Electropathy Core, Taxonomies & Protocols',
         collectionType: 'electropathy_literature',
         evidenceClass: 'Class_II_A_Doctor_Curated',
         reviewStatus: 'verified',
         isApproved: true,
-        sourceName: 'Dr. Ashish Wandhare Curated Materia Medica',
-        chunks: [
-          ...DOCTOR_APPROVED_DATASET.map((d) => ({
-            category: d.category,
-            content: `${d.conditionOrTitle}: Symptoms (${d.symptoms.join(', ')}). Remedies: ${d.remedies.join(', ')} (${d.recommendedDilution}). ${d.administration}. Precautions: ${d.precautions}`,
-            metadata: { citation: d.citation, conditionOrTitle: d.conditionOrTitle },
-          })),
-          ...CORE_ELECTROPATHY_REMEDIES.map((r) => ({
-            category: 'MateriaMedica',
-            content: `${r.name} (${r.code}) [${r.type}, ${r.polarity}]: Organ Axis ${r.organAxis}; Dominant State ${r.dominantState}; Role: ${r.corePhysiologicalRole}; Local Use: ${r.externalLocalUse || 'None'}`,
-            metadata: { citation: `Class II-A: Electropathy Core [${r.code}]`, code: r.code },
-          })),
-        ],
+        sourceName: 'Dr. Ashish Wandhare Curated Materia Medica v2',
+        chunks: mapSpecChunks(ELECTROPATHY_LITERATURE_CORPUS_CHUNKS),
       },
       {
         fileName: 'seed-electropathy-spg-unvalidated.json',
@@ -555,22 +646,69 @@ export class RagService {
       },
     ];
 
+    this.externalEmbedDisabledUntil = 0;
+    this.consecutiveEmbedFailures = 0;
     let seededDocuments = 0;
     let indexedChunks = 0;
+    const geminiAvailable = Boolean((process.env.GEMINI_API_KEY || process.env.Gemini_API_KEY || '').trim()) && process.env.NODE_ENV !== 'test';
 
     for (const spec of specs) {
+      const specHash = crypto.createHash('sha256').update(JSON.stringify(spec.chunks)).digest('hex');
       const existing = await prisma.knowledgeDocument.findFirst({
         where: { fileName: spec.fileName },
       });
+
       if (existing) {
-        const missingEmb: Array<{ id: string; content: string }> = await prisma.$queryRawUnsafe(
-          `SELECT id, content FROM knowledge_chunks WHERE "documentId" = $1 AND embedding IS NULL`,
+        if (existing.contentHash !== specHash) {
+          // Non-destructively upgrade managed seed document to expanded structured chunks
+          await prisma.knowledgeChunk.deleteMany({ where: { documentId: existing.id } });
+          await prisma.knowledgeDocument.update({
+            where: { id: existing.id },
+            data: {
+              title: spec.title,
+              sourceName: spec.sourceName,
+              evidenceClass: spec.evidenceClass,
+              contentHash: specHash,
+              totalChunks: spec.chunks.length,
+              reviewStatus: spec.reviewStatus,
+              status: spec.isApproved ? 'approved' : 'parsed',
+            },
+          });
+          const createdChunkIds: Array<{ id: string; content: string }> = [];
+          for (let i = 0; i < spec.chunks.length; i++) {
+            const c = spec.chunks[i]!;
+            const chunk = await prisma.knowledgeChunk.create({
+              data: {
+                documentId: existing.id,
+                content: c.content,
+                category: c.category,
+                collectionType: spec.collectionType,
+                evidenceClass: spec.evidenceClass,
+                reviewStatus: spec.reviewStatus,
+                language: c.language || 'en',
+                chunkIndex: i + 1,
+                metadata: c.metadata || {},
+                isApproved: spec.isApproved,
+                isEnabled: true,
+              },
+            });
+            createdChunkIds.push({ id: chunk.id, content: c.content });
+            indexedChunks++;
+          }
+          await this.indexChunksBatch(createdChunkIds);
+          seededDocuments++;
+          continue;
+        }
+
+        const missingOrStaleEmb: Array<{ id: string; content: string }> = await prisma.$queryRawUnsafe(
+          geminiAvailable
+            ? `SELECT id, content FROM knowledge_chunks WHERE "documentId" = $1 AND (embedding IS NULL OR metadata->>'embeddingModel' IS DISTINCT FROM 'gemini-embedding-001')`
+            : `SELECT id, content FROM knowledge_chunks WHERE "documentId" = $1 AND embedding IS NULL`,
           existing.id
         );
-        for (let b = 0; b < missingEmb.length; b += 15) {
-          const slice = missingEmb.slice(b, b + 15);
-          await Promise.all(slice.map((item) => this.indexChunkEmbedding(item.id, item.content)));
-          indexedChunks += slice.length;
+        if (missingOrStaleEmb.length > 0) {
+          await this.indexChunksBatch(missingOrStaleEmb);
+          indexedChunks += missingOrStaleEmb.length;
         }
         continue;
       }
@@ -583,6 +721,7 @@ export class RagService {
           collectionType: spec.collectionType,
           evidenceClass: spec.evidenceClass,
           sourceName: spec.sourceName,
+          contentHash: specHash,
           reviewStatus: spec.reviewStatus,
           status: spec.isApproved ? 'approved' : 'parsed',
           totalChunks: spec.chunks.length,
@@ -601,6 +740,7 @@ export class RagService {
             collectionType: spec.collectionType,
             evidenceClass: spec.evidenceClass,
             reviewStatus: spec.reviewStatus,
+            language: c.language || 'en',
             chunkIndex: i + 1,
             metadata: c.metadata || {},
             isApproved: spec.isApproved,
@@ -611,13 +751,10 @@ export class RagService {
         indexedChunks++;
       }
 
-      // Index embeddings in parallel batches of 15
-      for (let b = 0; b < createdChunkIds.length; b += 15) {
-        const slice = createdChunkIds.slice(b, b + 15);
-        await Promise.all(slice.map((item) => this.indexChunkEmbedding(item.id, item.content)));
-      }
+      await this.indexChunksBatch(createdChunkIds);
     }
 
+    this.invalidateCache();
     return { seededDocuments, indexedChunks };
   }
 }

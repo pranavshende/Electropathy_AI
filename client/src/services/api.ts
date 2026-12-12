@@ -1141,6 +1141,65 @@ class ApiService {
     });
     return res.json();
   }
+
+  async getSystemStatus(): Promise<{
+    reachable: boolean;
+    services: {
+      backend: { status: 'active' | 'inactive'; uptimeSec?: number };
+      database: { status: 'active' | 'inactive'; latencyMs?: number | null; circuitBreaker?: string };
+      ragModel: { status: 'active' | 'inactive'; indexedChunks?: number; llmConfigured?: boolean; embeddingModel?: string };
+    };
+  }> {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4500);
+    const statusUrl = API_BASE_URL ? `${API_BASE_URL.replace(/\/+$/, '')}/status` : '/api/status';
+
+    try {
+      const res = await fetch(statusUrl, {
+        method: 'GET',
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      if (!data?.services) {
+        throw new Error('Malformed status payload');
+      }
+      return {
+        reachable: true,
+        services: {
+          backend: {
+            status: data.services.backend?.status === 'active' ? 'active' : 'inactive',
+            uptimeSec: data.services.backend?.uptimeSec,
+          },
+          database: {
+            status: data.services.database?.status === 'active' ? 'active' : 'inactive',
+            latencyMs: data.services.database?.latencyMs,
+            circuitBreaker: data.services.database?.circuitBreaker,
+          },
+          ragModel: {
+            status: data.services.ragModel?.status === 'active' ? 'active' : 'inactive',
+            indexedChunks: data.services.ragModel?.indexedChunks,
+            llmConfigured: data.services.ragModel?.llmConfigured,
+            embeddingModel: data.services.ragModel?.embeddingModel,
+          },
+        },
+      };
+    } catch {
+      return {
+        reachable: false,
+        services: {
+          backend: { status: 'inactive' },
+          database: { status: 'inactive' },
+          ragModel: { status: 'inactive' },
+        },
+      };
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
 }
 
 export const api = new ApiService();

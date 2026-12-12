@@ -413,12 +413,13 @@ h3, h4, h5, h6 {
 .nav-capsule {
   max-width: 1280px;
   margin: 0 auto;
-  height: 58px;
+  min-height: 58px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 0 24px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 6px 24px;
   box-sizing: border-box;
 }
 
@@ -517,8 +518,8 @@ h3, h4, h5, h6 {
 
 @media (max-width: 640px) {
   .nav-capsule {
-    height: 52px;
-    padding: 0 12px;
+    min-height: 52px;
+    padding: 6px 12px;
   }
   .nav-logo-text {
     font-size: 1.05rem;

@@ -419,9 +419,18 @@ export class MultilingualNlpService {
     const matchedRemedies = new Set<string>();
     const searchTerms = new Set<string>();
 
+    const matchesDictKey = (key: string): boolean => {
+      const k = key.toLowerCase();
+      if (/[\u0900-\u097f]/.test(k)) {
+        return lowerQuery.includes(k);
+      }
+      const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(lowerQuery);
+    };
+
     // 1. Scan Organ Dictionary
     for (const [key, val] of Object.entries(ORGAN_DICTIONARY)) {
-      if (lowerQuery.includes(key.toLowerCase())) {
+      if (matchesDictKey(key)) {
         matchedOrgans.add(val.canonical);
         searchTerms.add(val.canonical.toLowerCase());
         val.remedyAffinity.forEach(r => matchedRemedies.add(r));
@@ -430,7 +439,7 @@ export class MultilingualNlpService {
 
     // 2. Scan Symptom Dictionary
     for (const [key, val] of Object.entries(SYMPTOM_DICTIONARY)) {
-      if (lowerQuery.includes(key.toLowerCase())) {
+      if (matchesDictKey(key)) {
         matchedSymptoms.add(val.canonical);
         searchTerms.add(val.canonical.toLowerCase());
         val.remedyAffinity.forEach(r => matchedRemedies.add(r));

@@ -33,8 +33,10 @@ interface DailyBudgetBucket {
 
 const MODEL_PRICING_PER_1M: Record<string, { input: number; output: number }> = {
   'gemini-2.5-flash': { input: 0.3, output: 2.5 },
-  'gemini-2.0-flash': { input: 0.1, output: 0.4 },
-  'gemini-robotics-er-2-preview': { input: 0.3, output: 2.5 },
+  'gemini-3.5-flash': { input: 0.3, output: 2.5 },
+  'gemini-3.5-flash-lite': { input: 0.1, output: 0.4 },
+  'gemini-flash-latest': { input: 0.3, output: 2.5 },
+  'gemini-2.5-pro': { input: 1.25, output: 10.0 },
 };
 
 function estimateRequestCostUsd(model: string, promptTokens: number, outputTokens: number, cacheHit: boolean): number {
@@ -137,7 +139,7 @@ class GeminiService {
     const apiKey = this.getApiKey();
     const startTime = Date.now();
     const primaryModel = options?.model || 'gemini-2.5-flash';
-    const fallbackModels = ['gemini-2.0-flash', 'gemini-robotics-er-2-preview'];
+    const fallbackModels = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
 
     // Mandatory PII redaction before leaving backend boundary
     const safePrompt = piiRedactionService.redact(prompt, options?.knownPii);
@@ -210,7 +212,7 @@ class GeminiService {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
           const response = await axios.post(url, payload, {
             headers: { 'Content-Type': 'application/json' },
-            timeout: 12000,
+            timeout: 25000,
           });
 
           const text = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -340,7 +342,7 @@ class GeminiService {
     const startTime = Date.now();
     let ttftMs = 0;
     const primaryModel = options?.model || 'gemini-2.5-flash';
-    const fallbackModels = ['gemini-2.0-flash'];
+    const fallbackModels = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
 
     const safePrompt = piiRedactionService.redact(prompt, options?.knownPii);
     const safeSystem = piiRedactionService.redact(systemInstruction, options?.knownPii);

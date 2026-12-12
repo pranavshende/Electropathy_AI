@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-06T06:31:22.184Z",
+  "timestamp": "2026-12-07T12:12:04.929Z",
   "totalCases": 100,
   "totalPassed": 100,
   "passRatePercent": 100,
@@ -87,30 +87,30 @@
     "samples": [
       {
         "lang": "en",
-        "latencyMs": 928,
-        "totalTokens": 188,
+        "latencyMs": 2825,
+        "totalTokens": 261,
         "hasPercentageFabrication": false
       },
       {
         "lang": "hi",
-        "latencyMs": 1124,
+        "latencyMs": 1678,
         "totalTokens": 191,
         "hasPercentageFabrication": false
       },
       {
         "lang": "mr",
-        "latencyMs": 861,
-        "totalTokens": 168,
+        "latencyMs": 1522,
+        "totalTokens": 191,
         "hasPercentageFabrication": false
       }
     ]
   },
   "aiTelemetrySummary": {
-    "loggedCalls": 6,
-    "totalPromptTokens": 704,
-    "totalOutputTokens": 1005,
-    "totalTokens": 1709,
-    "avgLatencyMs": 1317,
-    "totalEstimatedCostUsd": 0.002724
+    "loggedCalls": 9,
+    "totalPromptTokens": 2478,
+    "totalOutputTokens": 2470,
+    "totalTokens": 4948,
+    "avgLatencyMs": 1612,
+    "totalEstimatedCostUsd": 0.006919
   }
 }

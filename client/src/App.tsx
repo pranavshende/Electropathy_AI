@@ -4,6 +4,7 @@ import { LoginModal } from './components/LoginModal';
 import { ClinicalSidebar, DoctorNavTab, DoctorProfileSection } from './components/ClinicalSidebar';
 import { DoctorDashboard } from './components/DoctorDashboard';
 import { MedicalDisclaimer } from './components/MedicalDisclaimer';
+import { ServiceStatusBar } from './components/ServiceStatusBar';
 import { ThemeProvider } from './components/ThemeContext';
 import { api } from './services/api';
 import { User } from './types';
@@ -272,6 +273,28 @@ export default function App() {
               />
 
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                <header
+                  style={{
+                    position: 'sticky',
+                    top: 0,
+                    zIndex: 30,
+                    background: 'var(--bg-surface)',
+                    borderBottom: '1px solid var(--border-light)',
+                    padding: '8px 20px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '10px',
+                  }}
+                >
+                  <div className="hide-on-mobile" style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                    {user.doctorProfile?.clinicName || (currentLang === 'hi' ? 'चिकित्सक क्लिनिकल कार्यक्षेत्र' : currentLang === 'mr' ? 'डॉक्टर क्लिनिकल कार्यक्षेत्र' : 'Doctor Clinical Workspace')}
+                  </div>
+                  <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center' }}>
+                    <ServiceStatusBar compact />
+                  </div>
+                </header>
                 <main style={{ flex: 1, padding: '20px' }}>
                   <Suspense fallback={<div style={{ padding: 28, color: '#0B2D3E', fontWeight: 600 }}>Loading section...</div>}>
                     {activeTab === 'overview' && (

@@ -1,8 +1,9 @@
 import React from 'react';
-import { Stethoscope, Sun, Moon } from 'lucide-react';
+import { Sun, Moon } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
 import { Language } from '../i18n/translations';
 import { useTheme } from './ThemeContext';
+import { ServiceStatusBar } from './ServiceStatusBar';
 
 interface NavbarProps {
   currentLang: string;
@@ -10,7 +11,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ currentLang, onLanguageChange }) => {
-  const { language, setLanguage, t, tr } = useTranslation();
+  const { language, setLanguage, t } = useTranslation();
   const { theme, toggleTheme } = useTheme();
 
   const handleLangSelect = (lang: Language) => {
@@ -41,21 +42,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentLang, onLanguageChange })
           </div>
         </div>
 
-        {/* Access Notice */}
-        <div className="hide-on-mobile" style={{ alignItems: 'center', gap: '8px' }}>
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '0.74rem',
-              fontWeight: 500,
-              color: 'var(--text-muted)',
-            }}
-          >
-            <Stethoscope size={13} color="#0F4C5C" />
-            <span>{tr('Authorized Doctors & Clinic Administrators Only', 'केवल अधिकृत चिकित्सकों और क्लिनिक प्रशासकों के लिए', 'फक्त अधिकृत डॉक्टर आणि क्लिनिक प्रशासकांसाठी')}</span>
-          </span>
+        {/* Live System Service Status (Backend, Database, RAG Model) */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <ServiceStatusBar compact />
         </div>
 
         {/* Theme & Language Controls */}

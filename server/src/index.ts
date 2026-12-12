@@ -11,6 +11,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import doctorRoutes from './routes/doctorRoutes.js';
 import { prisma, pgPool } from './db/prisma.js';
 import { dbCircuitBreaker } from './db/circuitBreaker.js';
+import { geminiService } from './services/geminiService.js';
 
 dotenv.config();
 
@@ -106,6 +107,61 @@ app.get('/health', (_req, res) => {
     smsProvider: process.env.SMS_PROVIDER || 'blacksms',
     uptimeSec: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
+  });
+});
+
+// Live service status check for UI topbar (Backend, Database, RAG Model)
+app.get(['/api/status', '/status'], async (_req, res) => {
+  const startedAt = Date.now();
+  let dbActive = false;
+  let dbLatencyMs: number | null = null;
+  let indexedChunks = 0;
+
+  try {
+    const dbStart = Date.now();
+    await prisma.$queryRaw`SELECT 1`;
+    dbLatencyMs = Date.now() - dbStart;
+    dbCircuitBreaker.recordSuccess();
+    dbActive = true;
+
+    const ragRows = await prisma.$queryRaw<Array<{ indexedChunks: number }>>`
+      SELECT COUNT(*)::int AS "indexedChunks"
+      FROM knowledge_chunks
+      WHERE "isEnabled" = true
+        AND "isApproved" = true
+        AND "reviewStatus" = 'verified'
+        AND embedding IS NOT NULL
+    `;
+    indexedChunks = Number(ragRows?.[0]?.indexedChunks ?? 0);
+  } catch (err: any) {
+    dbCircuitBreaker.recordError(err);
+    dbActive = false;
+  }
+
+  const llmConfigured = geminiService.isConfigured();
+  const ragActive = dbActive && indexedChunks > 0 && llmConfigured;
+
+  res.status(200).json({
+    success: true,
+    timestamp: new Date().toISOString(),
+    responseMs: Date.now() - startedAt,
+    services: {
+      backend: {
+        status: 'active',
+        uptimeSec: Math.round(process.uptime()),
+      },
+      database: {
+        status: dbActive ? 'active' : 'inactive',
+        latencyMs: dbLatencyMs,
+        circuitBreaker: dbCircuitBreaker.isDbAvailable() ? 'closed' : 'open',
+      },
+      ragModel: {
+        status: ragActive ? 'active' : 'inactive',
+        indexedChunks,
+        llmConfigured,
+        embeddingModel: 'gemini-embedding-001',
+      },
+    },
   });
 });
 

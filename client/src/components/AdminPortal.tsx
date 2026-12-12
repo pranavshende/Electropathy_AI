@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from './ThemeContext';
 import { useTranslation } from '../i18n/LanguageContext';
+import { ServiceStatusBar } from './ServiceStatusBar';
 
 interface AdminPortalProps {
   onBackToApp: () => void;
@@ -997,7 +998,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
           {sidebarContent}
         </aside>
 
-        <main style={{ flex: 1, minWidth: 0, padding: '24px', maxWidth: '1260px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          <header
+            style={{
+              position: 'sticky',
+              top: 0,
+              zIndex: 30,
+              background: 'var(--bg-surface)',
+              borderBottom: '1px solid var(--border-light)',
+              padding: '8px 24px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+            }}
+          >
+            <div className="hide-on-mobile" style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+              {tr('Governance & System Health', 'शासन और सिस्टम स्वास्थ्य', 'प्रशासन आणि सिस्टम आरोग्य')}
+            </div>
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center' }}>
+              <ServiceStatusBar compact />
+            </div>
+          </header>
+          <main style={{ flex: 1, minWidth: 0, padding: '24px', maxWidth: '1260px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
           {/* 1. DASHBOARD OVERVIEW */}
           {activeTab === 'overview' && (
             <>
@@ -1949,6 +1973,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
             </>
           )}
         </main>
+        </div>
       </div>
     </div>
   );

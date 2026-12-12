@@ -187,6 +187,10 @@ class Stage6ProtocolOptimizerService {
 
     const chronicity = assessment.clinicalFindings.chronicityStage;
     const isAcuteColicOrSpasm = assessment.clinicalFindings.symptomSeverityScore >= 7.0 && chronicity === 'Acute';
+    const safetyFlags = assessment.safetyGate.flags;
+    const reBlocked = Boolean(safetyFlags?.redElectricityContraindicated);
+    const pediatricDosing = Boolean(safetyFlags?.pediatricDosing);
+    const pregnancyPrecaution = Boolean(safetyFlags?.pregnancyPrecaution);
 
     // ------------------------------------------------------------------------
     // Bottle 1: Foundation & Starter Layer (Base Remedy + Starter Electricity)
@@ -209,9 +213,19 @@ class Stage6ProtocolOptimizerService {
       usedRemedyCodes.add(b1Picked.canonicalCode);
     }
 
-    // Bottle 1 Electricity (Positive (+) Starter Electricity: Red Electricity if fatigue/arterial sluggishness)
+    // Bottle 1 Electricity: Red Electricity is strictly withheld when contraindicated (severe HTN, hemorrhage, high fever, pregnancy, tachycardia)
     let b1Elec: any = undefined;
-    if (!usedElectricityCodes.has('R.E.')) {
+    if (reBlocked) {
+      if (!usedElectricityCodes.has('W.E.')) {
+        b1Elec = {
+          code: 'W.E.',
+          name: 'White Electricity',
+          polarity: 'Neutral / Calming',
+          role: 'Safe non-stimulating starter substitute (Red Electricity withheld per patient BP/bleeding/fever/pregnancy safety gate)'
+        };
+        usedElectricityCodes.add('W.E.');
+      }
+    } else if (!usedElectricityCodes.has('R.E.')) {
       b1Elec = {
         code: 'R.E.',
         name: 'Red Electricity',
@@ -329,7 +343,8 @@ class Stage6ProtocolOptimizerService {
       usedElectricityCodes.add('W.E.');
     }
 
-    // Assemble Bottles with Dilution Logic
+    // Assemble Bottles with Pediatric/Chronicity Dilution Logic
+    const pedsDoseNote = '2–3 drops in 1/4 cup lukewarm water (pediatric gentle dilution)';
     const bottles: ProtocolBottleItem[] = [
       {
         bottleNumber: 1,
@@ -337,8 +352,12 @@ class Stage6ProtocolOptimizerService {
         bottlePurpose: 'Initiates metabolic current and systemic lymphatic mobilization',
         remedies: b1Remedies,
         electricity: b1Elec,
-        recommendedDilution: isAcuteColicOrSpasm ? '1st Dilution (D1)' : '2nd Dilution (D2)',
-        dosageSchedule: '8 drops in 1/4 cup room temperature water at sunrise and before breakfast'
+        recommendedDilution: pediatricDosing
+          ? '3rd to 4th Dilution (D3–D4 Pediatric)'
+          : isAcuteColicOrSpasm
+            ? '1st Dilution (D1)'
+            : '2nd Dilution (D2)',
+        dosageSchedule: pediatricDosing ? pedsDoseNote : '8 drops in 1/4 cup room temperature water at sunrise and before breakfast'
       },
       {
         bottleNumber: 2,
@@ -346,8 +365,8 @@ class Stage6ProtocolOptimizerService {
         bottlePurpose: 'Directs therapeutic action to the primary affected visceral organs and digestive axis',
         remedies: b2Remedies,
         electricity: b2Elec,
-        recommendedDilution: '2nd Dilution (D2) or 3rd Dilution (D3)',
-        dosageSchedule: '10 drops in 1/2 cup warm water before lunch'
+        recommendedDilution: pediatricDosing ? '3rd Dilution (D3 Pediatric)' : '2nd Dilution (D2) or 3rd Dilution (D3)',
+        dosageSchedule: pediatricDosing ? pedsDoseNote : '10 drops in 1/2 cup warm water before lunch'
       },
       {
         bottleNumber: 3,
@@ -355,8 +374,12 @@ class Stage6ProtocolOptimizerService {
         bottlePurpose: 'Promotes deep glandular purification, renal excretion, and humoral depuration',
         remedies: b3Remedies,
         electricity: b3Elec,
-        recommendedDilution: isAcuteColicOrSpasm ? '1st Dilution (D1)' : '3rd Dilution (D3)',
-        dosageSchedule: '10 drops in 1/2 cup lukewarm water before dinner'
+        recommendedDilution: pediatricDosing
+          ? '3rd to 4th Dilution (D3–D4 Pediatric)'
+          : isAcuteColicOrSpasm
+            ? '1st Dilution (D1)'
+            : '3rd Dilution (D3)',
+        dosageSchedule: pediatricDosing ? pedsDoseNote : '10 drops in 1/2 cup lukewarm water before dinner'
       },
       {
         bottleNumber: 4,
@@ -364,8 +387,12 @@ class Stage6ProtocolOptimizerService {
         bottlePurpose: 'Restores tissue matrix integrity and balances neuro-endocrine reflexes',
         remedies: b4Remedies,
         electricity: b4Elec,
-        recommendedDilution: chronicity === 'Chronic' ? '3rd Dilution (D3) to 6th Dilution (D6)' : '3rd Dilution (D3)',
-        dosageSchedule: '8 drops in 1/4 cup water at bedtime'
+        recommendedDilution: pediatricDosing
+          ? '4th Dilution (D4 Pediatric)'
+          : chronicity === 'Chronic'
+            ? '3rd Dilution (D3) to 6th Dilution (D6)'
+            : '3rd Dilution (D3)',
+        dosageSchedule: pediatricDosing ? pedsDoseNote : '8 drops in 1/4 cup water at bedtime'
       }
     ];
 
@@ -380,6 +407,11 @@ class Stage6ProtocolOptimizerService {
     }
     externalApps.push('A.P.P. (Aqua Perla Pelle) lotion topically applied as transdermal bioelectric carrier on reflex zones.');
 
+    const safetyNotes: string[] = [];
+    if (reBlocked) safetyNotes.push('Red Electricity (R.E.) automatically withheld due to elevated BP, active bleeding, fever, tachycardia, or pregnancy rule.');
+    if (pregnancyPrecaution) safetyNotes.push('Pregnancy/lactation precaution active: verify every component clinically.');
+    if (pediatricDosing) safetyNotes.push('Pediatric patient (<12y): gentle D3–D4 dilutions applied.');
+
     return {
       protocolId,
       patientName: assessment.demographics.fullName,
@@ -390,7 +422,7 @@ class Stage6ProtocolOptimizerService {
       totalUniqueRemedies: usedRemedyCodes.size,
       totalUniqueElectricities: usedElectricityCodes.size,
       externalLocalApplications: externalApps,
-      constitutionalGuidance: `Patient constitution identified as ${assessment.demographics.temperament}. Maintain balanced hydration (minimum 2.5 L daily) and monitor digestive motility.`,
+      constitutionalGuidance: `Patient constitution identified as ${assessment.demographics.temperament}. Maintain balanced hydration unless fluid-restricted. ${safetyNotes.join(' ')}`.trim(),
       practitionerNotice: 'MANDATORY CLINICAL NOTICE: This protocol is generated as a structured decision-support proposal for Dr. Ashish Wandhare. Final dosing, dilution adjustments, and clinical verification are the sole responsibility of the supervising practitioner.'
     };
   }

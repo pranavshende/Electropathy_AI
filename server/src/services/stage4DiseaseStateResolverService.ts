@@ -91,20 +91,14 @@ class Stage4DiseaseStateResolverService {
     // 3. Query Stage 2 State-Organ Mapping Matrix
     const matrixResult = stage2MappingMatrixService.resolveUserQuery(compositeQuery);
 
-    // 4. Synthesize Primary and Secondary Disease States
+    // 4. Synthesize Primary and Secondary Disease States (never blindly misclassify as Lymphatic Toxicity!)
     let primaryState = matrixResult.resolvedDiseaseStates[0];
     if (!primaryState) {
-      // Default fallback state if general
-      const defaultState = DISEASE_STATE_TAXONOMY[0] || {
-        stateId: 'STATE_LYMPHATIC_TOXICITY',
-        stateName: 'Lymphatic Toxicity & Glandular Congestion',
-        stage: 'Functional'
-      };
       primaryState = {
-        stateId: defaultState.stateId,
-        stateName: defaultState.stateName,
-        stage: defaultState.stage,
-        confidence: 0.70
+        stateId: 'STATE_UNDIFFERENTIATED',
+        stateName: 'Undifferentiated Clinical Presentation — Clarification Needed',
+        stage: 'Functional',
+        confidence: 0.25,
       };
     }
 

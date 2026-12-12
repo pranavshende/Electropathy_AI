@@ -45,6 +45,7 @@ export interface ExtractedClinicalFact {
 }
 
 interface CopilotStructuredOutput {
+  clinicalReasoning?: string;
   clinicalBrief: string;
   needsMoreInfo: boolean;
   followUpQuestions: string[];
@@ -407,17 +408,23 @@ export class ClinicalCopilotService {
       };
     }
 
-    // Retrieve Knowledge Base matches via Dynamic Top-K 8-Collection Hybrid RAG (fallback to in-memory if empty)
-    const ragQuery = `${consultation.chiefComplaint || ''} ${cleanQuery}`.trim();
+    // Retrieve Knowledge Base matches via Dynamic Top-K 8-Collection Hybrid RAG
+    const qualityPrefs = await this.getStructuredAiQualityPrefs();
+    const ragQuery = [consultation.chiefComplaint, consultation.provisionalDiagnosis, consultation.clinicalNotes, cleanQuery]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
     const wordCountForRag = cleanQuery.split(/\s+/).filter(Boolean).length;
-    const dynamicTopK = emergencyAlerts.length > 0 ? 5 : wordCountForRag < 6 ? 3 : 4;
+    const baseTopK = emergencyAlerts.length > 0 ? 7 : wordCountForRag < 6 ? 4 : 6;
+    const dynamicTopK = Math.min(10, Math.max(baseTopK, qualityPrefs.maxReferencesPerReply));
+
     const hybridResult = await ragService.hybridSearch(ragQuery, { limit: dynamicTopK }).catch(() => ({
       chunks: [],
       abstained: true,
       abstentionReason: undefined,
     }));
 
-    // Deduplicate overlapping chunks by ID / prefix before assembling context
+    // Deduplicate overlapping chunks by content prefix before assembling context; avoid defeating abstention on unrelated gibberish
     const seenChunkContent = new Set<string>();
     const rawMatches =
       hybridResult.chunks.length > 0
@@ -429,7 +436,9 @@ export class ClinicalCopilotService {
             evidenceClass: c.evidenceClass,
             metadata: c.metadata,
           }))
-        : await knowledgeService.findMatchingKnowledge(ragQuery, { limit: dynamicTopK });
+        : !hybridResult.abstained || hasClinicalFindingKeywords
+          ? await knowledgeService.findMatchingKnowledge(ragQuery, { limit: dynamicTopK })
+          : [];
 
     const knowledgeMatches = rawMatches.filter((m) => {
       const sig = m.content.slice(0, 120).toLowerCase();
@@ -440,7 +449,27 @@ export class ClinicalCopilotService {
 
     const knowledgeAbstained = hybridResult.abstained && knowledgeMatches.length === 0;
 
-    // Run Stages 3-6 Electropathy Convergence Engine using DE-IDENTIFIED demographics only
+    // Build real LabMarkerRecord inputs from completed investigations + extract severity cues
+    const labMarkers = (consultation.investigations || [])
+      .filter((inv: any) => inv.resultSummary)
+      .slice(0, 8)
+      .map((inv: any) => ({
+        testName: inv.testName,
+        observedValue: inv.resultSummary,
+        unit: inv.units || '',
+        referenceRange: inv.referenceRange || '',
+        status: (inv.urgency === 'immediate' ? 'Critical' : 'High') as 'Critical' | 'High' | 'Normal' | 'Low',
+        extractionConfidence: 1.0,
+      }));
+
+    const inferredSeverity =
+      emergencyAlerts.length > 0
+        ? 9
+        : /\b(severe|intense|unbearable|acute|high grade)\b|तीव्र|तेज|गंभीर|असह्य/i.test(cleanQuery)
+          ? 8
+          : 5;
+
+    // Run Stages 3-6 Electropathy Convergence Engine using DE-IDENTIFIED full clinical chart
     const assessmentInput: PatientAssessmentInput = {
       fullName: '[PATIENT_REF]',
       age: patient.age || 35,
@@ -449,12 +478,26 @@ export class ClinicalCopilotService {
       chiefComplaints: [
         {
           complaint: piiRedactionService.redact(consultation.chiefComplaint || cleanQuery, knownPii),
-          severity: 6,
+          severity: inferredSeverity,
         },
       ],
-      presentIllnessDescription: piiRedactionService.redact(cleanQuery, knownPii),
+      presentIllnessDescription: piiRedactionService.redact(
+        [consultation.clinicalNotes, consultation.provisionalDiagnosis, cleanQuery].filter(Boolean).join(' '),
+        knownPii
+      ),
       knownAllergies: patient.allergies.map((a: any) => a.allergen),
       chronicConditions: patient.medicalHistory.map((h: any) => h.condition),
+      currentMedications: patient.medications.map((m: any) => `${m.medicationName} ${m.dosage || ''}`.trim()),
+      vitals: latestVitals
+        ? {
+            bloodPressureSys: latestVitals.bloodPressureSys,
+            bloodPressureDia: latestVitals.bloodPressureDia,
+            heartRate: latestVitals.heartRate,
+            temperatureC: latestVitals.temperatureC,
+            spo2: latestVitals.spo2,
+          }
+        : undefined,
+      laboratoryReports: labMarkers,
     };
 
     const assessment = stage3PatientAssessmentService.assessPatient(assessmentInput);
@@ -462,11 +505,17 @@ export class ClinicalCopilotService {
     const convergence = stage5ConvergenceEngine.evaluateConvergence(resolution);
     const dualProtocol = stage6ProtocolOptimizerService.optimizeProtocol(convergence, assessment);
 
-    // Selective & compact de-identified patient context (omits redundant "None reported" fields to cut tokens safely)
+    // Rich de-identified clinical summary context (preserving clinical notes, vitals, meds, labs, and 8 prior turns)
     const contextLines: string[] = [
       `Demographics: Age ${patient.age ?? 'Unspecified'}, Gender ${patient.gender ?? 'Unspecified'}`,
       `Chief Complaint: ${consultation.chiefComplaint || 'Unspecified'}`,
     ];
+    if (consultation.clinicalNotes?.trim()) {
+      contextLines.push(`Clinical Exam Notes: ${consultation.clinicalNotes.trim().slice(0, 600)}`);
+    }
+    if (consultation.provisionalDiagnosis?.trim()) {
+      contextLines.push(`Provisional Dx: ${consultation.provisionalDiagnosis.trim()}`);
+    }
     if (patient.allergies.length) {
       contextLines.push(`Allergies: ${patient.allergies.map((a: any) => `${a.allergen}(${a.severity || 'mod'})`).join('; ')}`);
     }
@@ -486,14 +535,14 @@ export class ClinicalCopilotService {
     }
     if (consultation.investigations?.length) {
       const recentInv = consultation.investigations
-        .slice(0, 4)
-        .map((inv: any) => `${inv.testName}[${inv.status}${inv.resultSummary ? `:${inv.resultSummary}` : ''}]`);
+        .slice(0, 6)
+        .map((inv: any) => `${inv.testName}[${inv.status}${inv.resultSummary ? `:${inv.resultSummary} ${inv.units || ''}` : ''}]`);
       contextLines.push(`Investigations: ${recentInv.join('; ')}`);
     }
     const recentTurns = await prisma.aIConversationMessage.findMany({
       where: { aiConversationId: aiConv.id },
       orderBy: { createdAt: 'desc' },
-      take: 4,
+      take: 8,
       select: { role: true, content: true },
     });
     if (recentTurns.length > 1) {
@@ -501,17 +550,17 @@ export class ClinicalCopilotService {
         `Prior context: ${recentTurns
           .reverse()
           .slice(0, -1)
-          .map((t: any) => `${t.role === 'user' ? 'Dr' : 'AI'}: ${String(t.content).slice(0, 120)}`)
+          .map((t: any) => `${t.role === 'user' ? 'Dr' : 'AI'}: ${String(t.content).slice(0, 260)}`)
           .join(' | ')}`
       );
     }
     const redactedPatientContext = piiRedactionService.redact(contextLines.join('\n'), knownPii);
 
-    const chunkSliceLen = emergencyAlerts.length > 0 ? 360 : 280;
+    const chunkSliceLen = 750;
     const knowledgeContext =
       knowledgeMatches.length > 0
         ? knowledgeMatches
-            .map((m, i) => `[KB-${i + 1}|${m.category}|${m.citation || m.id}]: ${m.content.slice(0, chunkSliceLen)}`)
+            .map((m) => `[CITE:${m.citation || m.id} | ${m.category}]: ${m.content.slice(0, chunkSliceLen)}`)
             .join('\n')
         : 'None';
 
@@ -519,15 +568,26 @@ export class ClinicalCopilotService {
     const sparseInput = wordCount < 5 && !consultation.chiefComplaint && !latestVitals;
 
     const langLabel = getLangInstruction(lang);
-    const systemInstruction = `Doctor-facing Electropathy & Integrative Clinical Assistant. Rules: address Doctor strictly in ${langLabel}; ZERO percentage probabilities; cite ONLY IDs from KB or Convergence; distinguish standard clinical evidence from Electropathy references; output strict compact JSON (keep JSON keys in English, write all clinical text values in ${lang === 'en' ? 'English' : lang === 'hi' ? 'Hindi (Devanagari)' : 'Marathi (Devanagari)'}).`;
+    const safetyBannerWarnings = [
+      ...emergencyAlerts,
+      ...(assessment.safetyGate.warnings || []),
+    ];
+    const toneInstruction =
+      qualityPrefs.detailLevel === 'concise'
+        ? 'Keep clinicalBrief concise (2–3 sentences).'
+        : qualityPrefs.detailLevel === 'detailed'
+          ? 'Provide thorough clinical reasoning and detailed diagnostic rationale.'
+          : 'Provide balanced, high-signal clinical reasoning.';
+
+    const systemInstruction = `Doctor-facing Electropathy & Integrative Clinical Assistant. Rules: address Doctor strictly in ${langLabel}; ${toneInstruction} ZERO percentage probabilities; in citations[], copy ONLY exact CITE strings inside [CITE:... ] or CONVERGENCE remedy codes; never invent external studies; distinguish standard clinical evidence (Class I) from Electropathy references (Class II-A); screen allergies, vitals, pregnancy, and meds before suggesting treatments; output strict JSON (English keys, clinical text values in ${lang === 'en' ? 'English' : lang === 'hi' ? 'Hindi (Devanagari)' : 'Marathi (Devanagari)'}).`;
 
     const prompt = `OUTPUT_LANGUAGE:${langLabel}
 PATIENT:${redactedPatientContext}
 QUERY:${piiRedactionService.redact(cleanQuery, knownPii)}
-RED_FLAGS:${emergencyAlerts.length ? emergencyAlerts.join('; ') : 'None'}
+RED_FLAGS_AND_SAFETY:${safetyBannerWarnings.length ? safetyBannerWarnings.join('; ') : 'None'}
 KB:${knowledgeContext}
-CONVERGENCE:${resolution.primaryDiseaseState.stateName}|OptA:${dualProtocol.optionA?.bottles?.map((b: any) => `${b.remedyCode}(${b.dilution})`).join(',') || 'Evaluate'}
-JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],"differentials":[{"conditionName":str,"supportingFindings":[str],"opposingFindings":[str],"missingInfo":[str],"followUpQuestions":[str],"suggestedInvestigations":[str],"clinicalUrgency":"routine|priority|urgent|emergency","citations":[str],"limitations":str}],"treatmentDraft":{"status":"ai_draft","assessmentSummary":str,"evidenceBasedOptions":[{"name":str,"rationale":str,"evidenceLevel":str}],"electropathyOptions":[{"remedyCode":str,"name":str,"dilution":str,"rationale":str,"evidenceClass":str}],"supportingRationale":str,"electropathyRemedyDetails":str,"evidenceQualityAndCitations":[str],"risksAndContraindications":[str],"potentialInteractions":[str],"monitoringConsiderations":[str],"followUpRecommendations":str,"doctorVerificationChecklist":[str]},"extractedFacts":[{"entityType":"symptom|medical_history|medication|allergy|vital_observation","extractedData":{},"originalStatement":str}]}`;
+CONVERGENCE:${resolution.primaryDiseaseState.stateName}|OptA:${dualProtocol.optionA?.bottles?.flatMap((b: any) => b.remedies.map((r: any) => `${r.code}(${b.recommendedDilution})`)).join(',') || 'Evaluate'}|RE_Blocked:${Boolean(assessment.safetyGate.flags?.redElectricityContraindicated)}
+JSON_SCHEMA:{"clinicalReasoning":str,"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],"differentials":[{"conditionName":str,"supportingFindings":[str],"opposingFindings":[str],"missingInfo":[str],"followUpQuestions":[str],"suggestedInvestigations":[str],"clinicalUrgency":"routine|priority|urgent|emergency","citations":[str],"limitations":str}],"treatmentDraft":{"status":"ai_draft","assessmentSummary":str,"evidenceBasedOptions":[{"name":str,"rationale":str,"evidenceLevel":str}],"electropathyOptions":[{"remedyCode":str,"name":str,"dilution":str,"rationale":str,"evidenceClass":str}],"supportingRationale":str,"electropathyRemedyDetails":str,"evidenceQualityAndCitations":[str],"risksAndContraindications":[str],"potentialInteractions":[str],"monitoringConsiderations":[str],"followUpRecommendations":str,"doctorVerificationChecklist":[str]},"extractedFacts":[{"entityType":"symptom|medical_history|medication|allergy|vital_observation","extractedData":{},"originalStatement":str}]}`;
 
     // Verify patient consent before sending clinical context externally
     const aiConsent = await prisma.consentRecord.findFirst({
@@ -548,7 +608,7 @@ JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],
         prompt,
         systemInstruction,
         knownPii,
-        { doctorId, maxOutputTokens: 2048 }
+        { doctorId, maxOutputTokens: 3072 }
       );
       structured = llmRes.data;
       modelUsed = llmRes.model;
@@ -572,9 +632,10 @@ JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],
       console.warn('[CLINICAL COPILOT] Using deterministic grounded fallback:', err.message);
     }
 
-    // Enforce zero percentage confidence scores, Citation Validation & Draft status invariants
+    // Enforce zero percentage confidence scores, Strict Citation Validation & Draft status invariants
+    const allowedConvergenceCodes = convergence.allRankedCandidates.map((c) => c.canonicalCode);
     const sanitizedDifferentials: StructuredDifferentialItem[] = (structured.differentials || []).map((d) => {
-      const citationCheck = ragService.validateCitations(d.citations || [], knowledgeMatches as any);
+      const citationCheck = ragService.validateCitations(d.citations || [], knowledgeMatches as any, allowedConvergenceCodes);
       return {
         conditionName: stripPercentageScores(d.conditionName || 'Undifferentiated Clinical Presentation'),
         supportingFindings: (d.supportingFindings || []).map(stripPercentageScores),
@@ -587,17 +648,21 @@ JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],
           : emergencyAlerts.length > 0
             ? 'urgent'
             : 'routine',
-        citations:
-          citationCheck.verifiedCitations.length > 0
-            ? citationCheck.verifiedCitations
-            : knowledgeMatches.slice(0, 2).map((m) => m.citation || m.id),
+        citations: citationCheck.verifiedCitations,
         limitations: knowledgeAbstained
           ? 'Insufficient verified knowledge base evidence for this presentation — rely on standard clinical evaluation.'
-          : stripPercentageScores(
-              d.limitations || 'AI-assisted differential hypothesis only; requires Doctor clinical correlation.'
-            ),
+          : citationCheck.hasUngroundedClaims && citationCheck.verifiedCitations.length === 0
+            ? 'Clinical reasoning hypothesis only — verify directly against local clinical references.'
+            : stripPercentageScores(
+                d.limitations || 'AI-assisted differential hypothesis only; requires Doctor clinical correlation.'
+              ),
       };
     });
+
+    const deterministicWarnings = assessment.safetyGate.warnings || [];
+    const mergedRisks = Array.from(
+      new Set([...(structured.treatmentDraft?.risksAndContraindications || []), ...deterministicWarnings])
+    );
 
     const safeTreatmentDraft: TenPartTreatmentDraft = {
       ...(structured.treatmentDraft || {}),
@@ -608,7 +673,7 @@ JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],
       supportingRationale: structured.treatmentDraft?.supportingRationale || '',
       electropathyRemedyDetails: structured.treatmentDraft?.electropathyRemedyDetails || '',
       evidenceQualityAndCitations: structured.treatmentDraft?.evidenceQualityAndCitations || [],
-      risksAndContraindications: structured.treatmentDraft?.risksAndContraindications || [],
+      risksAndContraindications: mergedRisks,
       potentialInteractions: structured.treatmentDraft?.potentialInteractions || [],
       monitoringConsiderations: structured.treatmentDraft?.monitoringConsiderations || [],
       followUpRecommendations: structured.treatmentDraft?.followUpRecommendations || 'Re-evaluate per clinical course.',
@@ -764,7 +829,9 @@ JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],
       },
     });
 
-    const hybridRes = await ragService.hybridSearch(cleanQuery, { limit: 6 }).catch(() => ({
+    const qualityPrefs = await this.getStructuredAiQualityPrefs();
+    const limit = Math.min(10, Math.max(5, qualityPrefs.maxReferencesPerReply));
+    const hybridRes = await ragService.hybridSearch(cleanQuery, { limit }).catch(() => ({
       chunks: [],
       abstained: true,
       abstentionReason: 'Insufficient verified knowledge base evidence for this presentation.',
@@ -778,15 +845,23 @@ JSON_SCHEMA:{"clinicalBrief":str,"needsMoreInfo":bool,"followUpQuestions":[str],
             content: c.content,
             metadata: c.metadata,
           }))
-        : await knowledgeService.findMatchingKnowledge(cleanQuery, { limit: 6 });
+        : !hybridRes.abstained
+          ? await knowledgeService.findMatchingKnowledge(cleanQuery, { limit })
+          : [];
 
     const kbText = knowledgeMatches
-      .map((m, i) => `[${i + 1}] (${m.category} | ${m.citation || m.id}): ${m.content}`)
+      .map((m, i) => `[${i + 1}] (${m.category} | ${m.citation || m.id}): ${m.content.slice(0, 750)}`)
       .join('\n\n');
 
     const langLabel = getLangInstruction(lang);
+    const toneNote =
+      qualityPrefs.detailLevel === 'concise'
+        ? 'Keep answers concise and direct.'
+        : qualityPrefs.detailLevel === 'detailed'
+          ? 'Provide thorough, well-structured clinical explanations.'
+          : 'Provide balanced, practical clinical explanations.';
     const systemInstruction = `You are a Medical & Electropathy Knowledge Assistant for authorized Doctors in General Knowledge Mode (zero patient PHI).
-Respond strictly in ${langLabel}.
+Respond strictly in ${langLabel}. ${toneNote}
 Provide structured, evidence-aware educational reference distinguishing standard clinical literature from Count Cesare Mattei's Electropathy literature. Never fabricate citations.`;
 
     const prompt = `OUTPUT_LANGUAGE: ${langLabel}
@@ -1295,13 +1370,17 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     });
   }
 
-  private async getStructuredAiQualityPrefs(): Promise<{ detailLevel: string }> {
+  private async getStructuredAiQualityPrefs(): Promise<{ detailLevel: string; maxReferencesPerReply: number; citationRequired: boolean }> {
     try {
       const setting = await prisma.platformSetting.findUnique({ where: { key: 'ai_quality_preferences' } });
       const val = (setting?.value as any) || {};
-      return { detailLevel: val.detailLevel || 'standard' };
+      return {
+        detailLevel: val.responseTone || val.detailLevel || 'balanced',
+        maxReferencesPerReply: Number(val.maxReferencesPerReply) || 6,
+        citationRequired: val.citationRequired !== false,
+      };
     } catch {
-      return { detailLevel: 'standard' };
+      return { detailLevel: 'balanced', maxReferencesPerReply: 6, citationRequired: true };
     }
   }
 
@@ -1351,7 +1430,7 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     });
 
     const [hybridRes, qualityPrefs] = await Promise.all([
-      ragService.hybridSearch(cleanQuery, { limit: 5 }).catch(() => ({
+      ragService.hybridSearch(cleanQuery, { limit: 6 }).catch(() => ({
         chunks: [],
         abstained: true,
         abstentionReason: 'Insufficient verified knowledge base evidence.',
@@ -1361,21 +1440,25 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
 
     const knowledgeMatches =
       hybridRes.chunks.length > 0
-        ? hybridRes.chunks.map((c) => ({
+        ? hybridRes.chunks.slice(0, qualityPrefs.maxReferencesPerReply).map((c) => ({
             id: c.id,
             category: c.collectionType,
             citation: c.citation,
             content: c.content,
             metadata: c.metadata,
           }))
-        : await knowledgeService.findMatchingKnowledge(cleanQuery, { limit: 5 });
+        : !hybridRes.abstained
+          ? await knowledgeService.findMatchingKnowledge(cleanQuery, { limit: qualityPrefs.maxReferencesPerReply })
+          : [];
 
     hooks.emit('reference', {
-      citations: knowledgeMatches.map((m) => ({ id: m.id, category: m.category, citation: m.citation })),
+      citations: qualityPrefs.citationRequired
+        ? knowledgeMatches.map((m) => ({ id: m.id, category: m.category, citation: m.citation }))
+        : [],
     });
 
     const kbText = knowledgeMatches
-      .map((m, i) => `[${i + 1}] (${m.category} | ${m.citation || m.id}): ${m.content.slice(0, 320)}`)
+      .map((m, i) => `[${i + 1}] (${m.category} | ${m.citation || m.id}): ${m.content.slice(0, 750)}`)
       .join('\n');
 
     const langName = getLangInstruction(lang);

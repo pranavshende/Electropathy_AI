@@ -39,6 +39,14 @@ export interface PatientAssessmentInput {
     bowelHabit?: string;
   };
   temperament?: 'Lymphatic' | 'Sanguine' | 'Bilious' | 'Nervous' | 'Mixed';
+  vitals?: {
+    bloodPressureSys?: number | null;
+    bloodPressureDia?: number | null;
+    heartRate?: number | null;
+    temperatureC?: number | null;
+    spo2?: number | null;
+  };
+  currentMedications?: string[];
   laboratoryReports?: LabMarkerRecord[];
 }
 
@@ -76,6 +84,13 @@ export interface StructuredPatientAssessment {
     passed: boolean;
     highestAlertLevel: 'CLEAR' | 'MODERATE_WARNING' | 'HIGH_PRECAUTION' | 'CRITICAL_EMERGENCY';
     alerts: SafetyGateAlert[];
+    warnings?: string[];
+    flags?: {
+      redElectricityContraindicated: boolean;
+      pregnancyPrecaution: boolean;
+      pediatricDosing: boolean;
+      severeHypertension: boolean;
+    };
     emergencyReferralText?: string;
   };
 }
@@ -156,6 +171,58 @@ class Stage3PatientAssessmentService {
       }
     }
 
+    // Check vital sign & physiological safety rules (Red Electricity & special populations)
+    const bpSys = input.vitals?.bloodPressureSys ?? null;
+    const bpDia = input.vitals?.bloodPressureDia ?? null;
+    const spo2 = input.vitals?.spo2 ?? null;
+    const tempC = input.vitals?.temperatureC ?? null;
+    const hr = input.vitals?.heartRate ?? null;
+
+    const severeHypertension = Boolean((bpSys !== null && bpSys >= 160) || (bpDia !== null && bpDia >= 100));
+    const hypertensiveCrisis = Boolean((bpSys !== null && bpSys >= 180) || (bpDia !== null && bpDia >= 120));
+    const bleedingRisk = /\b(bleeding|hemorrhage|hematemesis|melena|hematuria|hemoptysis|menorrhagia|epistaxis)\b|रक्तस्राव|रक्तस्त्राव/i.test(fullNarrative);
+    const highFever = Boolean(tempC !== null && tempC >= 39.0);
+    const pregnancyPrecaution =
+      input.gender === 'female' && /\b(pregnan|trimester|gestation|antenatal|lactat|breastfeed)\b|गर्भवती|गरोदर/i.test(fullNarrative);
+    const pediatricDosing = input.age > 0 && input.age < 12;
+    const redElectricityContraindicated = severeHypertension || bleedingRisk || highFever || pregnancyPrecaution || Boolean(hr && hr >= 120);
+
+    if (spo2 !== null && spo2 < 90) {
+      safetyAlerts.push({
+        severity: 'CRITICAL_EMERGENCY',
+        category: 'Hypoxia / Acute Respiratory Distress',
+        triggerPhrase: `SpO2 ${spo2}%`,
+        clinicalAction: 'Immediate emergency oxygenation and hospital respiratory stabilization.',
+        requiresHospitalReferral: true,
+      });
+    }
+    if (hypertensiveCrisis) {
+      safetyAlerts.push({
+        severity: 'CRITICAL_EMERGENCY',
+        category: 'Hypertensive Crisis',
+        triggerPhrase: `BP ${bpSys}/${bpDia} mmHg`,
+        clinicalAction: 'Urgent emergency evaluation for target-organ damage (ACS, stroke, pulmonary edema).',
+        requiresHospitalReferral: true,
+      });
+    } else if (severeHypertension) {
+      safetyAlerts.push({
+        severity: 'HIGH_PRECAUTION',
+        category: 'Stage 2+ Elevated BP (RE Contraindication)',
+        triggerPhrase: `BP ${bpSys ?? '-'}/${bpDia ?? '-'} mmHg`,
+        clinicalAction: 'Withhold stimulating Red Electricity (RE); evaluate antihypertensive adherence.',
+        requiresHospitalReferral: false,
+      });
+    }
+    if (pregnancyPrecaution) {
+      safetyAlerts.push({
+        severity: 'HIGH_PRECAUTION',
+        category: 'Pregnancy / Lactation Precaution',
+        triggerPhrase: 'Pregnancy/Lactation context',
+        clinicalAction: 'Withhold emmenagogue/uterine-stimulating formulations and RE; verify every drug/remedy.',
+        requiresHospitalReferral: false,
+      });
+    }
+
     // Check allergies vs complaints
     if (input.knownAllergies && input.knownAllergies.length > 0) {
       safetyAlerts.push({
@@ -168,9 +235,12 @@ class Stage3PatientAssessmentService {
     }
 
     const hasCritical = safetyAlerts.some(a => a.severity === 'CRITICAL_EMERGENCY');
+    const hasHigh = safetyAlerts.some(a => a.severity === 'HIGH_PRECAUTION');
     const highestLevel = hasCritical
       ? 'CRITICAL_EMERGENCY'
-      : (safetyAlerts.length > 0 ? 'MODERATE_WARNING' : 'CLEAR');
+      : hasHigh
+        ? 'HIGH_PRECAUTION'
+        : (safetyAlerts.length > 0 ? 'MODERATE_WARNING' : 'CLEAR');
 
     // 2. Parse & Standardize Laboratory Biomarkers
     const abnormalMarkers: LabMarkerRecord[] = [];
@@ -235,6 +305,13 @@ class Stage3PatientAssessmentService {
         passed: !hasCritical,
         highestAlertLevel: highestLevel,
         alerts: safetyAlerts,
+        warnings: safetyAlerts.map((a) => `${a.category}: ${a.clinicalAction}`),
+        flags: {
+          redElectricityContraindicated,
+          pregnancyPrecaution,
+          pediatricDosing,
+          severeHypertension,
+        },
         emergencyReferralText: hasCritical
           ? '🚨 CRITICAL MEDICAL SAFETY ALERT: Patient presents with acute red-flag symptoms requiring immediate emergency hospital evaluation. Electropathy remedies must not replace emergency resuscitation.'
           : undefined

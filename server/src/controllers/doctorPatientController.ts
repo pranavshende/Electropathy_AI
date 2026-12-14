@@ -5,7 +5,7 @@ import { documentStorageService } from '../services/documentStorageService.js';
 import { validateMedicalFileSignature } from '../services/documentAnalysisService.js';
 import { auditService } from '../services/auditService.js';
 import { prisma } from '../db/prisma.js';
-import { buildClinicalPdf } from '../utils/pdfGenerator.js';
+import { buildClinicalHtml, buildClinicalPdf } from '../utils/pdfGenerator.js';
 
 function handleDoctorError(res: Response, error: any, fallbackMessage: string) {
   if (error instanceof ForbiddenPatientAccessError || error?.statusCode === 403) {
@@ -425,7 +425,7 @@ export class DoctorPatientController {
         return;
       }
 
-      const pdfBuffer = buildClinicalPdf({
+      const reportPayload = {
         title: `Patient Clinical Summary - ${report.patient.fullName} (${report.patient.patientCode})`,
         subtitle: `Age: ${report.patient.age ?? 'N/A'} | Gender: ${report.patient.gender ?? 'N/A'} | City: ${report.patient.city ?? 'N/A'} | Consent: ${report.patient.consentStatus}`,
         clinicLine: `${report.clinic.clinicName} | Treating Physician: ${report.clinic.doctorName} (${report.clinic.registrationNo || 'Reg on file'})`,
@@ -484,7 +484,16 @@ export class DoctorPatientController {
             ]),
           },
         ],
-      });
+      };
+
+      if (format === 'html') {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(buildClinicalHtml(reportPayload));
+        return;
+      }
+
+      const pdfBuffer = buildClinicalPdf(reportPayload);
 
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="patient-summary-${report.patient.patientCode}.pdf"`);

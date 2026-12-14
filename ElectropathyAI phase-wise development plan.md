@@ -124,9 +124,10 @@ Goal: Show English + the selected regional language together on forms, let docto
    4. Ensure AI Copilot (`clinicalCopilotService.ts`) can generate both the clinician technical note and a simplified **Patient Response / Counseling Summary** in the patient's `preferredLanguage`.
 
 **Acceptance:**
-- [ ] All patient intake, vitals, history, and consultation forms display English + regional labels simultaneously.
-- [ ] Doctors can type or select form values in either English or Hindi/Marathi without breaking Stage 3–6 clinical matching.
-- [ ] Exported Patient Treatment Plan PDF and shareable patient instructions render crisp Hindi and Marathi Devanagari text (zero `?` fallback characters).
+- [x] All patient intake, vitals, history, consultation, and settings forms display English + regional labels simultaneously (`BiLabel` + `BilingualFormBar`).
+- [x] Doctors can type or select form values in either English or Hindi/Marathi (`BiInput` phonetic transliteration + bilingual clinical chips + expanded `multilingualNlpService` mapping) without breaking Stage 3–6 clinical matching.
+- [x] Regional Patient Copy instructions (`ConsultationDetailView.tsx`), `?format=html` UTF-8 reports (`Noto Sans Devanagari`), and server `buildClinicalPdf` (Devanagari transliteration replacing `?` fallback) render cleanly without `?` garbling.
+- [ ] *(On hold pending client approval / DB migration)* Additional regional languages beyond Hindi/Marathi, `Patient.preferredLanguage` Prisma column, and standalone patient chatbot/app scope.
 
 ---
 

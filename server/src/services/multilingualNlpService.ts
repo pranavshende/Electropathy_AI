@@ -154,7 +154,44 @@ const SYMPTOM_DICTIONARY: Record<string, { canonical: string; remedyAffinity: st
   'गैस': { canonical: 'Bloating & Gas', remedyAffinity: ['S2', 'G.E.'] },
   'भारीपन': { canonical: 'Bloating & Gas', remedyAffinity: ['S2', 'C15'] },
   'पोट फुगणे': { canonical: 'Bloating & Gas', remedyAffinity: ['S2', 'G.E.'] },
-  'गॅस': { canonical: 'Bloating & Gas', remedyAffinity: ['S2', 'G.E.'] }
+  'गॅस': { canonical: 'Bloating & Gas', remedyAffinity: ['S2', 'G.E.'] },
+
+  // Headache / Migraine
+  'headache': { canonical: 'Headache', remedyAffinity: ['F1', 'S1', 'W.E.'] },
+  'सिरदर्द': { canonical: 'Headache', remedyAffinity: ['F1', 'S1', 'W.E.'] },
+  'डोकेदुखी': { canonical: 'Headache', remedyAffinity: ['F1', 'S1', 'W.E.'] },
+  'sirdard': { canonical: 'Headache', remedyAffinity: ['F1', 'S1'] },
+  'dokedukhi': { canonical: 'Headache', remedyAffinity: ['F1', 'S1'] },
+
+  // Acidity / Gastritis
+  'acidity': { canonical: 'Acid Peptic Gastritis', remedyAffinity: ['S2', 'C15', 'G.E.'] },
+  'एसिडिटी': { canonical: 'Acid Peptic Gastritis', remedyAffinity: ['S2', 'C15', 'G.E.'] },
+  'अम्लपित्त': { canonical: 'Acid Peptic Gastritis', remedyAffinity: ['S2', 'C15', 'G.E.'] },
+  'जळजळ': { canonical: 'Acid Peptic Gastritis', remedyAffinity: ['S2', 'C15', 'B.E.'] },
+
+  // Fatigue / Weakness
+  'fatigue': { canonical: 'Fatigue & Asthenia', remedyAffinity: ['S1', 'S10', 'A1'] },
+  'weakness': { canonical: 'Fatigue & Asthenia', remedyAffinity: ['S1', 'S10', 'A1'] },
+  'थकान': { canonical: 'Fatigue & Asthenia', remedyAffinity: ['S1', 'S10', 'A1'] },
+  'कमजोरी': { canonical: 'Fatigue & Asthenia', remedyAffinity: ['S1', 'S10', 'A1'] },
+  'थकवा': { canonical: 'Fatigue & Asthenia', remedyAffinity: ['S1', 'S10', 'A1'] },
+  'अशक्तपणा': { canonical: 'Fatigue & Asthenia', remedyAffinity: ['S1', 'S10', 'A1'] },
+
+  // Joint Pain / Arthritis
+  'joint pain': { canonical: 'Articular & Joint Pain', remedyAffinity: ['C4', 'S1', 'F1', 'G.E.'] },
+  'जोड़ों का दर्द': { canonical: 'Articular & Joint Pain', remedyAffinity: ['C4', 'S1', 'F1'] },
+  'सांधेदुखी': { canonical: 'Articular & Joint Pain', remedyAffinity: ['C4', 'S1', 'F1'] },
+  'संधिवात': { canonical: 'Articular & Joint Pain', remedyAffinity: ['C4', 'S1', 'F1'] },
+
+  // Cold / Rhinitis
+  'cold': { canonical: 'Coryza & Rhinitis', remedyAffinity: ['P1', 'S1', 'G.E.'] },
+  'जुकाम': { canonical: 'Coryza & Rhinitis', remedyAffinity: ['P1', 'S1'] },
+  'सर्दी': { canonical: 'Coryza & Rhinitis', remedyAffinity: ['P1', 'S1'] },
+
+  // Hypertension & Diabetes markers
+  'उच्च रक्तचाप': { canonical: 'Hypertension', remedyAffinity: ['A2', 'S1', 'B.E.'] },
+  'उच्च रक्तदाब': { canonical: 'Hypertension', remedyAffinity: ['A2', 'S1', 'B.E.'] },
+  'मधुमेह': { canonical: 'Diabetes & Metabolic Axis', remedyAffinity: ['S2', 'S5', 'C5', 'S10'] }
 };
 
 export class MultilingualNlpService {

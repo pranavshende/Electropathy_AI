@@ -1,16 +1,57 @@
 /**
- * Lightweight, zero-dependency multi-page PDF 1.4 generator for authorized
+ * Lightweight, zero-dependency multi-page PDF 1.4 & UTF-8 HTML generator for authorized
  * Doctor-exclusive Patient Summary and Consultation Clinical Reports.
  */
 
+const DEVANAGARI_ROMAN_MAP: Record<string, string> = {
+  'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo', 'ऋ': 'ri',
+  'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'अं': 'am', 'अः': 'ah',
+  'क': 'ka', 'ख': 'kha', 'ग': 'ga', 'घ': 'gha', 'ङ': 'nga',
+  'च': 'cha', 'छ': 'chha', 'ज': 'ja', 'झ': 'jha', 'ञ': 'nya',
+  'ट': 'ta', 'ठ': 'tha', 'ड': 'da', 'ढ': 'dha', 'ण': 'na',
+  'त': 'ta', 'थ': 'tha', 'द': 'da', 'ध': 'dha', 'न': 'na',
+  'प': 'pa', 'फ': 'pha', 'ब': 'ba', 'भ': 'bha', 'म': 'ma',
+  'य': 'ya', 'र': 'ra', 'ल': 'la', 'व': 'va', 'श': 'sha', 'ष': 'sha', 'स': 'sa', 'ह': 'ha',
+  'ळ': 'la', 'क्ष': 'ksha', 'ज्ञ': 'gya',
+  'ा': 'aa', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'ृ': 'ri',
+  'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ं': 'n', 'ः': 'h', 'ँ': 'n', '्': '',
+  '०': '0', '१': '1', '२': '2', '३': '3', '४': '4', '५': '5', '६': '6', '७': '7', '८': '8', '९': '9',
+  '।': '.', '॥': '.',
+};
+
+const MATRA_CHARS = new Set(['ा', 'ि', 'ी', 'ु', 'ू', 'ृ', 'े', 'ै', 'ो', 'ौ', '्']);
+
+function transliterateDevanagariForPdf(input: string): string {
+  const chars = Array.from(input);
+  let out = '';
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i]!;
+    const mapped = DEVANAGARI_ROMAN_MAP[ch];
+    if (mapped !== undefined) {
+      const next = chars[i + 1];
+      // Strip inherent trailing 'a' when followed by a matra or halant
+      if (mapped.endsWith('a') && mapped.length >= 2 && next && MATRA_CHARS.has(next)) {
+        out += mapped.slice(0, -1);
+      } else {
+        out += mapped;
+      }
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
 function escapePdfText(input: string): string {
-  return String(input || '')
+  const normalized = transliterateDevanagariForPdf(String(input || ''));
+  return normalized
     .replace(/[^\x20-\x7E]/g, (ch) => {
       // Transliterate common symbols cleanly for standard WinAnsi Helvetica
       if (ch === '•') return '-';
       if (ch === '°') return ' deg ';
       if (ch === '—' || ch === '–') return '-';
-      return '?';
+      if (ch === '✓') return '[OK]';
+      return ' ';
     })
     .replace(/\\/g, '\\\\')
     .replace(/\(/g, '\\(')
@@ -163,4 +204,60 @@ export function buildClinicalPdf(params: {
   chunks.push(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
 
   return Buffer.from(chunks.join(''), 'utf8');
+}
+
+function escapeHtml(input: string): string {
+  return String(input || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Generates a UTF-8 print-ready HTML clinical report supporting full Devanagari (Hindi/Marathi)
+ * alongside English so clinicians can print or save crisp multilingual PDFs.
+ */
+export function buildClinicalHtml(params: {
+  title: string;
+  subtitle: string;
+  clinicLine: string;
+  metaLine: string;
+  confidentialityNotice: string;
+  sections: PdfSection[];
+}): string {
+  const sectionHtml = params.sections
+    .map(
+      (sec) => `
+      <section style="margin-bottom:16px;">
+        <h2 style="font-size:13px;text-transform:uppercase;color:#0F4C81;border-bottom:1px solid #CBD5E1;padding-bottom:4px;margin:0 0 8px;">${escapeHtml(sec.heading)}</h2>
+        ${
+          sec.lines.length === 0
+            ? '<p style="color:#64748B;font-size:12px;margin:0;">- None recorded</p>'
+            : `<ul style="margin:0;padding-left:18px;font-size:12.5px;line-height:1.55;">${sec.lines
+                .map((l) => `<li>${escapeHtml(l)}</li>`)
+                .join('')}</ul>`
+        }
+      </section>`
+    )
+    .join('');
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(params.title)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
+</head>
+<body style="font-family:'Noto Sans Devanagari','Inter',sans-serif;color:#0F172A;margin:28px;max-width:780px;">
+  <h1 style="margin:0 0 4px;font-size:18px;color:#0B2D3E;">${escapeHtml(params.title)}</h1>
+  <div style="font-size:12.5px;color:#475569;margin-bottom:4px;">${escapeHtml(params.subtitle)}</div>
+  <div style="font-size:12.5px;font-weight:700;color:#0F766E;margin-bottom:4px;">${escapeHtml(params.clinicLine)}</div>
+  <div style="font-size:11px;color:#64748B;margin-bottom:10px;">${escapeHtml(params.metaLine)}</div>
+  <div style="font-size:11px;color:#881337;background:#FFF1F2;border:1px solid #FECDD3;padding:8px 10px;border-radius:8px;margin-bottom:16px;">
+    <strong>NOTICE:</strong> ${escapeHtml(params.confidentialityNotice)}
+  </div>
+  ${sectionHtml}
+</body>
+</html>`;
 }

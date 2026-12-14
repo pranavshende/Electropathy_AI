@@ -48,6 +48,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [challengeToken, setChallengeToken] = useState('');
   const [maskedMobile, setMaskedMobile] = useState('');
   const [otp, setOtp] = useState('');
+  const [trustDevice, setTrustDevice] = useState(true);
   const [devOtp, setDevOtp] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
 
@@ -94,12 +95,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
     setLoading(true);
     try {
+      const trustedToken = api.getTrustedDeviceToken(portal);
       const res =
         portal === 'admin'
-          ? await api.adminLogin(identifier.trim(), password)
-          : await api.loginWithPassword(identifier.trim(), password, 'doctor');
+          ? await api.adminLogin(identifier.trim(), password, trustedToken)
+          : await api.loginWithPassword(identifier.trim(), password, 'doctor', trustedToken);
 
       if (res.success && res.requires2FA && res.challengeToken) {
+        api.clearTrustedDeviceToken(portal);
         setChallengeToken(res.challengeToken);
         setMaskedMobile(res.maskedMobile || 'registered mobile');
         setDevOtp(res.devOtp || null);
@@ -135,7 +138,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
     setLoading(true);
     try {
-      const res = await api.verify2fa(challengeToken, cleanOtp);
+      const res = await api.verify2fa(challengeToken, cleanOtp, trustDevice);
       if (res.success && res.user) {
         if (res.user.role === 'admin' && onAdminSuccess) {
           onAdminSuccess(res.user);
@@ -244,16 +247,15 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             <h1
               className="font-editorial"
               style={{
-                fontSize: 'clamp(2rem, 3.6vw, 2.85rem)',
-                fontWeight: 600,
-                color: 'var(--text-main)',
+                fontSize: 'clamp(2.15rem, 3.8vw, 3rem)',
+                fontWeight: 700,
+                color: 'var(--primary)',
                 lineHeight: 1.15,
                 margin: '0 0 14px',
+                letterSpacing: '-0.02em',
               }}
             >
               {t.hero.title1}
-              <br />
-              <span style={{ color: 'var(--primary)' }}>{tr('Doctor & Clinic Portal', 'डॉक्टर और क्लिनिक पोर्टल', 'डॉक्टर आणि क्लिनिक पोर्टल')}</span>
             </h1>
             <p
               style={{
@@ -644,6 +646,34 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   />
                 </div>
               </div>
+
+              <label
+                htmlFor="login-trust-device"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '0.78rem',
+                  color: 'var(--text-muted)',
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                }}
+              >
+                <input
+                  id="login-trust-device"
+                  type="checkbox"
+                  checked={trustDevice}
+                  onChange={(e) => setTrustDevice(e.target.checked)}
+                  style={{ width: '15px', height: '15px', accentColor: 'var(--primary)', cursor: 'pointer' }}
+                />
+                <span>
+                  {tr(
+                    'Keep me logged in — trust this device for 30 days',
+                    'मुझे लॉग इन रखें — इस डिवाइस पर 30 दिनों तक भरोसा करें',
+                    'मला लॉग इन ठेवा — या डिव्हाइसवर ३० दिवसांसाठी विश्वास ठेवा'
+                  )}
+                </span>
+              </label>
 
               <button
                 type="submit"

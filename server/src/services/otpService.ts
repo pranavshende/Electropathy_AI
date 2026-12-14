@@ -4,6 +4,10 @@ import { prisma } from '../db/prisma.js';
 import { smsService } from './smsService.js';
 import { normalizePhoneNumber } from '../utils/phone.js';
 
+function allowDevOtpInResponse(): boolean {
+  return process.env.NODE_ENV !== 'production' && (process.env.ALLOW_DEV_OTP === 'true' || process.env.NODE_ENV === 'test');
+}
+
 class OtpService {
   private readonly OTP_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
   private readonly RESEND_COOLDOWN_MS = 5 * 1000; // 5 seconds
@@ -73,7 +77,7 @@ class OtpService {
     return {
       success: smsResult.success,
       message: smsResult.success ? 'OTP sent successfully to your mobile number.' : smsResult.message,
-      devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
+      devOtp: allowDevOtpInResponse() ? otp : undefined,
       e164: cleanNumber,
     };
   }
@@ -122,15 +126,35 @@ class OtpService {
     const isMatch = await bcrypt.compare(enteredOtp.trim(), record.otpHash);
 
     if (!isMatch) {
-      const nextAttempts = record.attempts + 1;
-      await prisma.otpVerification.update({
-        where: { id: record.id },
-        data: {
-          attempts: nextAttempts,
-          isUsed: nextAttempts >= this.MAX_ATTEMPTS,
-        },
+      const updated = await prisma.otpVerification.updateMany({
+        where: { id: record.id, isUsed: false, attempts: { lt: this.MAX_ATTEMPTS } },
+        data: { attempts: { increment: 1 } },
       });
-      const remaining = this.MAX_ATTEMPTS - nextAttempts;
+
+      if (updated.count === 0) {
+        await prisma.otpVerification.updateMany({
+          where: { id: record.id, isUsed: false },
+          data: { isUsed: true },
+        });
+        return {
+          valid: false,
+          message: 'Invalid OTP. Maximum attempts reached. Please request a new OTP.',
+        };
+      }
+
+      const fresh = await prisma.otpVerification.findUnique({
+        where: { id: record.id },
+        select: { attempts: true },
+      });
+      const currentAttempts = fresh?.attempts ?? record.attempts + 1;
+      if (currentAttempts >= this.MAX_ATTEMPTS) {
+        await prisma.otpVerification.updateMany({
+          where: { id: record.id, isUsed: false },
+          data: { isUsed: true },
+        });
+      }
+
+      const remaining = Math.max(0, this.MAX_ATTEMPTS - currentAttempts);
       return {
         valid: false,
         message:

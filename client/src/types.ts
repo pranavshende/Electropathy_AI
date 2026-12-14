@@ -43,6 +43,7 @@ export interface AuthResponse {
     accessToken: string;
     refreshToken: string;
   };
+  trustedDeviceToken?: string;
   user?: User;
 }
 

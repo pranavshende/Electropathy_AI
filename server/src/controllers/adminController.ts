@@ -56,7 +56,7 @@ export class AdminController {
    */
   async login(req: Request, res: Response): Promise<void> {
     try {
-      const { email, password } = req.body;
+      const { email, password, trustedDeviceToken } = req.body;
 
       if (!email || !password) {
         res.status(400).json({ success: false, message: 'Email and password are required' });
@@ -87,6 +87,47 @@ export class AdminController {
         return;
       }
 
+      const mappedAdmin = await userService.findById(adminUser.id);
+      if (!mappedAdmin) {
+        res.status(401).json({ success: false, message: 'Administrator lookup failed' });
+        return;
+      }
+
+      if (
+        typeof trustedDeviceToken === 'string' &&
+        trustedDeviceToken.trim() &&
+        tokenService.verifyTrustedDeviceToken(trustedDeviceToken.trim(), adminUser)
+      ) {
+        const tokens = await tokenService.generateTokens(mappedAdmin);
+        const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
+        await auditService.log(
+          mappedAdmin.id,
+          'ADMIN_LOGIN_TRUSTED_DEVICE',
+          mappedAdmin.id,
+          { role: 'admin', method: 'password+trusted_device' },
+          ip
+        );
+        res.status(200).json({
+          success: true,
+          requires2FA: false,
+          message: 'Signed in on trusted device.',
+          tokens,
+          user: {
+            id: mappedAdmin.id,
+            mobileNumber: mappedAdmin.mobileNumber,
+            fullName: mappedAdmin.fullName || null,
+            email: mappedAdmin.email || null,
+            preferredLang: mappedAdmin.preferredLang,
+            role: mappedAdmin.role,
+            accountStatus: mappedAdmin.accountStatus || 'active',
+            profilePhotoUrl: mappedAdmin.profilePhotoUrl || null,
+            notificationPrefs: mappedAdmin.notificationPrefs || null,
+            doctorProfile: mappedAdmin.doctorProfile || null,
+          },
+        });
+        return;
+      }
+
       const otpResult = await otpService.requestOtp(adminUser.mobileNumber);
       if (!otpResult.success) {
         res.status(otpResult.cooldownSeconds ? 429 : 502).json({
@@ -97,13 +138,10 @@ export class AdminController {
         return;
       }
 
-      const mappedAdmin = await userService.findById(adminUser.id);
-      if (!mappedAdmin) {
-        res.status(401).json({ success: false, message: 'Administrator lookup failed' });
-        return;
-      }
-
       const challengeToken = tokenService.generate2faChallengeToken(mappedAdmin);
+      const allowDevOtp =
+        process.env.NODE_ENV !== 'production' &&
+        (process.env.ALLOW_DEV_OTP === 'true' || process.env.NODE_ENV === 'test');
 
       res.status(200).json({
         success: true,
@@ -112,7 +150,7 @@ export class AdminController {
         challengeToken,
         maskedMobile: maskMobile(adminUser.mobileNumber),
         role: 'admin',
-        devOtp: process.env.NODE_ENV !== 'production' ? otpResult.devOtp : undefined,
+        devOtp: allowDevOtp ? otpResult.devOtp : undefined,
       });
     } catch (error: any) {
       console.error('[ADMIN login ERROR]', error);

@@ -99,12 +99,12 @@ Goal: Replace the landing hero with **ElectropathyAI**, keep users logged in sea
    2. Add `Testing` to push/PR branches in `.github/workflows/ci.yml`.
 
 **Acceptance:**
-- [ ] Landing hero displays `ElectropathyAI` cleanly across `en`, `hi`, and `mr` with no leftover `Next Era Of Medical` or `Patient Portal` title.
-- [ ] Reloading any page while logged in—even during a temporary backend restart—keeps the doctor/admin logged in once the backend recovers.
-- [ ] Multiple open tabs stay logged in simultaneously across token refreshes.
-- [ ] "Trust this device" skips repeated OTP prompts for 30 days on the same browser/device.
-- [ ] Newly created doctors land directly on the Doctor Dashboard without an intermediate Pending Approval screen.
-- [ ] CI lint, build, and tests execute automatically on pushes to `Testing`.
+- [x] Landing hero displays `ElectropathyAI` cleanly across `en`, `hi`, and `mr` with no leftover `Next Era Of Medical` or `Patient Portal` title.
+- [x] Reloading any page while logged in—even during a temporary backend restart—keeps the doctor/admin logged in once the backend recovers.
+- [x] Multiple open tabs stay logged in simultaneously across token refreshes.
+- [x] "Trust this device" skips repeated OTP prompts for 30 days on the same browser/device.
+- [ ] *(On hold pending client approval)* Newly created doctors land directly on the Doctor Dashboard without an intermediate Pending Approval screen.
+- [x] CI lint, build, and tests execute automatically on pushes to `Testing`.
 
 ---
 

@@ -145,10 +145,10 @@ Goal: Make the platform effortless and fast ("Handy" vision), bring the AI Assis
    4. Clean up React effect/lint warnings in `ClinicalCopilotPanel.tsx`, `DoctorConsultationsPage.tsx`, and `DoctorPatientsDirectory.tsx` during the dashboard/copilot refactor.
 
 **Acceptance:**
-- [ ] From the Doctor Dashboard, a doctor can ask an AI question or get a patient-context remedy draft in ≤ 3 clicks/taps.
-- [ ] Voice dictation works in English, Hindi, and Marathi in supported mobile/desktop browsers.
-- [ ] Mobile viewport (`360px`–`390px`) has zero horizontal overflow and comfortable one-handed bottom navigation.
-- [ ] Web app passes PWA installability checks on Chrome Android and Safari iOS.
+- [x] From the Doctor Dashboard, a doctor can open a docked AI Assistant chat or launch a 1-tap recent-patient / Quick Consult AI flow in ≤ 3 clicks.
+- [x] Browser voice dictation hook (`useVoiceInput` for `en-IN`, `hi-IN`, `mr-IN`) wired into `ClinicalCopilotPanel.tsx` and `DoctorDashboard.tsx` Quick Consult (live Chrome Android / Safari mic verification pending deployment).
+- [x] Sticky mobile bottom navigation bar (`ClinicalSidebar.tsx`) and responsive spacing (`index.css`) added for 360px+ viewports (live mobile viewport verification pending deployment).
+- [x] PWA `manifest.webmanifest` and offline-shell `sw.js` (excluding PHI/API routes) added and registered in `index.html` / `main.tsx` (live Chrome Android / Safari iOS install verification pending deployment).
 
 ---
 

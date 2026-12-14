@@ -1,11 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
 import { DoctorKnowledgeVerifyView } from './DoctorKnowledgeVerifyView'; // used cleanly by Medical Library
 import { DoctorPatientRegistrationModal } from './DoctorPatientRegistrationModal';
 import { ConsultationDetailView } from './ConsultationDetailView';
+import { ClinicalCopilotPanel } from './ClinicalCopilotPanel';
 import { DoctorDashboardData, ConsultationDetail, DoctorPatientSummary, User } from '../types';
 import { DoctorNavTab } from './ClinicalSidebar';
 import { useTranslation } from '../i18n/LanguageContext';
+import { useVoiceInput } from '../utils/useVoiceInput';
+import { COMMON_COMPLAINT_CHIPS } from '../utils/transliteration';
 import {
   Users,
   Stethoscope,
@@ -17,6 +20,12 @@ import {
   RefreshCw,
   Loader2,
   AlertCircle,
+  Zap,
+  Mic,
+  MicOff,
+  Search,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 
 interface DoctorDashboardProps {
@@ -33,20 +42,31 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
   onOpenPatientProfile,
   onOpenAiConversation,
 }) => {
-  const { tr } = useTranslation();
+  const { tr, language } = useTranslation();
   const [data, setData] = useState<DoctorDashboardData | null>(null);
   const [patients, setPatients] = useState<DoctorPatientSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
   const [showStartConsultModal, setShowStartConsultModal] = useState(false);
+  const [quickPatientSearch, setQuickPatientSearch] = useState('');
   const [selectedPatientId, setSelectedPatientId] = useState('');
   const [chiefComplaint, setChiefComplaint] = useState('');
   const [startingConsult, setStartingConsult] = useState(false);
   const [activeConsultation, setActiveConsultation] = useState<ConsultationDetail | null>(null);
+  const [showDockedCopilot, setShowDockedCopilot] = useState(false);
+  const [dockedPatientId, setDockedPatientId] = useState<string | null>(null);
 
   void DoctorKnowledgeVerifyView;
 
-  const loadDashboard = async () => {
+  const {
+    isSupported: voiceSupported,
+    listening: voiceListening,
+    toggleListening: toggleVoice,
+  } = useVoiceInput(language, (spoken) => {
+    setChiefComplaint((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
+  });
+
+  const loadDashboard = useCallback(async () => {
     setLoading(true);
     try {
       const [dashRes, patRes] = await Promise.all([
@@ -69,11 +89,11 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadDashboard();
-  }, []);
+    void loadDashboard();
+  }, [loadDashboard]);
 
   const openConsultation = async (consultationId: string) => {
     const res = await api.getConsultation(consultationId);
@@ -102,6 +122,34 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
     await api.markNotificationRead(id);
     loadDashboard();
   };
+
+  const handleQuickStartPatientAi = async (patientId: string) => {
+    setStartingConsult(true);
+    try {
+      const existingRes = await api.listPatientConsultations(patientId);
+      const existingInProgress = (existingRes.consultations || []).find((c: any) => c.status !== 'completed');
+      if (existingInProgress?.id) {
+        await openConsultation(existingInProgress.id);
+        return;
+      }
+      const res = await api.startConsultation(patientId, { chiefComplaint: 'Quick Clinical AI Consult' });
+      if (res.success && res.consultation) {
+        setActiveConsultation(res.consultation);
+      }
+    } finally {
+      setStartingConsult(false);
+    }
+  };
+
+  const filteredQuickPatients = patients.filter((p) => {
+    const q = quickPatientSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      p.fullName.toLowerCase().includes(q) ||
+      p.patientCode.toLowerCase().includes(q) ||
+      (p.phone || '').toLowerCase().includes(q)
+    );
+  });
 
   if (activeConsultation) {
     return (
@@ -205,8 +253,22 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
           <button
             type="button"
-            onClick={() => setShowRegisterModal(true)}
+            onClick={() => setShowStartConsultModal(true)}
             className="btn-primary"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '9px 16px',
+              fontSize: '0.84rem',
+            }}
+          >
+            <Zap size={15} /> {tr('Quick Consult & AI', 'त्वरित परामर्श व AI', 'त्वरित सल्लामसलत व AI')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowRegisterModal(true)}
+            className="btn-accent"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -219,21 +281,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setShowStartConsultModal(true)}
-            className="btn-accent"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '7px',
-              padding: '9px 16px',
-              fontSize: '0.84rem',
-            }}
-          >
-            <Stethoscope size={15} /> {tr('Start consultation', 'परामर्श शुरू करें', 'सल्लामसलत सुरू करा')}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('ai_assistant')}
+            onClick={() => setShowDockedCopilot((v) => !v)}
             className="btn-secondary"
             style={{
               display: 'inline-flex',
@@ -243,7 +291,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
               fontSize: '0.84rem',
             }}
           >
-            <MessageSquareHeart size={15} color="#0F4C5C" /> {tr('Ask AI Assistant', 'एआई सहायक से पूछें', 'एआय सहाय्यकाला विचारा')}
+            <MessageSquareHeart size={15} color="#0F4C5C" /> {tr('Dashboard AI Chat', 'डैशबोर्ड AI चैट', 'डॅशबोर्ड AI चॅट')}
           </button>
           <button
             type="button"
@@ -375,7 +423,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
           </div>
         </div>
 
-        {/* Right Column: AI Clinical Assistant Card, Follow-Ups, Recent AI Conversations & Reminders */}
+        {/* Right Column: Docked AI Clinical Assistant Card, Follow-Ups, Recent AI Conversations & Reminders */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
           <div
             className="theme-card"
@@ -383,31 +431,131 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
               borderRadius: '12px',
               border: '1px solid var(--border-light)',
               borderTop: '3px solid var(--primary)',
-              padding: '20px',
+              padding: '18px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
             }}
           >
-            <h3 style={{ margin: '0 0 6px', fontSize: '1rem', fontWeight: 600, color: 'var(--text-main)' }}>
-              {tr('AI Clinical Assistant', 'एआई क्लिनिकल सहायक', 'एआय क्लिनिकल सहाय्यक')}
-            </h3>
-            <p style={{ margin: '0 0 14px', fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <MessageSquareHeart size={18} color="var(--primary)" />
+                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                  {tr('AI Clinical Assistant', 'एआई क्लिनिकल सहायक', 'एआय क्लिनिकल सहाय्यक')}
+                </h3>
+              </div>
+              <div style={{ display: 'inline-flex', gap: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowDockedCopilot((v) => !v)}
+                  className="btn-secondary"
+                  style={{ padding: '5px 10px', fontSize: '0.74rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                >
+                  {showDockedCopilot ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+                  <span>
+                    {showDockedCopilot
+                      ? tr('Collapse', 'संक्षिप्त करें', 'लहान करा')
+                      : tr('Open Chat Here', 'यहीं चैट खोलें', 'येथे चॅट उघडा')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('ai_assistant')}
+                  style={{ background: 'none', border: 'none', color: 'var(--primary)', fontWeight: 700, fontSize: '0.74rem', cursor: 'pointer' }}
+                >
+                  {tr('Full Page →', 'पूर्ण पृष्ठ →', 'पूर्ण पान →')}
+                </button>
+              </div>
+            </div>
+
+            <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
               {tr(
-                'Ask a general medical reference question, explore Electropathy formulations, or launch patient-scoped differential support.',
-                'सामान्य चिकित्सा संदर्भ प्रश्न पूछें, इलेक्ट्रोपैथी फॉर्म्युलेशन देखें, या रोगी-आधारित संभावित निदान सहायता शुरू करें।',
-                'सामान्य वैद्यकीय संदर्भ प्रश्न विचारा, इलेक्ट्रोपॅथी औषधे पहा किंवा रुग्णासाठी निदान सहाय्य सुरू करा.'
+                '1-tap patient context for differential & 4-bottle protocol, or ask Electropathy reference questions right here.',
+                'संभावित निदान व 4-बोतल प्रोटोकॉल के लिए 1-टैप रोगी चुनें, या यहीं सामान्य इलेक्ट्रोपैथी प्रश्न पूछें।',
+                'निदान व ४-बॉटल प्रोटोकॉलसाठी १-टॅप रुग्ण निवडा किंवा येथेच सामान्य इलेक्ट्रोपॅथी प्रश्न विचारा.'
               )}
             </p>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('ai_assistant')}
-              className="btn-primary"
-              style={{
-                width: '100%',
-                padding: '9px 16px',
-                fontSize: '0.84rem',
-              }}
-            >
-              {tr('Start conversation', 'बातचीत शुरू करें', 'संभाषण सुरू करा')}
-            </button>
+
+            {/* 1-Tap Recent Patient Context Chips */}
+            {recentPatients.length > 0 && (
+              <div>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '6px' }}>
+                  {tr('1-Tap Patient AI Consult', '1-टैप रोगी AI परामर्श', '१-टॅप रुग्ण AI सल्लामसलत')}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDockedPatientId(null);
+                      setShowDockedCopilot(true);
+                    }}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '999px',
+                      border: dockedPatientId === null && showDockedCopilot ? '1px solid var(--primary)' : '1px solid var(--border-medium)',
+                      background: dockedPatientId === null && showDockedCopilot ? 'var(--primary)' : 'var(--bg-subtle)',
+                      color: dockedPatientId === null && showDockedCopilot ? '#FFFFFF' : 'var(--text-main)',
+                      fontSize: '0.74rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {tr('General Reference', 'सामान्य संदर्भ', 'सामान्य संदर्भ')}
+                  </button>
+                  {recentPatients.slice(0, 3).map((p: any) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      disabled={startingConsult}
+                      onClick={() => {
+                        setDockedPatientId(p.id);
+                        void handleQuickStartPatientAi(p.id);
+                      }}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '999px',
+                        border: '1px solid var(--border-medium)',
+                        background: 'var(--bg-elevated)',
+                        color: 'var(--primary)',
+                        fontSize: '0.74rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <Stethoscope size={12} /> {p.fullName}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {showDockedCopilot ? (
+              <div style={{ marginTop: '4px' }}>
+                <ClinicalCopilotPanel mode="general_knowledge" />
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowDockedCopilot(true)}
+                  className="btn-primary"
+                  style={{ flex: 1, minWidth: '160px', padding: '9px 14px', fontSize: '0.82rem' }}
+                >
+                  {tr('Ask AI Here', 'यहीं AI से पूछें', 'येथे AI ला विचारा')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowStartConsultModal(true)}
+                  className="btn-accent"
+                  style={{ flex: 1, minWidth: '160px', padding: '9px 14px', fontSize: '0.82rem' }}
+                >
+                  {tr('Quick Patient AI', 'त्वरित रोगी AI', 'त्वरित रुग्ण AI')}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="theme-card" style={{ backgroundColor: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>
@@ -510,7 +658,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
         />
       )}
 
-      {/* Quick Start Consultation Modal */}
+      {/* Quick Consult Modal (Search Patient + 1-Tap Recent + Voice Complaint -> AI Copilot) */}
       {showStartConsultModal && (
         <div
           style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}
@@ -520,9 +668,54 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
             onSubmit={handleStartConsultation}
             onClick={(e) => e.stopPropagation()}
             className="theme-card"
-            style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '460px', display: 'flex', flexDirection: 'column', gap: '12px' }}
+            style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '500px', display: 'flex', flexDirection: 'column', gap: '12px' }}
           >
-            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>{tr('Start Consultation', 'परामर्श शुरू करें', 'सल्लामसलत सुरू करा')}</h3>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '7px' }}>
+                <Zap size={18} color="var(--primary)" /> {tr('Quick Consult & AI Copilot', 'त्वरित परामर्श व AI कोपायलट', 'त्वरित सल्लामसलत व AI कोपायलट')}
+              </h3>
+            </div>
+
+            {recentPatients.length > 0 && (
+              <div>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '5px' }}>
+                  {tr('Recent Patients (1-Tap):', 'हाल के रोगी (1-टैप):', 'अलीकडील रुग्ण (१-टॅप):')}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {recentPatients.slice(0, 4).map((p: any) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setSelectedPatientId(p.id)}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '999px',
+                        border: selectedPatientId === p.id ? '1px solid var(--primary)' : '1px solid var(--border-medium)',
+                        background: selectedPatientId === p.id ? 'var(--primary)' : 'var(--bg-elevated)',
+                        color: selectedPatientId === p.id ? '#FFFFFF' : 'var(--text-main)',
+                        fontSize: '0.74rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {p.fullName}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div style={{ position: 'relative' }}>
+              <Search size={14} style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+              <input
+                value={quickPatientSearch}
+                onChange={(e) => setQuickPatientSearch(e.target.value)}
+                placeholder={tr('Filter patient by name, PAT code, or phone...', 'नाम, PAT कोड या फोन से खोजें...', 'नाव, PAT कोड किंवा फोनने शोधा...')}
+                className="input-field"
+                style={{ paddingLeft: '32px' }}
+              />
+            </div>
+
             <select
               value={selectedPatientId}
               onChange={(e) => setSelectedPatientId(e.target.value)}
@@ -531,21 +724,72 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
               style={{ padding: '10px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}
             >
               <option value="">{tr('Select authorized patient...', 'अधिकृत रोगी चुनें...', 'अधिकृत रुग्ण निवडा...')}</option>
-              {patients.map((p) => (
+              {filteredQuickPatients.map((p) => (
                 <option key={p.id} value={p.id}>{p.fullName} ({p.patientCode})</option>
               ))}
             </select>
-            <input
-              value={chiefComplaint}
-              onChange={(e) => setChiefComplaint(e.target.value)}
-              placeholder={tr('Chief complaint / visit reason (optional)', 'मुख्य शिकायत / विजिट का कारण (वैकल्पिक)', 'मुख्य तक्रार / भेटीचे कारण (ऐच्छिक)')}
-              className="input-field"
-              style={{ padding: '10px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}
-            />
+
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              <input
+                value={chiefComplaint}
+                onChange={(e) => setChiefComplaint(e.target.value)}
+                placeholder={tr('Chief complaint / symptoms (optional)', 'मुख्य शिकायत / लक्षण (वैकल्पिक)', 'मुख्य तक्रार / लक्षणे (ऐच्छिक)')}
+                className="input-field"
+                style={{ flex: 1, padding: '10px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}
+              />
+              {voiceSupported && (
+                <button
+                  type="button"
+                  onClick={toggleVoice}
+                  aria-label="Dictate chief complaint"
+                  style={{
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '10px',
+                    border: voiceListening ? '1px solid #DC2626' : '1px solid var(--border-medium)',
+                    background: voiceListening ? '#FEE2E2' : 'var(--bg-elevated)',
+                    color: voiceListening ? '#DC2626' : 'var(--primary)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  {voiceListening ? <MicOff size={16} /> : <Mic size={16} />}
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+              {COMMON_COMPLAINT_CHIPS.slice(0, 5).map((chip) => (
+                <button
+                  key={chip.en}
+                  type="button"
+                  onClick={() =>
+                    setChiefComplaint((prev) =>
+                      prev.trim() ? `${prev.trim()}, ${chip.en}` : chip.en
+                    )
+                  }
+                  style={{
+                    border: '1px solid var(--border-light)',
+                    background: 'var(--bg-subtle)',
+                    color: 'var(--text-muted)',
+                    borderRadius: '999px',
+                    padding: '2px 8px',
+                    fontSize: '0.68rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  + {tr(chip.en, `${chip.en} (${chip.hi})`, `${chip.en} (${chip.mr})`)}
+                </button>
+              ))}
+            </div>
+
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
               <button type="button" onClick={() => setShowStartConsultModal(false)} style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer' }}>{tr('Cancel', 'रद्द करें', 'रद्द करा')}</button>
               <button type="submit" disabled={startingConsult || !selectedPatientId} className="btn-primary" style={{ padding: '8px 16px', fontWeight: 700, cursor: 'pointer' }}>
-                {startingConsult ? tr('Starting...', 'शुरू हो रहा है...', 'सुरू होत आहे...') : tr('Start Visit', 'विजिट शुरू करें', 'भेट सुरू करा')}
+                {startingConsult ? tr('Opening...', 'खुल रहा है...', 'उघडत आहे...') : tr('Start & Open AI Copilot →', 'शुरू करें व AI खोलें →', 'सुरू करा व AI उघडा →')}
               </button>
             </div>
           </form>

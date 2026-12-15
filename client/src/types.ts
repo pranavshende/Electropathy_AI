@@ -39,6 +39,7 @@ export interface AuthResponse {
   maskedMobile?: string;
   role?: UserRole;
   devOtp?: string;
+  isSampleOtp?: boolean;
   tokens?: {
     accessToken: string;
     refreshToken: string;

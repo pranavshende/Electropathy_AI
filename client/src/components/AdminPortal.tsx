@@ -349,7 +349,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
       if (res.success && res.requires2FA && res.challengeToken) {
         setChallengeToken(res.challengeToken);
         setMaskedMobile(res.maskedMobile || 'registered mobile');
-        setDevOtp(res.devOtp || null);
+        setDevOtp(res.devOtp || (res.isSampleOtp ? '123456' : null));
         setLoginStep('otp_2fa');
       } else if (res.success && res.user) {
         setAdminUser(res.user);
@@ -753,8 +753,40 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                 )}
               </div>
               {devOtp && (
-                <div style={{ backgroundColor: '#EFF6FF', border: '1px dashed #93C5FD', color: '#1E40AF', padding: '8px', borderRadius: '8px', fontSize: '0.76rem', textAlign: 'center' }}>
-                  {tr('Verification Code:', 'सत्यापन कोड:', 'पडताळणी कोड:')} <strong>{devOtp}</strong>
+                <div
+                  style={{
+                    backgroundColor: '#EFF6FF',
+                    border: '1px dashed #93C5FD',
+                    color: '#1E40AF',
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    fontSize: '0.76rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                  }}
+                >
+                  <span>
+                    {tr('Sample 2FA OTP (Testing):', 'सैंपल 2FA OTP (टेस्टिंग):', 'नमुना 2FA OTP (चाचणी):')}{' '}
+                    <strong style={{ letterSpacing: '0.12em' }}>{devOtp}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOtp(devOtp)}
+                    style={{
+                      backgroundColor: '#1D4ED8',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: '6px',
+                      padding: '4px 8px',
+                      fontSize: '0.72rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {tr('Use OTP', 'OTP भरें', 'OTP भरा')}
+                  </button>
                 </div>
               )}
               <div style={{ position: 'relative' }}>

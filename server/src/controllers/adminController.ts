@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../db/prisma.js';
 import { tokenService } from '../services/tokenService.js';
 import { userService } from '../services/userService.js';
-import { otpService } from '../services/otpService.js';
+import { otpService, isSampleOtpEnabled } from '../services/otpService.js';
 import { auditService } from '../services/auditService.js';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware.js';
 import { adminChatService } from '../services/adminChatService.js';
@@ -139,18 +139,19 @@ export class AdminController {
       }
 
       const challengeToken = tokenService.generate2faChallengeToken(mappedAdmin);
-      const allowDevOtp =
-        process.env.NODE_ENV !== 'production' &&
-        (process.env.ALLOW_DEV_OTP === 'true' || process.env.NODE_ENV === 'test');
+      const sampleOtpActive = isSampleOtpEnabled();
 
       res.status(200).json({
         success: true,
         requires2FA: true,
-        message: 'Password verified. Enter the 6-digit 2FA OTP sent to your registered mobile number.',
+        message: sampleOtpActive
+          ? 'Password verified. Enter the sample 6-digit 2FA OTP shown below to continue.'
+          : 'Password verified. Enter the 6-digit 2FA OTP sent to your registered mobile number.',
         challengeToken,
         maskedMobile: maskMobile(adminUser.mobileNumber),
         role: 'admin',
-        devOtp: allowDevOtp ? otpResult.devOtp : undefined,
+        isSampleOtp: sampleOtpActive,
+        devOtp: otpResult.devOtp,
       });
     } catch (error: any) {
       console.error('[ADMIN login ERROR]', error);

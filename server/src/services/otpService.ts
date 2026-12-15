@@ -4,7 +4,17 @@ import { prisma } from '../db/prisma.js';
 import { smsService } from './smsService.js';
 import { normalizePhoneNumber } from '../utils/phone.js';
 
+export function isSampleOtpEnabled(): boolean {
+  return process.env.USE_SAMPLE_OTP !== 'false';
+}
+
+export function getSampleOtpCode(): string {
+  const configured = (process.env.SAMPLE_OTP_CODE || '').trim();
+  return /^\d{6}$/.test(configured) ? configured : '123456';
+}
+
 function allowDevOtpInResponse(): boolean {
+  if (isSampleOtpEnabled()) return true;
   return process.env.NODE_ENV !== 'production' && (process.env.ALLOW_DEV_OTP === 'true' || process.env.NODE_ENV === 'test');
 }
 
@@ -20,7 +30,7 @@ class OtpService {
     mobileNumber: string,
     purpose = 'doctor_2fa',
     userId?: string
-  ): Promise<{ success: boolean; message: string; cooldownSeconds?: number; devOtp?: string; e164?: string }> {
+  ): Promise<{ success: boolean; message: string; cooldownSeconds?: number; devOtp?: string; isSampleOtp?: boolean; e164?: string }> {
     const norm = normalizePhoneNumber(mobileNumber);
     if (!norm.isValid) {
       throw new Error(norm.error || 'Please provide a valid Indian mobile number.');
@@ -46,8 +56,9 @@ class OtpService {
       }
     }
 
-    // Generate 6-digit random code (100000 - 999999)
-    const otp = crypto.randomInt(100000, 1000000).toString();
+    const sampleMode = isSampleOtpEnabled();
+    // Use fixed sample OTP during testing phase, or random 6-digit code when live SMS is enabled
+    const otp = sampleMode ? getSampleOtpCode() : crypto.randomInt(100000, 1000000).toString();
     const otpHash = await bcrypt.hash(otp, 10);
     const expiresAt = new Date(now.getTime() + this.OTP_EXPIRY_MS);
 
@@ -76,8 +87,13 @@ class OtpService {
 
     return {
       success: smsResult.success,
-      message: smsResult.success ? 'OTP sent successfully to your mobile number.' : smsResult.message,
+      message: sampleMode
+        ? 'Sample 2FA OTP ready (testing mode).'
+        : smsResult.success
+          ? 'OTP sent successfully to your mobile number.'
+          : smsResult.message,
       devOtp: allowDevOtpInResponse() ? otp : undefined,
+      isSampleOtp: sampleMode,
       e164: cleanNumber,
     };
   }

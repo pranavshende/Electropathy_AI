@@ -174,10 +174,10 @@ Using a **closed / semi-closed clinical schema** prevents noisy/hallucinated nod
    - Embed each report summary with `gemini-embedding-001` (768-d) into `graph_community_reports.embedding`.
 
 ### Phase 2 Acceptance Criteria
-- [ ] Hierarchical Leiden clusters verified entities into `L0`/`L1`/`L2` communities with non-empty parent-child hierarchy.
-- [ ] Every `GraphCommunityReport` contains grounded `sourceChunkIds[]` and a 768-d embedding.
-- [ ] Unverified (`pending_review` / `Class_II_B`) nodes are verified absent from all community reports.
-- [ ] Nightly/on-demand `rebuildCommunities()` executes idempotently and records metrics in `GraphIndexRun`.
+- [x] Hierarchical Leiden (`leidenCommunityService.ts`) deterministically clusters verified entities into nested `L0`/`L1`/`L2` communities (`L0=40, L1=51, L2=55`, obeying size bounds `<=35` / `<=14`) with valid parent-child hierarchy.
+- [x] Every `GraphCommunityReport` (`communitySummaryService.ts`) contains `Class_I` vs `Class_II_A` separated findings, grounded `sourceChunkIds[]` rolled up bottom-up, clinical importance `rating`, and a 768-d embedding.
+- [x] Unverified (`pending_review` / `Class_II_B`) nodes are verified absent from all community memberships and summaries.
+- [x] Integration tests (`phase10GraphPhase2Test.ts`) pass 11/11 assertions and CLI `npm run communities:graph` executes idempotently with `GraphIndexRun` tracking.
 
 ---
 

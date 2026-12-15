@@ -20,6 +20,7 @@ import { consultationService } from '../services/consultationService.js';
 import { datasetIngestionService } from '../services/datasetIngestionService.js';
 import { ragService } from '../services/ragService.js';
 import { geminiService } from '../services/geminiService.js';
+import { incrementalGraphService } from '../services/graph/incrementalGraphService.js';
 
 function maskMobile(mobile: string): string {
   const digits = mobile.replace(/\D/g, '').slice(-10);
@@ -1481,6 +1482,35 @@ export class AdminController {
       });
     } catch (error: any) {
       res.status(500).json({ success: false, message: 'Failed to retrieve dual-table statistics' });
+    }
+  }
+
+  async triggerRagReindex(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const adminId = req.user?.id;
+      const mode = req.body?.mode === 'full_leiden' ? 'full_leiden' : 'incremental';
+      const asyncRun = req.body?.async !== false;
+      const job = await incrementalGraphService.runReindexJob(mode, { adminId, async: asyncRun });
+      if (adminId) {
+        await auditService.log(adminId, 'ADMIN_TRIGGERED_GRAPH_REINDEX', job.jobId, { mode, async: asyncRun }).catch(() => {});
+      }
+      res.status(asyncRun ? 202 : 200).json({ success: true, ...job });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: error?.message || 'Failed to trigger GraphRAG reindex.' });
+    }
+  }
+
+  async getRagJobStatus(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const jobId = req.params.jobId as string;
+      const job = await incrementalGraphService.getJobStatus(jobId);
+      if (!job) {
+        res.status(404).json({ success: false, message: 'GraphRAG indexing job not found.' });
+        return;
+      }
+      res.status(200).json({ success: true, job });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: error?.message || 'Failed to fetch GraphRAG job status.' });
     }
   }
 }

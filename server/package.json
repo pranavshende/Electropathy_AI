@@ -21,6 +21,7 @@
     "test:graph-phase1": "tsx src/tests/phase9GraphPhase1Test.ts",
     "test:graph-phase2": "tsx src/tests/phase10GraphPhase2Test.ts",
     "test:graph-phase3": "tsx src/tests/phase11GraphPhase3Test.ts",
+    "test:graph-phase4": "tsx src/tests/phase12GraphPhase4Test.ts",
     "report:stage1": "tsx src/scripts/generateStage1Report.ts",
     "test:stage1": "tsx src/tests/stage1DualTableTest.ts",
     "test:stage2": "tsx src/tests/stage2MappingMatrixTest.ts",

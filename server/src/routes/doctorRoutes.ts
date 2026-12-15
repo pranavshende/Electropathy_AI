@@ -149,6 +149,8 @@ router.post('/knowledge-requests', (req, res) => clinicalCopilotController.creat
 
 // Medical Reference Library Search (Verified Knowledge Only) & Doctor Reference Review Gate
 router.get('/medical-library', (req, res) => clinicalCopilotController.searchMedicalLibrary(req, res));
+router.get('/rag/graph', (req, res) => clinicalCopilotController.getRagSubgraph(req, res));
+router.get('/rag/entities/:id', (req, res) => clinicalCopilotController.getRagEntityDetail(req, res));
 
 // Clinical Decision Support Copilot & Knowledge Lookup + Doctor Dataset Verification Gate
 router.post('/chat', (_req, res) => {

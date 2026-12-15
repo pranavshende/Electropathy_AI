@@ -1100,6 +1100,7 @@ model AITelemetryLog {
   estimatedCostUsd Float    @default(0)
   cacheHit         Boolean  @default(false)
   aborted          Boolean  @default(false)
+  ragTelemetry     Json?    // { ragMode, routeMs, retrieveMs, buildMs, generateMs, seedEntitiesCount, graphHopsUsed, abstained }
   createdAt        DateTime @default(now())
 
   @@index([createdAt(sort: Desc)])

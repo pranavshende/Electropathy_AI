@@ -224,6 +224,7 @@ export class ClinicalCopilotService {
     validGraphRefs: string[];
     combinedGraphContext: string;
     knowledgeAbstained: boolean;
+    ragTelemetry: Record<string, any>;
   }> {
     const graphRes = await graphRagService
       .retrieve(query, {
@@ -270,6 +271,16 @@ export class ClinicalCopilotService {
     });
 
     const knowledgeAbstained = Boolean(graphRes?.abstained) && knowledgeMatches.length === 0 && (graphRes?.graphPaths.length ?? 0) === 0;
+    const ragModeUsed = graphRes?.modeUsed ? `graph_${graphRes.modeUsed}` : 'hybrid_legacy';
+    const ragTelemetry = {
+      ragMode: ragModeUsed,
+      routeMs: graphRes?.timingMs.route ?? 0,
+      retrieveMs: graphRes?.timingMs.retrieve ?? 0,
+      buildMs: graphRes?.timingMs.build ?? 0,
+      seedEntitiesCount: graphRes?.entities.filter((e) => (e.hopDistance ?? 0) === 0).length ?? 0,
+      graphHopsUsed: graphRes?.graphPaths.reduce((mx, p) => Math.max(mx, p.hops), 0) ?? 0,
+      abstained: knowledgeAbstained,
+    };
 
     return {
       knowledgeMatches,
@@ -278,6 +289,7 @@ export class ClinicalCopilotService {
       validGraphRefs: graphRes?.builtContext.validCitationRefs || [],
       combinedGraphContext: graphRes?.builtContext.combinedContext || '',
       knowledgeAbstained,
+      ragTelemetry,
     };
   }
 
@@ -669,7 +681,7 @@ JSON_SCHEMA:{"clinicalReasoning":str,"clinicalBrief":str,"needsMoreInfo":bool,"f
         prompt,
         systemInstruction,
         knownPii,
-        { doctorId, maxOutputTokens: 3072 }
+        { doctorId, maxOutputTokens: 3072, ragTelemetry: evidence.ragTelemetry }
       );
       structured = llmRes.data;
       modelUsed = llmRes.model;
@@ -940,6 +952,7 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
         maxOutputTokens: 1536,
         doctorId,
         allowZeroPhiCache: lang === 'en', // Prevent cross-language cache collision unless English or add lang marker
+        ragTelemetry: evidence.ragTelemetry,
       });
       answerText = llmRes.text;
       modelUsed = llmRes.model;
@@ -1544,6 +1557,7 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
           maxOutputTokens: 1536,
           doctorId,
           allowZeroPhiCache: lang === 'en',
+          ragTelemetry: evidence.ragTelemetry,
         }
       );
       answerText = streamRes.text;

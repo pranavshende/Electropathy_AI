@@ -134,6 +134,7 @@ class GeminiService {
       knownPii?: KnownPatientPII;
       doctorId?: string;
       allowZeroPhiCache?: boolean;
+      ragTelemetry?: Record<string, any>;
     }
   ): Promise<GeminiResponse> {
     const apiKey = this.getApiKey();
@@ -242,6 +243,7 @@ class GeminiService {
                   estimatedCostUsd: estimateRequestCostUsd(model, promptTokens, outputTokens, false),
                   cacheHit: false,
                   aborted: false,
+                  ...(options.ragTelemetry ? { ragTelemetry: options.ragTelemetry } : {}),
                 },
               })
               .catch(() => {});
@@ -298,7 +300,7 @@ class GeminiService {
     prompt: string,
     systemInstruction: string,
     knownPii?: KnownPatientPII,
-    options?: { doctorId?: string; maxOutputTokens?: number; model?: string }
+    options?: { doctorId?: string; maxOutputTokens?: number; model?: string; ragTelemetry?: Record<string, any> }
   ): Promise<{ data: T; model: string; latencyMs: number; usage?: GeminiTokenUsage }> {
     const res = await this.generateText(prompt, systemInstruction, {
       temperature: 0.15,
@@ -307,6 +309,7 @@ class GeminiService {
       knownPii,
       doctorId: options?.doctorId,
       model: options?.model,
+      ragTelemetry: options?.ragTelemetry,
     });
 
     const cleaned = res.text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
@@ -336,6 +339,7 @@ class GeminiService {
       knownPii?: KnownPatientPII;
       doctorId?: string;
       allowZeroPhiCache?: boolean;
+      ragTelemetry?: Record<string, any>;
     }
   ): Promise<GeminiResponse & { ttftMs: number; aborted: boolean }> {
     const apiKey = this.getApiKey();
@@ -477,6 +481,7 @@ class GeminiService {
                 estimatedCostUsd: estimateRequestCostUsd(model, promptTokens, outTokens, false),
                 cacheHit: false,
                 aborted: Boolean(callbacks.signal?.aborted),
+                ...(options.ragTelemetry ? { ragTelemetry: options.ragTelemetry } : {}),
               },
             })
             .catch(() => {});

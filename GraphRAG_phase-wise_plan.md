@@ -245,9 +245,10 @@ Using a **closed / semi-closed clinical schema** prevents noisy/hallucinated nod
    - Enforce extraction budget caps in `geminiService` / `GraphIndexRun`.
 
 ### Phase 4 Acceptance Criteria
-- [ ] Uploading & verifying a new document updates the graph incrementally without full re-index; rolling back that document cleanly removes its exclusive entities/edges and marks affected communities dirty.
-- [ ] `GET /api/doctor/rag/graph` and `POST /api/admin/rag/reindex` enforce Doctor/Admin RBAC and return valid subgraph/job payloads.
-- [ ] Every GraphRAG query logs per-stage timing (`route`, `retrieve`, `rerank`, `generate`) and token cost.
+- [x] `incrementalGraphService.ts` + `datasetIngestionService.rollbackDocument()` remove exclusive chunk/document provenance, delete orphaned entities, and mark affected communities + ancestor hierarchy `isDirty = true`, with blue/green `graph_rag_active_version` swaps on `full_leiden` rebuilds.
+- [x] `GET /api/doctor/rag/graph`, `GET /api/doctor/rag/entities/:id`, `POST /api/admin/rag/reindex`, and `GET /api/admin/rag/jobs/:jobId` enforce Doctor/Admin auth and return valid subgraph/entity/job payloads.
+- [x] `AITelemetryLog.ragTelemetry` records per-stage GraphRAG metrics (`ragMode`, `routeMs`, `retrieveMs`, `buildMs`, `seedEntitiesCount`, `graphHopsUsed`, `abstained`) and `/api/status` exposes `graphEntities`, `graphRelations`, `graphCommunities`, and `activeGraphVersion`.
+- [x] Integration tests (`phase12GraphPhase4Test.ts`) pass 14/14 assertions.
 
 ---
 

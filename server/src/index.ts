@@ -12,6 +12,7 @@ import doctorRoutes from './routes/doctorRoutes.js';
 import { prisma, pgPool } from './db/prisma.js';
 import { dbCircuitBreaker } from './db/circuitBreaker.js';
 import { geminiService } from './services/geminiService.js';
+import { incrementalGraphService } from './services/graph/incrementalGraphService.js';
 
 dotenv.config();
 
@@ -116,6 +117,10 @@ app.get(['/api/status', '/status'], async (_req, res) => {
   let dbActive = false;
   let dbLatencyMs: number | null = null;
   let indexedChunks = 0;
+  let graphEntities = 0;
+  let graphRelations = 0;
+  let graphCommunities = 0;
+  let activeGraphVersion = 1;
 
   try {
     const dbStart = Date.now();
@@ -124,15 +129,25 @@ app.get(['/api/status', '/status'], async (_req, res) => {
     dbCircuitBreaker.recordSuccess();
     dbActive = true;
 
-    const ragRows = await prisma.$queryRaw<Array<{ indexedChunks: number }>>`
-      SELECT COUNT(*)::int AS "indexedChunks"
-      FROM knowledge_chunks
-      WHERE "isEnabled" = true
-        AND "isApproved" = true
-        AND "reviewStatus" = 'verified'
-        AND embedding IS NOT NULL
-    `;
+    const [ragRows, entCount, relCount, commCount, ver] = await Promise.all([
+      prisma.$queryRaw<Array<{ indexedChunks: number }>>`
+        SELECT COUNT(*)::int AS "indexedChunks"
+        FROM knowledge_chunks
+        WHERE "isEnabled" = true
+          AND "isApproved" = true
+          AND "reviewStatus" = 'verified'
+          AND embedding IS NOT NULL
+      `,
+      prisma.graphEntity.count({ where: { reviewStatus: 'verified' } }).catch(() => 0),
+      prisma.graphRelation.count({ where: { reviewStatus: 'verified' } }).catch(() => 0),
+      prisma.graphCommunity.count().catch(() => 0),
+      incrementalGraphService.getActiveGraphVersion().catch(() => 1),
+    ]);
     indexedChunks = Number(ragRows?.[0]?.indexedChunks ?? 0);
+    graphEntities = entCount;
+    graphRelations = relCount;
+    graphCommunities = commCount;
+    activeGraphVersion = ver;
   } catch (err: any) {
     dbCircuitBreaker.recordError(err);
     dbActive = false;
@@ -158,6 +173,10 @@ app.get(['/api/status', '/status'], async (_req, res) => {
       ragModel: {
         status: ragActive ? 'active' : 'inactive',
         indexedChunks,
+        graphEntities,
+        graphRelations,
+        graphCommunities,
+        activeGraphVersion,
         llmConfigured,
         embeddingModel: 'gemini-embedding-001',
       },

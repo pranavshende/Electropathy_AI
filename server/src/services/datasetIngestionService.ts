@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import { prisma } from '../db/prisma.js';
 import { KNOWLEDGE_COLLECTIONS, ragService } from './ragService.js';
 import { graphExtractionService } from './graph/graphExtractionService.js';
+import { incrementalGraphService } from './graph/incrementalGraphService.js';
 
 export const LOCKED_CLINICAL_SAFETY_PREAMBLE = `LOCKED CLINICAL SAFETY PREAMBLE (IMMUTABLE):
 - You are a Doctor-Facing Clinical Decision Support assistant only; never issue autonomous prescriptions.
@@ -272,7 +273,13 @@ export class DatasetIngestionService {
     }
 
     ragService.invalidateCache();
-    return { rolledBackFrom: docId, restoredVersionId: doc.previousVersionId || null };
+    let graphCleanup: any = null;
+    try {
+      graphCleanup = await incrementalGraphService.removeDocumentProvenance(docId);
+    } catch (err: any) {
+      console.warn('[DATASET INGESTION] Non-fatal graph provenance cleanup warning:', err?.message || err);
+    }
+    return { rolledBackFrom: docId, restoredVersionId: doc.previousVersionId || null, graphCleanup };
   }
 
   async listDatasets(reviewStatus?: string) {

@@ -5,6 +5,16 @@ import { prisma } from '../db/prisma.js';
 import { User, JwtPayload, TwoFactorChallengePayload, UserRole } from '../types/index.js';
 
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days sliding
+const ROTATION_GRACE_MS = 30 * 1000; // 30s grace window for multi-tab/concurrent refresh
+
+interface RotationGraceEntry {
+  accessToken: string;
+  refreshToken: string;
+  user: User;
+  userId: string;
+  expiresAt: number;
+}
 
 function resolveJwtSecret(envKey: 'JWT_SECRET' | 'JWT_REFRESH_SECRET', devFallback: string): string {
   const val = (process.env[envKey] || '').trim();
@@ -20,6 +30,21 @@ const JWT_REFRESH_SECRET = resolveJwtSecret('JWT_REFRESH_SECRET', 'electropathy_
 const DECOMMISSIONED_ROLES = new Set(['patient', 'student', 'researcher']);
 
 export class TokenService {
+  private rotationGraceCache = new Map<string, RotationGraceEntry>();
+
+  private hashTokenKey(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex');
+  }
+
+  private pruneGraceCache(): void {
+    const now = Date.now();
+    for (const [key, entry] of this.rotationGraceCache.entries()) {
+      if (entry.expiresAt <= now) {
+        this.rotationGraceCache.delete(key);
+      }
+    }
+  }
+
   normalizeActiveRole(role: string): UserRole | null {
     if (role === 'doctor' || role === 'practitioner') return 'doctor';
     if (role === 'admin') return 'admin';
@@ -69,10 +94,10 @@ export class TokenService {
     // 15-minute Access Token
     const accessToken = jwt.sign(payload, JWT_SECRET, { expiresIn: '15m' });
 
-    // 7-day Refresh Token
+    // 30-day sliding Refresh Token
     const rawToken = crypto.randomBytes(40).toString('hex');
     const tokenHash = await bcrypt.hash(rawToken, 10);
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const expiresAt = new Date(Date.now() + REFRESH_TTL_MS);
 
     await prisma.refreshToken.create({
       data: {
@@ -83,9 +108,57 @@ export class TokenService {
       },
     });
 
-    const refreshToken = jwt.sign({ userId: user.id, token: rawToken }, JWT_REFRESH_SECRET, { expiresIn: '7d' });
+    const refreshToken = jwt.sign({ userId: user.id, token: rawToken }, JWT_REFRESH_SECRET, { expiresIn: '30d' });
 
     return { accessToken, refreshToken };
+  }
+
+  generateTrustedDeviceToken(user: { id: string; role: string; tokenVersion?: number | null }): string {
+    const activeRole = this.normalizeActiveRole(user.role);
+    if (!activeRole) {
+      throw new Error('Cannot issue trusted device token for unauthorized role.');
+    }
+    return jwt.sign(
+      {
+        type: 'trusted_device',
+        userId: user.id,
+        role: activeRole,
+        tokenVersion: user.tokenVersion ?? 1,
+      },
+      JWT_REFRESH_SECRET,
+      { expiresIn: '30d' }
+    );
+  }
+
+  verifyTrustedDeviceToken(
+    token: string,
+    user: {
+      id: string;
+      isActive: boolean;
+      accountStatus?: string | null;
+      tokenVersion?: number | null;
+      doctorProfile?: { verificationStatus?: string | null } | null;
+    }
+  ): boolean {
+    try {
+      const decoded = jwt.verify(token, JWT_REFRESH_SECRET) as {
+        type?: string;
+        userId?: string;
+        tokenVersion?: number;
+      };
+      if (!decoded || decoded.type !== 'trusted_device' || decoded.userId !== user.id) {
+        return false;
+      }
+      if (!user.isActive || user.accountStatus === 'suspended' || user.doctorProfile?.verificationStatus === 'suspended') {
+        return false;
+      }
+      if ((decoded.tokenVersion ?? 1) !== (user.tokenVersion ?? 1)) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   verifyAccessToken(token: string): JwtPayload {
@@ -97,6 +170,11 @@ export class TokenService {
   }
 
   async revokeUserTokens(userId: string): Promise<void> {
+    for (const [key, entry] of this.rotationGraceCache.entries()) {
+      if (entry.userId === userId) {
+        this.rotationGraceCache.delete(key);
+      }
+    }
     await prisma.$transaction([
       prisma.refreshToken.updateMany({
         where: { userId, isRevoked: false },
@@ -113,6 +191,7 @@ export class TokenService {
     refreshTokenString: string
   ): Promise<{ accessToken: string; refreshToken: string; user: User } | null> {
     try {
+      this.pruneGraceCache();
       const decoded = jwt.verify(refreshTokenString, JWT_REFRESH_SECRET) as { userId: string; token: string };
       if (!decoded?.userId || !decoded?.token) return null;
 
@@ -122,10 +201,31 @@ export class TokenService {
       });
 
       if (!user || !user.isActive) return null;
+      if (
+        user.accountStatus === 'suspended' ||
+        user.doctorProfile?.verificationStatus === 'suspended'
+      ) {
+        return null;
+      }
       if (DECOMMISSIONED_ROLES.has(user.role) || user.accountStatus === 'decommissioned_patient_account') {
         return null;
       }
       if (!this.normalizeActiveRole(user.role)) return null;
+
+      const graceKey = this.hashTokenKey(refreshTokenString);
+      const graceEntry = this.rotationGraceCache.get(graceKey);
+      if (
+        graceEntry &&
+        graceEntry.expiresAt > Date.now() &&
+        graceEntry.userId === user.id &&
+        (graceEntry.user.tokenVersion ?? 1) === (user.tokenVersion ?? 1)
+      ) {
+        return {
+          accessToken: graceEntry.accessToken,
+          refreshToken: graceEntry.refreshToken,
+          user: graceEntry.user,
+        };
+      }
 
       const dbTokens = await prisma.refreshToken.findMany({
         where: {
@@ -182,6 +282,12 @@ export class TokenService {
       };
 
       const newTokens = await this.generateTokens(formattedUser);
+      this.rotationGraceCache.set(graceKey, {
+        ...newTokens,
+        user: formattedUser,
+        userId: user.id,
+        expiresAt: Date.now() + ROTATION_GRACE_MS,
+      });
       return {
         ...newTokens,
         user: formattedUser,

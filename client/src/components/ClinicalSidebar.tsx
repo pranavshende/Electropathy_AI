@@ -588,6 +588,41 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
           </div>
         </div>
       )}
+
+      {/* Handy Sticky Mobile Bottom Navigation Bar (360px+ thumb-friendly) */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="hide-on-desktop mobile-bottom-bar"
+      >
+        {[
+          { id: 'overview' as const, label: tr('Home', 'होम', 'होम'), icon: LayoutDashboard },
+          { id: 'ai_assistant' as const, label: tr('AI', 'एआई', 'एआय'), icon: MessageSquareHeart },
+          { id: 'patients' as const, label: tr('Patients', 'रोगी', 'रुग्ण'), icon: Users },
+          { id: 'consultations' as const, label: tr('Visits', 'परामर्श', 'भेटी'), icon: Stethoscope },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSelect(item.id)}
+              className={`mobile-bottom-btn ${active ? 'active' : ''}`}
+            >
+              <Icon size={18} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          className={`mobile-bottom-btn ${mobileOpen || activeTab === 'appointments' || activeTab === 'library' || activeTab === 'settings' ? 'active' : ''}`}
+        >
+          <Menu size={18} />
+          <span>{tr('More', 'अधिक', 'इतर')}</span>
+        </button>
+      </nav>
     </>
   );
 };

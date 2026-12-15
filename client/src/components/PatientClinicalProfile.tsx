@@ -3,6 +3,9 @@ import { api } from '../services/api';
 import { DoctorPatientProfile } from '../types';
 import { ConsultationDetailView } from './ConsultationDetailView';
 import { useTranslation } from '../i18n/LanguageContext';
+import { BiLabel, BilingualFormBar } from './BiLabel';
+import { BiInput } from './BiInput';
+import { COMMON_ALLERGY_CHIPS, COMMON_CONDITION_CHIPS } from '../utils/transliteration';
 import {
   ArrowLeft,
   AlertTriangle,
@@ -475,17 +478,30 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
       <div className="theme-card" style={{ backgroundColor: 'var(--bg-surface)', borderRadius: '16px', border: '1px solid var(--border-light)', padding: '18px 20px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
         <div>
           {editingDemo ? (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              <input className="input-field" value={demoForm.fullName} onChange={(e) => setDemoForm({ ...demoForm, fullName: e.target.value })} placeholder={tr('Full Name', 'पूरा नाम', 'पूर्ण नाव')} style={{ width: '180px' }} />
-              <input className="input-field" type="number" value={demoForm.age} onChange={(e) => setDemoForm({ ...demoForm, age: e.target.value })} placeholder={tr('Age', 'आयु', 'वय')} style={{ width: '80px' }} />
-              <input className="input-field" value={demoForm.phone} onChange={(e) => setDemoForm({ ...demoForm, phone: e.target.value })} placeholder={tr('Phone', 'फ़ोन', 'फोन')} style={{ width: '140px' }} />
-              <input className="input-field" value={demoForm.city} onChange={(e) => setDemoForm({ ...demoForm, city: e.target.value })} placeholder={tr('City', 'शहर', 'शहर')} style={{ width: '120px' }} />
-              <button type="button" onClick={handleSaveDemo} style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                <Save size={14} /> {tr('Save Amendment', 'संशोधन सहेजें', 'सुधारणा जतन करा')}
-              </button>
-              <button type="button" onClick={() => setEditingDemo(false)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer' }}>
-                {tr('Cancel', 'रद्द करें', 'रद्द करा')}
-              </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
+              <BilingualFormBar compact />
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'flex-end' }}>
+                <div style={{ minWidth: '210px', flex: '1 1 210px' }}>
+                  <BiInput en="Full Name" hi="पूरा नाम" mr="पूर्ण नाव" compact value={demoForm.fullName} onChange={(val) => setDemoForm({ ...demoForm, fullName: val })} />
+                </div>
+                <div style={{ width: '110px' }}>
+                  <BiLabel en="Age" hi="आयु" mr="वय" compact />
+                  <input className="input-field" type="number" value={demoForm.age} onChange={(e) => setDemoForm({ ...demoForm, age: e.target.value })} />
+                </div>
+                <div style={{ width: '160px' }}>
+                  <BiLabel en="Phone" hi="फ़ोन" mr="फोन" compact />
+                  <input className="input-field" value={demoForm.phone} onChange={(e) => setDemoForm({ ...demoForm, phone: e.target.value })} />
+                </div>
+                <div style={{ minWidth: '150px', flex: '1 1 150px' }}>
+                  <BiInput en="City" hi="शहर" mr="शहर" compact value={demoForm.city} onChange={(val) => setDemoForm({ ...demoForm, city: val })} />
+                </div>
+                <button type="button" onClick={handleSaveDemo} style={{ padding: '7px 14px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', height: '36px' }}>
+                  <Save size={14} /> {tr('Save Amendment', 'संशोधन सहेजें', 'सुधारणा जतन करा')}
+                </button>
+                <button type="button" onClick={() => setEditingDemo(false)} style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-main)', cursor: 'pointer', height: '36px' }}>
+                  {tr('Cancel', 'रद्द करें', 'रद्द करा')}
+                </button>
+              </div>
             </div>
           ) : (
             <>
@@ -665,13 +681,29 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
               </div>
               {showHistoryForm && (
                 <form onSubmit={handleAddHistory} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px', padding: '10px', background: 'var(--bg-page)', borderRadius: '10px' }}>
-                  <input className="input-field" placeholder={tr('Condition (e.g., Hypertension)', 'स्थिति (उदा. उच्च रक्तचाप)', 'आजार (उदा. उच्च रक्तदाब)')} value={newHistory.condition} onChange={(e) => setNewHistory({ ...newHistory, condition: e.target.value })} required />
-                  <select className="input-field" value={newHistory.status} onChange={(e) => setNewHistory({ ...newHistory, status: e.target.value })}>
-                    <option value="current">{tr('Current', 'वर्तमान', 'सध्याचा')}</option>
-                    <option value="historical">{tr('Historical', 'ऐतिहासिक', 'मागील')}</option>
-                    <option value="family_history">{tr('Family History', 'पारिवारिक इतिहास', 'कौटुंबिक इतिहास')}</option>
-                    <option value="resolved">{tr('Resolved', 'ठीक हो चुका', 'बरे झालेले')}</option>
-                  </select>
+                  <BilingualFormBar compact />
+                  <BiInput
+                    en="Condition"
+                    hi="स्थिति / रोग"
+                    mr="आजार / स्थिती"
+                    required
+                    compact
+                    value={newHistory.condition}
+                    onChange={(val) => setNewHistory({ ...newHistory, condition: val })}
+                    placeholderEn="e.g., Hypertension"
+                    placeholderHi="उदा. उच्च रक्तचाप"
+                    placeholderMr="उदा. उच्च रक्तदाब"
+                    quickChips={COMMON_CONDITION_CHIPS}
+                  />
+                  <div>
+                    <BiLabel en="Status" hi="स्थिति" mr="स्थिती" compact />
+                    <select className="input-field" value={newHistory.status} onChange={(e) => setNewHistory({ ...newHistory, status: e.target.value })}>
+                      <option value="current">Current / वर्तमान / सध्याचा</option>
+                      <option value="historical">Historical / ऐतिहासिक / मागील</option>
+                      <option value="family_history">Family History / पारिवारिक इतिहास / कौटुंबिक इतिहास</option>
+                      <option value="resolved">Resolved / ठीक हो चुका / बरे झालेले</option>
+                    </select>
+                  </div>
                   <button type="submit" style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>{tr('Save Condition', 'स्थिति सहेजें', 'स्थिती जतन करा')}</button>
                 </form>
               )}
@@ -716,12 +748,27 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
               </div>
               {showAllergyForm && (
                 <form onSubmit={handleAddAllergy} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px', padding: '10px', background: 'var(--bg-page)', borderRadius: '10px' }}>
-                  <input className="input-field" placeholder={tr('Allergen (e.g., Penicillin)', 'एलर्जी कारक (उदा. पेनिसिलिन)', 'अ‍ॅलर्जी घटक (उदा. पेनिसिलिन)')} value={newAllergy.allergen} onChange={(e) => setNewAllergy({ ...newAllergy, allergen: e.target.value })} required />
-                  <select className="input-field" value={newAllergy.severity} onChange={(e) => setNewAllergy({ ...newAllergy, severity: e.target.value })}>
-                    <option value="mild">{tr('Mild', 'हल्का', 'सौम्य')}</option>
-                    <option value="moderate">{tr('Moderate', 'मध्यम', 'मध्यम')}</option>
-                    <option value="severe">{tr('Severe', 'गंभीर', 'तीव्र')}</option>
-                  </select>
+                  <BiInput
+                    en="Allergen"
+                    hi="एलर्जी कारक"
+                    mr="अ‍ॅलर्जी घटक"
+                    required
+                    compact
+                    value={newAllergy.allergen}
+                    onChange={(val) => setNewAllergy({ ...newAllergy, allergen: val })}
+                    placeholderEn="e.g., Penicillin"
+                    placeholderHi="उदा. पेनिसिलिन"
+                    placeholderMr="उदा. पेनिसिलिन"
+                    quickChips={COMMON_ALLERGY_CHIPS}
+                  />
+                  <div>
+                    <BiLabel en="Severity" hi="गंभीरता" mr="तीव्रता" compact />
+                    <select className="input-field" value={newAllergy.severity} onChange={(e) => setNewAllergy({ ...newAllergy, severity: e.target.value })}>
+                      <option value="mild">Mild / हल्का / सौम्य</option>
+                      <option value="moderate">Moderate / मध्यम / मध्यम</option>
+                      <option value="severe">Severe / गंभीर / तीव्र</option>
+                    </select>
+                  </div>
                   <button type="submit" style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#DC2626', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>{tr('Save Allergy', 'एलर्जी सहेजें', 'अ‍ॅलर्जी जतन करा')}</button>
                 </form>
               )}
@@ -900,9 +947,25 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
             </div>
             {showMedForm && (
               <form onSubmit={handleAddMed} style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px', padding: '10px', background: 'var(--bg-page)', borderRadius: '10px' }}>
-                <input className="input-field" placeholder={tr('Medication / Remedy Name', 'दवा / औषधि का नाम', 'औषधाचे नाव')} value={newMed.medicationName} onChange={(e) => setNewMed({ ...newMed, medicationName: e.target.value })} required />
-                <input className="input-field" placeholder={tr('Dosage (e.g., 500mg / D3)', 'खुराक (उदा. 500mg / D3)', 'मात्रा (उदा. 500mg / D3)')} value={newMed.dosage} onChange={(e) => setNewMed({ ...newMed, dosage: e.target.value })} />
-                <input className="input-field" placeholder={tr('Frequency (e.g., BID)', 'आवृत्ति (उदा. दिन में दो बार)', 'वारंवारता (उदा. दिवसातून दोनदा)')} value={newMed.frequency} onChange={(e) => setNewMed({ ...newMed, frequency: e.target.value })} />
+                <BilingualFormBar compact />
+                <BiInput
+                  en="Medication / Remedy Name"
+                  hi="दवा / औषधि का नाम"
+                  mr="औषधाचे नाव"
+                  required
+                  compact
+                  value={newMed.medicationName}
+                  onChange={(val) => setNewMed({ ...newMed, medicationName: val })}
+                  placeholderEn="e.g., S1 / Metformin"
+                />
+                <div>
+                  <BiLabel en="Dosage" hi="खुराक" mr="मात्रा" compact />
+                  <input className="input-field" placeholder={tr('e.g., 500mg / D3', 'उदा. 500mg / D3', 'उदा. 500mg / D3')} value={newMed.dosage} onChange={(e) => setNewMed({ ...newMed, dosage: e.target.value })} />
+                </div>
+                <div>
+                  <BiLabel en="Frequency" hi="आवृत्ति" mr="वारंवारता" compact />
+                  <input className="input-field" placeholder={tr('e.g., Twice daily (BID)', 'उदा. दिन में दो बार', 'उदा. दिवसातून दोनदा')} value={newMed.frequency} onChange={(e) => setNewMed({ ...newMed, frequency: e.target.value })} />
+                </div>
                 <button type="submit" style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>{tr('Save Medication', 'दवा सहेजें', 'औषध जतन करा')}</button>
               </form>
             )}
@@ -987,15 +1050,41 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
             </div>
 
             {showVitalsForm && (
-              <form onSubmit={handleAddVitals} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px', marginBottom: '14px', padding: '12px', background: 'var(--bg-page)', borderRadius: '10px' }}>
-                <input className="input-field" type="number" placeholder="BP Sys" value={vitalsForm.bloodPressureSys} onChange={(e) => setVitalsForm({ ...vitalsForm, bloodPressureSys: e.target.value })} />
-                <input className="input-field" type="number" placeholder="BP Dia" value={vitalsForm.bloodPressureDia} onChange={(e) => setVitalsForm({ ...vitalsForm, bloodPressureDia: e.target.value })} />
-                <input className="input-field" type="number" placeholder={tr('Pulse (bpm)', 'नाड़ी (bpm)', 'नाडी (bpm)')} value={vitalsForm.heartRate} onChange={(e) => setVitalsForm({ ...vitalsForm, heartRate: e.target.value })} />
-                <input className="input-field" type="number" step="0.1" placeholder={tr('Temp (°C)', 'तापमान (°C)', 'तापमान (°C)')} value={vitalsForm.temperatureC} onChange={(e) => setVitalsForm({ ...vitalsForm, temperatureC: e.target.value })} />
-                <input className="input-field" type="number" placeholder="SpO2 (%)" value={vitalsForm.spo2} onChange={(e) => setVitalsForm({ ...vitalsForm, spo2: e.target.value })} />
-                <input className="input-field" type="number" step="0.1" placeholder={tr('Height (cm)', 'ऊंचाई (cm)', 'उंची (cm)')} value={vitalsForm.heightCm} onChange={(e) => setVitalsForm({ ...vitalsForm, heightCm: e.target.value })} />
-                <input className="input-field" type="number" step="0.1" placeholder={tr('Weight (kg)', 'वज़न (kg)', 'वजन (kg)')} value={vitalsForm.weightKg} onChange={(e) => setVitalsForm({ ...vitalsForm, weightKg: e.target.value })} />
-                <button type="submit" style={{ padding: '8px 12px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>{tr('Save Vitals', 'वाइटल्स सहेजें', 'वाइटल्स जतन करा')}</button>
+              <form onSubmit={handleAddVitals} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '8px', marginBottom: '14px', padding: '12px', background: 'var(--bg-page)', borderRadius: '10px' }}>
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <BilingualFormBar compact />
+                </div>
+                <div>
+                  <BiLabel en="BP Sys (mmHg)" hi="सिस्टोलिक बीपी" mr="सिस्टोलिक रक्तदाब" compact />
+                  <input className="input-field" type="number" placeholder="120" value={vitalsForm.bloodPressureSys} onChange={(e) => setVitalsForm({ ...vitalsForm, bloodPressureSys: e.target.value })} />
+                </div>
+                <div>
+                  <BiLabel en="BP Dia (mmHg)" hi="डायस्टोलिक बीपी" mr="डायस्टोलिक रक्तदाब" compact />
+                  <input className="input-field" type="number" placeholder="80" value={vitalsForm.bloodPressureDia} onChange={(e) => setVitalsForm({ ...vitalsForm, bloodPressureDia: e.target.value })} />
+                </div>
+                <div>
+                  <BiLabel en="Pulse (bpm)" hi="नाड़ी (bpm)" mr="नाडी (bpm)" compact />
+                  <input className="input-field" type="number" placeholder="72" value={vitalsForm.heartRate} onChange={(e) => setVitalsForm({ ...vitalsForm, heartRate: e.target.value })} />
+                </div>
+                <div>
+                  <BiLabel en="Temp (°C)" hi="तापमान (°C)" mr="तापमान (°C)" compact />
+                  <input className="input-field" type="number" step="0.1" placeholder="37.0" value={vitalsForm.temperatureC} onChange={(e) => setVitalsForm({ ...vitalsForm, temperatureC: e.target.value })} />
+                </div>
+                <div>
+                  <BiLabel en="SpO2 (%)" hi="ऑक्सीजन (%)" mr="ऑक्सिजन (%)" compact />
+                  <input className="input-field" type="number" placeholder="98" value={vitalsForm.spo2} onChange={(e) => setVitalsForm({ ...vitalsForm, spo2: e.target.value })} />
+                </div>
+                <div>
+                  <BiLabel en="Height (cm)" hi="ऊंचाई (cm)" mr="उंची (cm)" compact />
+                  <input className="input-field" type="number" step="0.1" placeholder="170" value={vitalsForm.heightCm} onChange={(e) => setVitalsForm({ ...vitalsForm, heightCm: e.target.value })} />
+                </div>
+                <div>
+                  <BiLabel en="Weight (kg)" hi="वज़न (kg)" mr="वजन (kg)" compact />
+                  <input className="input-field" type="number" step="0.1" placeholder="68" value={vitalsForm.weightKg} onChange={(e) => setVitalsForm({ ...vitalsForm, weightKg: e.target.value })} />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+                  <button type="submit" style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: 'none', background: '#0F766E', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}>{tr('Save Vitals', 'वाइटल्स सहेजें', 'वाइटल्स जतन करा')}</button>
+                </div>
               </form>
             )}
 

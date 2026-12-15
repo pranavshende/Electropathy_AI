@@ -50,7 +50,7 @@ export class AuthController {
    */
   async loginWithPassword(req: Request, res: Response): Promise<void> {
     try {
-      const { identifier, email, mobileNumber, password, portal } = req.body;
+      const { identifier, email, mobileNumber, password, portal, trustedDeviceToken } = req.body;
       const loginId = (identifier || email || mobileNumber || '').toString().trim();
 
       if (!loginId || !password) {
@@ -130,6 +130,36 @@ export class AuthController {
         return;
       }
 
+      const mappedUser = await userService.findById(userRecord.id);
+      if (!mappedUser) {
+        res.status(401).json({ success: false, message: 'Account lookup failed.' });
+        return;
+      }
+
+      if (
+        typeof trustedDeviceToken === 'string' &&
+        trustedDeviceToken.trim() &&
+        tokenService.verifyTrustedDeviceToken(trustedDeviceToken.trim(), userRecord)
+      ) {
+        const tokens = await tokenService.generateTokens(mappedUser);
+        const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
+        await auditService.log(
+          mappedUser.id,
+          mappedUser.role === 'admin' ? 'ADMIN_LOGIN_TRUSTED_DEVICE' : 'DOCTOR_LOGIN_TRUSTED_DEVICE',
+          mappedUser.id,
+          { role: mappedUser.role, method: 'password+trusted_device' },
+          ip
+        );
+        res.status(200).json({
+          success: true,
+          requires2FA: false,
+          message: 'Signed in on trusted device.',
+          tokens,
+          user: sanitizeUserResponse(mappedUser),
+        });
+        return;
+      }
+
       // Dispatch BlackSMS 2FA OTP to registered mobile number
       const otpResult = await otpService.requestOtp(userRecord.mobileNumber);
       if (!otpResult.success) {
@@ -141,13 +171,10 @@ export class AuthController {
         return;
       }
 
-      const mappedUser = await userService.findById(userRecord.id);
-      if (!mappedUser) {
-        res.status(401).json({ success: false, message: 'Account lookup failed.' });
-        return;
-      }
-
       const challengeToken = tokenService.generate2faChallengeToken(mappedUser);
+      const allowDevOtp =
+        process.env.NODE_ENV !== 'production' &&
+        (process.env.ALLOW_DEV_OTP === 'true' || process.env.NODE_ENV === 'test');
 
       res.status(200).json({
         success: true,
@@ -156,7 +183,7 @@ export class AuthController {
         challengeToken,
         maskedMobile: maskMobile(userRecord.mobileNumber),
         role: activeRole,
-        devOtp: process.env.NODE_ENV !== 'production' ? otpResult.devOtp : undefined,
+        devOtp: allowDevOtp ? otpResult.devOtp : undefined,
       });
     } catch (error: any) {
       console.error('[AUTH CONTROLLER loginWithPassword ERROR]', error);
@@ -173,7 +200,7 @@ export class AuthController {
    */
   async verify2fa(req: Request, res: Response): Promise<void> {
     try {
-      const { challengeToken, otp } = req.body;
+      const { challengeToken, otp, trustDevice } = req.body;
 
       if (!challengeToken || !otp) {
         res.status(400).json({
@@ -222,13 +249,14 @@ export class AuthController {
       }
 
       const tokens = await tokenService.generateTokens(user);
+      const trustedDeviceToken = trustDevice === true ? tokenService.generateTrustedDeviceToken(user) : undefined;
       const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress;
 
       await auditService.log(
         user.id,
         user.role === 'admin' ? 'ADMIN_LOGIN_2FA' : 'DOCTOR_LOGIN_2FA',
         user.id,
-        { role: user.role, method: 'password+blacksms_2fa' },
+        { role: user.role, method: 'password+blacksms_2fa', trustDevice: trustDevice === true },
         ip
       );
 
@@ -236,6 +264,7 @@ export class AuthController {
         success: true,
         message: '2FA verification successful.',
         tokens,
+        ...(trustedDeviceToken ? { trustedDeviceToken } : {}),
         user: sanitizeUserResponse(user),
       });
     } catch (error: any) {
@@ -277,11 +306,15 @@ export class AuthController {
         return;
       }
 
+      const allowDevOtp =
+        process.env.NODE_ENV !== 'production' &&
+        (process.env.ALLOW_DEV_OTP === 'true' || process.env.NODE_ENV === 'test');
+
       res.status(200).json({
         success: true,
         message: 'A new 2FA OTP has been dispatched.',
         maskedMobile: maskMobile(challenge.mobileNumber),
-        devOtp: process.env.NODE_ENV !== 'production' ? result.devOtp : undefined,
+        devOtp: allowDevOtp ? result.devOtp : undefined,
       });
     } catch {
       res.status(500).json({ success: false, message: 'Failed to resend 2FA OTP.' });
@@ -304,7 +337,6 @@ export class AuthController {
         fullName,
         email,
         preferredLang,
-        password,
         profilePhotoUrl,
         notificationPrefs,
         clinicName,
@@ -327,24 +359,11 @@ export class AuthController {
         return;
       }
 
-      let passwordHash: string | undefined;
-      if (password && typeof password === 'string') {
-        if (password.trim().length < 8) {
-          res.status(400).json({
-            success: false,
-            message: 'Password must be at least 8 characters long.',
-          });
-          return;
-        }
-        passwordHash = await bcrypt.hash(password.trim(), 12);
-      }
-
       const isDoctor = req.user?.role === 'doctor' || req.user?.role === 'practitioner';
       const updatedUser = await userService.updateProfile(userId, {
         fullName: fullName?.trim(),
         email: email?.trim(),
         preferredLang,
-        passwordHash,
         profilePhotoUrl: profilePhotoUrl !== undefined ? profilePhotoUrl : undefined,
         notificationPrefs: notificationPrefs !== undefined ? notificationPrefs : undefined,
         clinicName: isDoctor && clinicName !== undefined ? String(clinicName).trim() : undefined,

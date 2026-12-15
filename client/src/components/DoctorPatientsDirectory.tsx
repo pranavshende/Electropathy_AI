@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
 import { DoctorPatientSummary, DoctorPatientProfile } from '../types';
 import { DoctorPatientRegistrationModal } from './DoctorPatientRegistrationModal';
@@ -43,7 +43,7 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
   const [justRegistered, setJustRegistered] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(false);
 
-  const loadPatients = async () => {
+  const loadPatients = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.getDoctorPatients({ search, gender, archived: archivedFilter, page, limit: 15 });
@@ -55,19 +55,9 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, gender, archivedFilter, page]);
 
-  useEffect(() => {
-    loadPatients();
-  }, [gender, archivedFilter, page]);
-
-  useEffect(() => {
-    if (initialPatientId) {
-      openPatientProfile(initialPatientId, false);
-    }
-  }, [initialPatientId]);
-
-  const openPatientProfile = async (patientId: string, newlyCreated = false) => {
+  const openPatientProfile = useCallback(async (patientId: string, newlyCreated = false) => {
     setLoadingProfile(true);
     try {
       const res = await api.getDoctorPatientProfile(patientId);
@@ -78,7 +68,35 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
     } finally {
       setLoadingProfile(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.getDoctorPatients({ search, gender, archived: archivedFilter, page, limit: 15 }).then((res) => {
+      if (!cancelled && res.success) {
+        setPatients(res.patients || []);
+        setTotal(res.total || res.pagination?.total || 0);
+        setTotalPages(res.pagination?.totalPages || 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [gender, archivedFilter, page]);
+
+  useEffect(() => {
+    if (!initialPatientId) return;
+    let cancelled = false;
+    api.getDoctorPatientProfile(initialPatientId).then((res) => {
+      if (!cancelled && res.success && res.patient) {
+        setJustRegistered(false);
+        setSelectedProfile(res.patient);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialPatientId]);
 
   if (loadingProfile) {
     return (

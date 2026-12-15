@@ -73,7 +73,7 @@ export const translations: Record<Language, TranslationSchema> = {
       search: 'Search...',
     },
     hero: {
-      title1: 'Next Era Of Medical',
+      title1: 'ElectropathyAI',
     },
     nav: {
       workspace: 'Clinical Workspace',
@@ -176,7 +176,7 @@ export const translations: Record<Language, TranslationSchema> = {
       search: 'खोजें...',
     },
     hero: {
-      title1: 'चिकित्सा क्षेत्र का नया युग',
+      title1: 'ElectropathyAI',
     },
     nav: {
       workspace: 'क्लिनिकल कार्यक्षेत्र',
@@ -279,7 +279,7 @@ export const translations: Record<Language, TranslationSchema> = {
       search: 'शोधा...',
     },
     hero: {
-      title1: 'वैद्यकीय क्षेत्रातील नवे पर्व',
+      title1: 'ElectropathyAI',
     },
     nav: {
       workspace: 'क्लिनिकल कार्यक्षेत्र',

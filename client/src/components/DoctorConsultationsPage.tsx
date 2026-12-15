@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
 import { ConsultationDetail, DoctorPatientSummary } from '../types';
 import { ConsultationDetailView } from './ConsultationDetailView';
@@ -39,7 +39,7 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
   const [newComplaint, setNewComplaint] = useState('');
   const [creating, setCreating] = useState(false);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [cRes, pRes] = await Promise.all([
@@ -64,24 +64,56 @@ export const DoctorConsultationsPage: React.FC<DoctorConsultationsPageProps> = (
     } finally {
       setLoading(false);
     }
-  };
+  }, [statusFilter, patientFilter, search, dateFrom, dateTo, page]);
 
-  useEffect(() => {
-    loadData();
-  }, [statusFilter, patientFilter, page]);
-
-  useEffect(() => {
-    if (initialConsultationId) {
-      openConsultation(initialConsultationId);
-    }
-  }, [initialConsultationId]);
-
-  const openConsultation = async (id: string) => {
+  const openConsultation = useCallback(async (id: string) => {
     const res = await api.getConsultation(id);
     if (res.success && res.consultation) {
       setActiveConsultation(res.consultation);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      api.listDoctorConsultations({
+        status: statusFilter,
+        patientId: patientFilter || undefined,
+        search: search || undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+        page,
+        limit: 15,
+      }),
+      api.getDoctorPatients({ limit: 50 }),
+    ]).then(([cRes, pRes]) => {
+      if (cancelled) return;
+      if (cRes.success) {
+        setConsultations(cRes.consultations || []);
+        setTotalPages(cRes.pagination?.totalPages || 1);
+      }
+      if (pRes.success) {
+        setPatients(pRes.patients || []);
+      }
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [statusFilter, patientFilter, page]);
+
+  useEffect(() => {
+    if (!initialConsultationId) return;
+    let cancelled = false;
+    api.getConsultation(initialConsultationId).then((res) => {
+      if (!cancelled && res.success && res.consultation) {
+        setActiveConsultation(res.consultation);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialConsultationId]);
 
   const handleStartNew = async (e: React.FormEvent) => {
     e.preventDefault();

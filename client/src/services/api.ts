@@ -1,6 +1,8 @@
 import { AuthResponse, User, PatientCase, AdminOverview, AuditLogItem } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+const USER_CACHE_KEY = 'electropathy_user_cache';
+const TRUSTED_DEVICE_PREFIX = 'electropathy_trusted_device_';
 
 class ApiService {
   private refreshPromise: Promise<boolean> | null = null;
@@ -10,6 +12,86 @@ class ApiService {
       return localStorage.getItem('electropathy_admin_token') || localStorage.getItem('electropathy_token');
     }
     return localStorage.getItem('electropathy_token') || localStorage.getItem('electropathy_admin_token');
+  }
+
+  hasSessionTokens(): boolean {
+    return Boolean(
+      localStorage.getItem('electropathy_token') ||
+        localStorage.getItem('electropathy_admin_token') ||
+        localStorage.getItem('electropathy_refresh_token')
+    );
+  }
+
+  getCachedUser(): User | null {
+    try {
+      const raw = localStorage.getItem(USER_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as User;
+      return parsed && parsed.id && parsed.role ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private cacheUser(user?: User | null): void {
+    if (!user) return;
+    try {
+      const safeShell: User = {
+        id: user.id,
+        mobileNumber: user.mobileNumber,
+        displayMobile: user.displayMobile,
+        fullName: user.fullName,
+        email: user.email,
+        preferredLang: user.preferredLang,
+        role: user.role,
+        accountStatus: user.accountStatus,
+        isActive: user.isActive,
+        doctorProfile: user.doctorProfile
+          ? {
+              id: user.doctorProfile.id,
+              userId: user.doctorProfile.userId,
+              registrationNo: user.doctorProfile.registrationNo,
+              specialization: user.doctorProfile.specialization,
+              qualification: user.doctorProfile.qualification,
+              verificationStatus: user.doctorProfile.verificationStatus,
+              clinicName: user.doctorProfile.clinicName,
+              canVerifyReferences: user.doctorProfile.canVerifyReferences,
+            }
+          : null,
+      };
+      localStorage.setItem(USER_CACHE_KEY, JSON.stringify(safeShell));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  private persistSession(tokens?: { accessToken: string; refreshToken?: string }, user?: User): void {
+    if (tokens?.accessToken) {
+      localStorage.setItem('electropathy_token', tokens.accessToken);
+      if (tokens.refreshToken) {
+        localStorage.setItem('electropathy_refresh_token', tokens.refreshToken);
+      }
+      if (user?.role === 'admin') {
+        localStorage.setItem('electropathy_admin_token', tokens.accessToken);
+      }
+    }
+    if (user) {
+      this.cacheUser(user);
+    }
+  }
+
+  getTrustedDeviceToken(portal: 'doctor' | 'admin'): string | null {
+    return localStorage.getItem(`${TRUSTED_DEVICE_PREFIX}${portal}`);
+  }
+
+  saveTrustedDeviceToken(portal: 'doctor' | 'admin', token?: string): void {
+    if (token) {
+      localStorage.setItem(`${TRUSTED_DEVICE_PREFIX}${portal}`, token);
+    }
+  }
+
+  clearTrustedDeviceToken(portal: 'doctor' | 'admin'): void {
+    localStorage.removeItem(`${TRUSTED_DEVICE_PREFIX}${portal}`);
   }
 
   private getHeaders(preferAdmin = false): HeadersInit {
@@ -27,6 +109,45 @@ class ApiService {
     localStorage.removeItem('electropathy_token');
     localStorage.removeItem('electropathy_refresh_token');
     localStorage.removeItem('electropathy_admin_token');
+    localStorage.removeItem(USER_CACHE_KEY);
+  }
+
+  private async runSingleTabRefresh(initialRefreshToken: string): Promise<boolean> {
+    // Re-read inside lock in case another tab just rotated the refresh token
+    const currentRefreshToken = localStorage.getItem('electropathy_refresh_token');
+    if (!currentRefreshToken) return false;
+    if (currentRefreshToken !== initialRefreshToken && this.getAccessToken()) {
+      return true;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: currentRefreshToken }),
+      });
+
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        this.clearTokens();
+        return false;
+      }
+
+      if (!res.ok) {
+        // Preserve tokens on transient 5xx (e.g. cold start / restart)
+        return false;
+      }
+
+      const data = await res.json();
+      if (data.success && data.tokens?.accessToken) {
+        this.persistSession(data.tokens, data.user);
+        return true;
+      }
+      this.clearTokens();
+      return false;
+    } catch {
+      // Preserve tokens on network failure
+      return false;
+    }
   }
 
   private async tryRefreshSession(): Promise<boolean> {
@@ -35,36 +156,16 @@ class ApiService {
     }
 
     this.refreshPromise = (async () => {
-      const refreshToken = localStorage.getItem('electropathy_refresh_token');
-      if (!refreshToken) return false;
+      const initialRefreshToken = localStorage.getItem('electropathy_refresh_token');
+      if (!initialRefreshToken) return false;
 
       try {
-        const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken }),
-        });
-
-        if (!res.ok) {
-          this.clearTokens();
-          return false;
+        if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+          return await navigator.locks.request('electropathy_refresh_lock', async () =>
+            this.runSingleTabRefresh(initialRefreshToken)
+          );
         }
-
-        const data = await res.json();
-        if (data.success && data.tokens?.accessToken) {
-          localStorage.setItem('electropathy_token', data.tokens.accessToken);
-          if (data.tokens.refreshToken) {
-            localStorage.setItem('electropathy_refresh_token', data.tokens.refreshToken);
-          }
-          if (data.user?.role === 'admin') {
-            localStorage.setItem('electropathy_admin_token', data.tokens.accessToken);
-          }
-          return true;
-        }
-        this.clearTokens();
-        return false;
-      } catch {
-        return false;
+        return await this.runSingleTabRefresh(initialRefreshToken);
       } finally {
         this.refreshPromise = null;
       }
@@ -96,8 +197,11 @@ class ApiService {
           },
         });
       }
-      this.clearTokens();
-      window.dispatchEvent(new CustomEvent('electropathy:session-ended'));
+      // Only end session if refresh token was explicitly rejected/cleared (not on transient 5xx/network error)
+      if (!localStorage.getItem('electropathy_refresh_token')) {
+        this.clearTokens();
+        window.dispatchEvent(new CustomEvent('electropathy:session-ended'));
+      }
     }
 
     if (res.status === 403) {
@@ -121,30 +225,38 @@ class ApiService {
   async loginWithPassword(
     identifier: string,
     password: string,
-    portal: 'doctor' | 'admin' = 'doctor'
+    portal: 'doctor' | 'admin' = 'doctor',
+    trustedDeviceToken?: string | null
   ): Promise<AuthResponse> {
     const res = await fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier, password, portal }),
-    });
-    return res.json();
-  }
-
-  async verify2fa(challengeToken: string, otp: string): Promise<AuthResponse> {
-    const res = await fetch(`${API_BASE_URL}/auth/verify-2fa`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ challengeToken, otp }),
+      body: JSON.stringify({
+        identifier,
+        password,
+        portal,
+        ...(trustedDeviceToken ? { trustedDeviceToken } : {}),
+      }),
     });
     const data: AuthResponse = await res.json();
     if (data.success && data.tokens?.accessToken) {
-      localStorage.setItem('electropathy_token', data.tokens.accessToken);
-      if (data.tokens.refreshToken) {
-        localStorage.setItem('electropathy_refresh_token', data.tokens.refreshToken);
-      }
-      if (data.user?.role === 'admin') {
-        localStorage.setItem('electropathy_admin_token', data.tokens.accessToken);
+      this.persistSession(data.tokens, data.user);
+    }
+    return data;
+  }
+
+  async verify2fa(challengeToken: string, otp: string, trustDevice = false): Promise<AuthResponse> {
+    const res = await fetch(`${API_BASE_URL}/auth/verify-2fa`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challengeToken, otp, trustDevice }),
+    });
+    const data: AuthResponse = await res.json();
+    if (data.success && data.tokens?.accessToken) {
+      this.persistSession(data.tokens, data.user);
+      if (data.trustedDeviceToken && data.user?.role) {
+        const portal = data.user.role === 'admin' ? 'admin' : 'doctor';
+        this.saveTrustedDeviceToken(portal, data.trustedDeviceToken);
       }
     }
     return data;
@@ -159,20 +271,27 @@ class ApiService {
     return res.json();
   }
 
-  async adminLogin(email: string, password: string): Promise<AuthResponse> {
+  async adminLogin(email: string, password: string, trustedDeviceToken?: string | null): Promise<AuthResponse> {
     const res = await fetch(`${API_BASE_URL}/admin/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({
+        email,
+        password,
+        ...(trustedDeviceToken ? { trustedDeviceToken } : {}),
+      }),
     });
-    return res.json();
+    const data: AuthResponse = await res.json();
+    if (data.success && data.tokens?.accessToken) {
+      this.persistSession(data.tokens, data.user);
+    }
+    return data;
   }
 
   async updateProfile(data: {
     fullName?: string;
     email?: string;
     preferredLang?: string;
-    password?: string;
     profilePhotoUrl?: string | null;
     notificationPrefs?: Record<string, any>;
     clinicName?: string;
@@ -192,10 +311,7 @@ class ApiService {
     });
     const data = await res.json();
     if (data.success && data.tokens?.accessToken) {
-      localStorage.setItem('electropathy_token', data.tokens.accessToken);
-      if (data.tokens.refreshToken) {
-        localStorage.setItem('electropathy_refresh_token', data.tokens.refreshToken);
-      }
+      this.persistSession(data.tokens);
     }
     return data;
   }
@@ -209,21 +325,45 @@ class ApiService {
     return res.json();
   }
 
-  async getMe(): Promise<{ success: boolean; user?: User; message?: string }> {
-    const token = this.getAccessToken();
-    if (!token) return { success: false };
+  async getMe(): Promise<{
+    success: boolean;
+    user?: User;
+    message?: string;
+    authRejected?: boolean;
+    transientError?: boolean;
+  }> {
+    if (!this.hasSessionTokens()) {
+      return { success: false, authRejected: true };
+    }
+
+    if (!this.getAccessToken() && localStorage.getItem('electropathy_refresh_token')) {
+      const refreshed = await this.tryRefreshSession();
+      if (!refreshed) {
+        return localStorage.getItem('electropathy_refresh_token')
+          ? { success: false, transientError: true }
+          : { success: false, authRejected: true };
+      }
+    }
 
     try {
       const res = await this.fetchWithAuth('/auth/me', { method: 'GET' });
-      if (!res.ok) {
-        if (res.status === 401 || res.status === 403) {
+      if (res.status === 401 || res.status === 403) {
+        if (!localStorage.getItem('electropathy_refresh_token')) {
           this.clearTokens();
+          return { success: false, authRejected: true };
         }
-        return { success: false };
+        return { success: false, transientError: true };
       }
-      return res.json();
+      if (!res.ok) {
+        return { success: false, transientError: true };
+      }
+      const data = await res.json();
+      if (data.success && data.user) {
+        this.cacheUser(data.user);
+      }
+      return data;
     } catch {
-      return { success: false };
+      return { success: false, transientError: true };
     }
   }
 

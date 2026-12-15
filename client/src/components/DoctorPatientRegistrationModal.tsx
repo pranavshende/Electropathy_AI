@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { api } from '../services/api';
 import { DoctorPatientProfile } from '../types';
 import { useTranslation } from '../i18n/LanguageContext';
+import { BiLabel, BilingualFormBar } from './BiLabel';
+import { BiInput } from './BiInput';
+import { COMMON_ALLERGY_CHIPS, COMMON_COMPLAINT_CHIPS, COMMON_CONDITION_CHIPS } from '../utils/transliteration';
 import { X, UserPlus, HeartPulse, ClipboardList, CheckCircle2, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
 
 interface DoctorPatientRegistrationModalProps {
@@ -31,6 +34,7 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
   const [city, setCity] = useState('');
   const [address, setAddress] = useState('');
   const [occupation, setOccupation] = useState('');
+  const [patientPreferredLang, setPatientPreferredLang] = useState<'en' | 'hi' | 'mr'>('mr');
   // Non-preselected explicit consents per DPDP / clinical privacy governance
   const [clinicalConsentGranted, setClinicalConsentGranted] = useState(false);
   const [aiConsentGranted, setAiConsentGranted] = useState(false);
@@ -151,6 +155,11 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
       });
 
       if (res.success && res.patient) {
+        try {
+          localStorage.setItem(`electropathy_patient_lang_${res.patient.id}`, patientPreferredLang);
+        } catch {
+          // Ignore storage error
+        }
         onRegistered(res.patient);
       } else {
         setError(res.message || 'Failed to register patient.');
@@ -241,6 +250,8 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
         )}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <BilingualFormBar />
+
           {/* Section 1: Basic Demographics & Consent */}
           <div style={{ border: '1px solid var(--border-light)', borderRadius: '14px', padding: '16px', backgroundColor: 'var(--bg-elevated)' }}>
             <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--primary)', marginBottom: '12px' }}>
@@ -248,17 +259,20 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px' }}>
               <div>
-                <label className="input-label">{tr('Full Name *', 'पूरा नाम *', 'पूर्ण नाव *')}</label>
-                <input
-                  className="input-field"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder={tr('e.g. Rahul Sharma', 'उदा. राहुल शर्मा', 'उदा. राहुल शर्मा')}
+                <BiInput
+                  en="Full Name"
+                  hi="पूरा नाम"
+                  mr="पूर्ण नाव"
                   required
+                  value={fullName}
+                  onChange={setFullName}
+                  placeholderEn="e.g. Rahul Sharma"
+                  placeholderHi="उदा. राहुल शर्मा"
+                  placeholderMr="उदा. राहुल शर्मा"
                 />
               </div>
               <div>
-                <label className="input-label">{tr('Age (years)', 'आयु (वर्ष)', 'वय (वर्षे)')}</label>
+                <BiLabel en="Age (years)" hi="आयु (वर्ष)" mr="वय (वर्षे)" />
                 <input
                   type="number"
                   className="input-field"
@@ -268,7 +282,7 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
                 />
               </div>
               <div>
-                <label className="input-label">{tr('Date of Birth', 'जन्म तिथि', 'जन्मतारीख')}</label>
+                <BiLabel en="Date of Birth" hi="जन्म तिथि" mr="जन्मतारीख" />
                 <input
                   type="date"
                   className="input-field"
@@ -277,15 +291,15 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
                 />
               </div>
               <div>
-                <label className="input-label">{tr('Gender', 'लिंग', 'लिंग')}</label>
+                <BiLabel en="Gender" hi="लिंग" mr="लिंग" />
                 <select className="input-field" value={gender} onChange={(e) => setGender(e.target.value)}>
-                  <option value="male">{tr('Male', 'पुरुष', 'पुरुष')}</option>
-                  <option value="female">{tr('Female', 'महिला', 'स्त्री')}</option>
-                  <option value="other">{tr('Other', 'अन्य', 'इतर')}</option>
+                  <option value="male">Male / पुरुष</option>
+                  <option value="female">Female / महिला / स्त्री</option>
+                  <option value="other">Other / अन्य / इतर</option>
                 </select>
               </div>
               <div>
-                <label className="input-label">{tr('Phone', 'फ़ोन नंबर', 'फोन क्रमांक')}</label>
+                <BiLabel en="Phone" hi="फ़ोन नंबर" mr="फोन क्रमांक" />
                 <input
                   className="input-field"
                   value={phone}
@@ -294,16 +308,19 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
                 />
               </div>
               <div>
-                <label className="input-label">{tr('City', 'शहर', 'शहर')}</label>
-                <input
-                  className="input-field"
+                <BiInput
+                  en="City"
+                  hi="शहर"
+                  mr="शहर"
                   value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder={tr('Optional', 'वैकल्पिक', 'ऐच्छिक')}
+                  onChange={setCity}
+                  placeholderEn="e.g. Pune"
+                  placeholderHi="उदा. पुणे"
+                  placeholderMr="उदा. पुणे"
                 />
               </div>
               <div>
-                <label className="input-label">{tr('Email', 'ईमेल', 'ईमेल')}</label>
+                <BiLabel en="Email" hi="ईमेल" mr="ईमेल" />
                 <input
                   type="email"
                   className="input-field"
@@ -313,23 +330,41 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
                 />
               </div>
               <div>
-                <label className="input-label">{tr('Occupation', 'व्यवसाय', 'व्यवसाय')}</label>
-                <input
-                  className="input-field"
+                <BiInput
+                  en="Occupation"
+                  hi="व्यवसाय"
+                  mr="व्यवसाय"
                   value={occupation}
-                  onChange={(e) => setOccupation(e.target.value)}
-                  placeholder={tr('Optional', 'वैकल्पिक', 'ऐच्छिक')}
+                  onChange={setOccupation}
+                  placeholderEn="Optional"
+                  placeholderHi="वैकल्पिक"
+                  placeholderMr="ऐच्छिक"
                 />
+              </div>
+              <div>
+                <BiLabel en="Patient Reply Language" hi="रोगी उत्तर भाषा" mr="रुग्णाची पसंतीची भाषा" />
+                <select
+                  className="input-field"
+                  value={patientPreferredLang}
+                  onChange={(e) => setPatientPreferredLang(e.target.value as 'en' | 'hi' | 'mr')}
+                >
+                  <option value="mr">Marathi (मराठी) + EN</option>
+                  <option value="hi">Hindi (हिन्दी) + EN</option>
+                  <option value="en">English</option>
+                </select>
               </div>
             </div>
 
             <div style={{ marginTop: '10px' }}>
-              <label className="input-label">{tr('Address', 'पता', 'पत्ता')}</label>
-              <input
-                className="input-field"
+              <BiInput
+                en="Address"
+                hi="पता"
+                mr="पत्ता"
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                placeholder={tr('Optional street / locality', 'वैकल्पिक गली / मोहल्ला', 'ऐच्छिक पत्ता / परिसर')}
+                onChange={setAddress}
+                placeholderEn="Optional street / locality"
+                placeholderHi="वैकल्पिक गली / मोहल्ला"
+                placeholderMr="ऐच्छिक पत्ता / परिसर"
               />
             </div>
 
@@ -382,34 +417,46 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
             {openHistory && (
               <div style={{ padding: '0 16px 16px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div style={{ gridColumn: '1 / -1' }}>
-                  <label className="input-label">{tr('Primary Chief Complaint', 'प्रमुख मुख्य शिकायत', 'मुख्य तक्रार')}</label>
-                  <input
-                    className="input-field"
+                  <BiInput
+                    en="Primary Chief Complaint"
+                    hi="प्रमुख मुख्य शिकायत"
+                    mr="मुख्य तक्रार"
                     value={chiefComplaint}
-                    onChange={(e) => setChiefComplaint(e.target.value)}
-                    placeholder={tr('e.g. Recurrent cervical lymphadenitis', 'उदा. बार-बार गले की ग्रंथियों में सूजन', 'उदा. वारंवार होणारी गाठ किंवा ताप')}
+                    onChange={setChiefComplaint}
+                    placeholderEn="e.g. Recurrent cervical lymphadenitis"
+                    placeholderHi="उदा. बार-बार गले की ग्रंथियों में सूजन"
+                    placeholderMr="उदा. वारंवार होणारी गाठ किंवा ताप"
+                    quickChips={COMMON_COMPLAINT_CHIPS}
                   />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Known Conditions (comma-separated)', 'ज्ञात बीमारियां (कॉमा से अलग)', 'माहित असलेले आजार (स्वल्पविरामाने वेगळे करा)')}</label>
-                  <input
-                    className="input-field"
+                  <BiInput
+                    en="Known Conditions (comma-separated)"
+                    hi="ज्ञात बीमारियां (कॉमा से अलग)"
+                    mr="माहित असलेले आजार (स्वल्पविराम)"
                     value={conditionsText}
-                    onChange={(e) => setConditionsText(e.target.value)}
-                    placeholder={tr('e.g. Hypertension, Type 2 Diabetes', 'उदा. उच्च रक्तचाप, मधुमेह', 'उदा. उच्च रक्तदाब, मधुमेह')}
+                    onChange={setConditionsText}
+                    placeholderEn="e.g. Hypertension, Type 2 Diabetes"
+                    placeholderHi="उदा. उच्च रक्तचाप, मधुमेह"
+                    placeholderMr="उदा. उच्च रक्तदाब, मधुमेह"
+                    quickChips={COMMON_CONDITION_CHIPS}
                   />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Known Allergies (comma-separated)', 'ज्ञात एलर्जी (कॉमा से अलग)', 'अ‍ॅलर्जी (स्वल्पविरामाने वेगळे करा)')}</label>
-                  <input
-                    className="input-field"
+                  <BiInput
+                    en="Known Allergies (comma-separated)"
+                    hi="ज्ञात एलर्जी (कॉमा से अलग)"
+                    mr="अ‍ॅलर्जी (स्वल्पविराम)"
                     value={allergiesText}
-                    onChange={(e) => setAllergiesText(e.target.value)}
-                    placeholder={tr('e.g. Penicillin, Sulfa drugs', 'उदा. पेनिसिलिन, सल्फा दवाएं', 'उदा. पेनिसिलिन, सल्फा औषधे')}
+                    onChange={setAllergiesText}
+                    placeholderEn="e.g. Penicillin, Sulfa drugs"
+                    placeholderHi="उदा. पेनिसिलिन, सल्फा दवाएं"
+                    placeholderMr="उदा. पेनिसिलिन, सल्फा औषधे"
+                    quickChips={COMMON_ALLERGY_CHIPS}
                   />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Current Medications (comma-separated)', 'वर्तमान दवाएं (कॉमा से अलग)', 'सध्याची औषधे (स्वल्पविरामाने वेगळे करा)')}</label>
+                  <BiLabel en="Current Medications (comma-separated)" hi="वर्तमान दवाएं (कॉमा से अलग)" mr="सध्याची औषधे (स्वल्पविराम)" />
                   <input
                     className="input-field"
                     value={medicationsText}
@@ -418,57 +465,75 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
                   />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Family History (comma-separated)', 'पारिवारिक इतिहास', 'कौटुंबिक वैद्यकीय इतिहास')}</label>
-                  <input
-                    className="input-field"
+                  <BiInput
+                    en="Family History (comma-separated)"
+                    hi="पारिवारिक इतिहास"
+                    mr="कौटुंबिक वैद्यकीय इतिहास"
                     value={familyHistoryText}
-                    onChange={(e) => setFamilyHistoryText(e.target.value)}
-                    placeholder={tr('e.g. Diabetes, CAD in father', 'उदा. पिता को मधुमेह या हृदय रोग', 'उदा. वडिलांना मधुमेह किंवा हृदयविकार')}
+                    onChange={setFamilyHistoryText}
+                    placeholderEn="e.g. Diabetes, CAD in father"
+                    placeholderHi="उदा. पिता को मधुमेह या हृदय रोग"
+                    placeholderMr="उदा. वडिलांना मधुमेह किंवा हृदयविकार"
                   />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Diet Notes', 'आहार विवरण', 'आहार सवयी')}</label>
-                  <input
-                    className="input-field"
+                  <BiInput
+                    en="Diet Notes"
+                    hi="आहार विवरण"
+                    mr="आहार सवयी"
                     value={diet}
-                    onChange={(e) => setDiet(e.target.value)}
-                    placeholder={tr('e.g. Vegetarian, low-salt diet', 'उदा. शाकाहारी, कम नमक आहार', 'उदा. शाकाहारी, कमी मिठाचा आहार')}
+                    onChange={setDiet}
+                    placeholderEn="e.g. Vegetarian, low-salt diet"
+                    placeholderHi="उदा. शाकाहारी, कम नमक आहार"
+                    placeholderMr="उदा. शाकाहारी, कमी मिठाचा आहार"
                   />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Sleep Pattern', 'नींद की स्थिति', 'झोपेचे प्रमाण')}</label>
-                  <input
-                    className="input-field"
+                  <BiInput
+                    en="Sleep Pattern"
+                    hi="नींद की स्थिति"
+                    mr="झोपेचे प्रमाण"
                     value={sleep}
-                    onChange={(e) => setSleep(e.target.value)}
-                    placeholder={tr('e.g. 7 hours/night, restful', 'उदा. 7 घंटे/रात, अच्छी नींद', 'उदा. ७ तास/रात्र, शांत झोप')}
+                    onChange={setSleep}
+                    placeholderEn="e.g. 7 hours/night, restful"
+                    placeholderHi="उदा. 7 घंटे/रात, अच्छी नींद"
+                    placeholderMr="उदा. ७ तास/रात्र, शांत झोप"
                   />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Physical Activity', 'शारीरिक गतिविधि', 'शारीरिक हालचाल')}</label>
-                  <input
-                    className="input-field"
+                  <BiInput
+                    en="Physical Activity"
+                    hi="शारीरिक गतिविधि"
+                    mr="शारीरिक हालचाल"
                     value={physicalActivity}
-                    onChange={(e) => setPhysicalActivity(e.target.value)}
-                    placeholder={tr('e.g. 30 min daily walk', 'उदा. रोज़ 30 मिनट टहलना', 'उदा. दररोज ३० मिनिटे चालणे')}
+                    onChange={setPhysicalActivity}
+                    placeholderEn="e.g. 30 min daily walk"
+                    placeholderHi="उदा. रोज़ 30 मिनट टहलना"
+                    placeholderMr="उदा. दररोज ३० मिनिटे चालणे"
                   />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Stress Factors', 'तनाव के कारण', 'तणावाचे घटक')}</label>
-                  <input
-                    className="input-field"
+                  <BiInput
+                    en="Stress Factors"
+                    hi="तनाव के कारण"
+                    mr="तणावाचे घटक"
                     value={stressFactors}
-                    onChange={(e) => setStressFactors(e.target.value)}
-                    placeholder={tr('e.g. Work pressure', 'उदा. कार्य दबाव', 'उदा. कामाचा ताण')}
+                    onChange={setStressFactors}
+                    placeholderEn="e.g. Work pressure"
+                    placeholderHi="उदा. कार्य दबाव"
+                    placeholderMr="उदा. कामाचा ताण"
                   />
                 </div>
                 <div style={{ gridColumn: '1 / -1' }}>
-                  <label className="input-label">{tr('Substance Use (optional)', 'नशे की आदत (वैकल्पिक)', 'व्यसन माहिती (ऐच्छिक)')}</label>
-                  <input
-                    className="input-field"
+                  <BiInput
+                    en="Substance Use (optional)"
+                    hi="नशे की आदत (वैकल्पिक)"
+                    mr="व्यसन माहिती (ऐच्छिक)"
                     value={substanceUse}
-                    onChange={(e) => setSubstanceUse(e.target.value)}
-                    placeholder={tr('e.g. Non-smoker, no alcohol', 'उदा. धूम्रपान व मद्यपान रहित', 'उदा. धूम्रपान किंवा मद्यपान नाही')}
+                    onChange={setSubstanceUse}
+                    placeholderEn="e.g. Non-smoker, no alcohol"
+                    placeholderHi="उदा. धूम्रपान व मद्यपान रहित"
+                    placeholderMr="उदा. धूम्रपान किंवा मद्यपान नाही"
                   />
                 </div>
               </div>
@@ -504,46 +569,49 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
             {openVitals && (
               <div style={{ padding: '0 16px 16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
                 <div>
-                  <label className="input-label">{tr('BP Systolic (mmHg)', 'सिस्टोलिक BP (mmHg)', 'सिस्टोलिक BP (mmHg)')}</label>
+                  <BiLabel en="BP Systolic (mmHg)" hi="सिस्टोलिक BP (mmHg)" mr="सिस्टोलिक BP (mmHg)" />
                   <input type="number" className="input-field" value={bpSys} onChange={(e) => setBpSys(e.target.value)} placeholder="120" />
                 </div>
                 <div>
-                  <label className="input-label">{tr('BP Diastolic (mmHg)', 'डायस्टोलिक BP (mmHg)', 'डायस्टोलिक BP (mmHg)')}</label>
+                  <BiLabel en="BP Diastolic (mmHg)" hi="डायस्टोलिक BP (mmHg)" mr="डायस्टोलिक BP (mmHg)" />
                   <input type="number" className="input-field" value={bpDia} onChange={(e) => setBpDia(e.target.value)} placeholder="80" />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Heart Rate (bpm)', 'हृदय गति (bpm)', 'हृदयाचे ठोके (bpm)')}</label>
+                  <BiLabel en="Heart Rate (bpm)" hi="हृदय गति (bpm)" mr="हृदयाचे ठोके (bpm)" />
                   <input type="number" className="input-field" value={heartRate} onChange={(e) => setHeartRate(e.target.value)} placeholder="72" />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Temp (°C)', 'तापमान (°C)', 'तापमान (°C)')}</label>
+                  <BiLabel en="Temp (°C)" hi="तापमान (°C)" mr="तापमान (°C)" />
                   <input type="number" step="0.1" className="input-field" value={temperatureC} onChange={(e) => setTemperatureC(e.target.value)} placeholder="37.0" />
                 </div>
                 <div>
-                  <label className="input-label">SpO2 (%)</label>
+                  <BiLabel en="SpO2 (%)" hi="ऑक्सीजन SpO2 (%)" mr="ऑक्सिजन SpO2 (%)" />
                   <input type="number" className="input-field" value={spo2} onChange={(e) => setSpo2(e.target.value)} placeholder="98" />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Height (cm)', 'ऊंचाई (cm)', 'उंची (cm)')}</label>
+                  <BiLabel en="Height (cm)" hi="ऊंचाई (cm)" mr="उंची (cm)" />
                   <input type="number" step="0.1" className="input-field" value={heightCm} onChange={(e) => setHeightCm(e.target.value)} placeholder="170" />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Weight (kg)', 'वज़न (kg)', 'वजन (kg)')}</label>
+                  <BiLabel en="Weight (kg)" hi="वज़न (kg)" mr="वजन (kg)" />
                   <input type="number" step="0.1" className="input-field" value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="68" />
                 </div>
                 <div>
-                  <label className="input-label">{tr('Computed BMI', 'गणित BMI', 'गणना केलेला BMI')}</label>
+                  <BiLabel en="Computed BMI" hi="गणित BMI" mr="गणना केलेला BMI" />
                   <div style={{ padding: '8px 10px', background: 'var(--bg-elevated)', borderRadius: '8px', fontSize: '0.84rem', fontWeight: 700, color: 'var(--primary)' }}>
                     {computedBmi ? `${computedBmi} kg/m²` : '—'}
                   </div>
                 </div>
                 <div style={{ gridColumn: '1 / -1' }}>
-                  <label className="input-label">{tr('Additional Exam / Lab Notes', 'अतिरिक्त जांच / लैब नोट्स', 'अतिरिक्त तपासणी / लॅब नोंदी')}</label>
-                  <input
-                    className="input-field"
+                  <BiInput
+                    en="Additional Exam / Lab Notes"
+                    hi="अतिरिक्त जांच / लैब नोट्स"
+                    mr="अतिरिक्त तपासणी / लॅब नोंदी"
                     value={additionalFindings}
-                    onChange={(e) => setAdditionalFindings(e.target.value)}
-                    placeholder={tr('Optional physical exam or baseline lab summary', 'वैकल्पिक शारीरिक जांच या प्रारंभिक लैब सारांश', 'ऐच्छिक शारीरिक तपासणी किंवा लॅब सारांश')}
+                    onChange={setAdditionalFindings}
+                    placeholderEn="Optional physical exam or baseline lab summary"
+                    placeholderHi="वैकल्पिक शारीरिक जांच या प्रारंभिक लैब सारांश"
+                    placeholderMr="ऐच्छिक शारीरिक तपासणी किंवा लॅब सारांश"
                   />
                 </div>
               </div>

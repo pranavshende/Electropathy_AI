@@ -202,6 +202,62 @@ async function runPhase1SecurityTests() {
     });
     assert(docOnAdmin.status === 403, 'Verified Doctor blocked from /api/admin/doctors (403)', docOnAdmin.status);
 
+    // 8. Trusted Device Token validation (version & suspension checks)
+    const trustedTok = tokenService.generateTrustedDeviceToken({
+      id: 'doc-verified-1',
+      role: 'doctor',
+      tokenVersion: 1,
+    });
+    assert(
+      tokenService.verifyTrustedDeviceToken(trustedTok, {
+        id: 'doc-verified-1',
+        isActive: true,
+        accountStatus: 'active',
+        tokenVersion: 1,
+        doctorProfile: { verificationStatus: 'verified' },
+      }),
+      'Trusted device token accepted for active user with matching tokenVersion'
+    );
+    assert(
+      !tokenService.verifyTrustedDeviceToken(trustedTok, {
+        id: 'doc-verified-1',
+        isActive: true,
+        accountStatus: 'active',
+        tokenVersion: 2,
+        doctorProfile: { verificationStatus: 'verified' },
+      }),
+      'Trusted device token rejected after tokenVersion increment (password change / revoke)'
+    );
+    assert(
+      !tokenService.verifyTrustedDeviceToken(trustedTok, {
+        id: 'doc-verified-1',
+        isActive: true,
+        accountStatus: 'suspended',
+        tokenVersion: 1,
+        doctorProfile: { verificationStatus: 'suspended' },
+      }),
+      'Trusted device token rejected for suspended account'
+    );
+
+    // 9. POST /api/auth/profile ignores password field (must use /change-password)
+    let capturedProfileUpdates: any = null;
+    const origUpdateProfile = userService.updateProfile.bind(userService);
+    userService.updateProfile = async (_userId: string, updates: any) => {
+      capturedProfileUpdates = updates;
+      return mockUsers['doc-verified-1']!;
+    };
+    const profileRes = await client.post(
+      `${baseUrl}/auth/profile`,
+      { fullName: 'Dr. Updated', password: 'NewPassword123!' },
+      { headers: { Authorization: `Bearer ${verifiedDocToken}` } }
+    );
+    userService.updateProfile = origUpdateProfile;
+    assert(
+      profileRes.status === 200 && capturedProfileUpdates && capturedProfileUpdates.passwordHash === undefined,
+      'POST /api/auth/profile ignores password field and does not set passwordHash',
+      capturedProfileUpdates
+    );
+
     console.log(`\n📊 PHASE 1 TEST RESULTS: ${passed} PASSED, ${failed} FAILED\n`);
     if (failed > 0) process.exitCode = 1;
   } finally {

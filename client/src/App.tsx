@@ -42,6 +42,7 @@ export default function App() {
   const [profileSection, setProfileSection] = useState<DoctorProfileSection>('profile');
   const [isAdminRoute, setIsAdminRoute] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [reconnecting, setReconnecting] = useState(false);
 
   // Cross-tab context links (Patient Profile, Consultation, AI Assistant thread)
   const [targetPatientId, setTargetPatientId] = useState<string | null>(null);
@@ -67,48 +68,81 @@ export default function App() {
     const onSessionEnded = () => {
       setUser(null);
       setIsAdminRoute(false);
+      setReconnecting(false);
       setActiveTab('overview');
     };
+    const onStorageChange = (e: StorageEvent) => {
+      if (e.key === 'electropathy_token' || e.key === 'electropathy_refresh_token') {
+        if (!api.hasSessionTokens()) {
+          setUser(null);
+          setIsAdminRoute(false);
+          setReconnecting(false);
+          setActiveTab('overview');
+        }
+      }
+    };
     window.addEventListener('electropathy:session-ended', onSessionEnded);
+    window.addEventListener('storage', onStorageChange);
     return () => {
       window.removeEventListener('popstate', checkRoute);
       window.removeEventListener('electropathy:session-ended', onSessionEnded);
+      window.removeEventListener('storage', onStorageChange);
     };
   }, []);
 
-  const refreshMe = async () => {
+  const refreshMe = async (): Promise<'ok' | 'rejected' | 'transient'> => {
     const res = await api.getMe();
     if (res.success && res.user && (res.user.role === 'doctor' || res.user.role === 'admin')) {
       setUser(res.user);
       setCurrentLang(res.user.preferredLang || 'en');
+      setReconnecting(false);
       if (res.user.role === 'admin') {
         setIsAdminRoute(true);
       }
-      return true;
+      return 'ok';
     }
-    return false;
+    if (res.authRejected) {
+      setUser(null);
+      setReconnecting(false);
+      return 'rejected';
+    }
+    setReconnecting(true);
+    return 'transient';
   };
 
   useEffect(() => {
     const checkAuth = async () => {
-      const token = localStorage.getItem('electropathy_token');
-      if (token) {
-        try {
-          const ok = await refreshMe();
-          if (!ok) {
-            await api.logout();
-            setUser(null);
+      if (api.hasSessionTokens()) {
+        const cachedUser = api.getCachedUser();
+        if (cachedUser && (cachedUser.role === 'doctor' || cachedUser.role === 'admin')) {
+          setUser(cachedUser);
+          setCurrentLang(cachedUser.preferredLang || 'en');
+          if (cachedUser.role === 'admin') {
+            setIsAdminRoute(true);
           }
-        } catch {
-          await api.logout();
-          setUser(null);
+          setLoading(false);
+          await refreshMe();
+          return;
         }
+        await refreshMe();
       }
       setLoading(false);
     };
 
     checkAuth();
   }, []);
+
+  useEffect(() => {
+    if (!reconnecting) return;
+    const timer = window.setInterval(() => {
+      if (api.hasSessionTokens()) {
+        void refreshMe();
+      } else {
+        setReconnecting(false);
+      }
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [reconnecting]);
 
   const handleDoctorLoginSuccess = (authenticatedUser: User) => {
     if (authenticatedUser.role !== 'doctor' && authenticatedUser.role !== 'admin') {
@@ -181,6 +215,46 @@ export default function App() {
           <Suspense fallback={<div style={{ padding: 28, color: '#0B2D3E', fontWeight: 600 }}>Loading Admin Dashboard...</div>}>
             <AdminPortal onBackToApp={handleExitAdmin} />
           </Suspense>
+        ) : !user && reconnecting ? (
+          <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'var(--bg-page)' }}>
+            <div className="theme-card" style={{ maxWidth: '460px', width: '100%', background: 'var(--bg-surface)', borderRadius: '18px', border: '1px solid var(--border-light)', padding: '28px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <img
+                src="/logo.png"
+                alt="ElectropathyAI"
+                style={{ width: '72px', height: '68px', padding: '4px', borderRadius: '14px', objectFit: 'contain', backgroundColor: '#08142E', margin: '0 auto' }}
+              />
+              <h2 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                {currentLang === 'hi'
+                  ? 'सर्वर से पुनः कनेक्ट हो रहा है...'
+                  : currentLang === 'mr'
+                    ? 'सर्व्हरशी पुन्हा जोडले जात आहे...'
+                    : 'Reconnecting to ElectropathyAI...'}
+              </h2>
+              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                {currentLang === 'hi'
+                  ? 'आपका सत्र सुरक्षित है। जैसे ही सर्वर उपलब्ध होगा, आपका खाता अपने आप खुल जाएगा।'
+                  : currentLang === 'mr'
+                    ? 'तुमचे सत्र सुरक्षित आहे. सर्व्हर उपलब्ध होताच तुमचे खाते आपोआप उघडेल.'
+                    : 'Your login session is preserved. We will restore your workspace automatically as soon as the server responds.'}
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', marginTop: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => void refreshMe()}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 16px', borderRadius: '10px', border: '1px solid var(--border-medium)', background: 'var(--bg-surface)', color: 'var(--text-main)', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  <RefreshCw size={14} /> {currentLang === 'hi' ? 'पुनः प्रयास करें' : currentLang === 'mr' ? 'पुन्हा प्रयत्न करा' : 'Retry'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 16px', borderRadius: '10px', border: 'none', background: '#0B2D3E', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  <LogOut size={14} /> {currentLang === 'hi' ? 'साइन आउट' : currentLang === 'mr' ? 'साइन आउट' : 'Sign Out'}
+                </button>
+              </div>
+            </div>
+          </div>
         ) : !user ? (
           <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
             <Navbar
@@ -291,7 +365,29 @@ export default function App() {
                   <div className="hide-on-mobile" style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)' }}>
                     {user.doctorProfile?.clinicName || (currentLang === 'hi' ? 'चिकित्सक क्लिनिकल कार्यक्षेत्र' : currentLang === 'mr' ? 'डॉक्टर क्लिनिकल कार्यक्षेत्र' : 'Doctor Clinical Workspace')}
                   </div>
-                  <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center' }}>
+                  <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    {reconnecting && (
+                      <button
+                        type="button"
+                        onClick={() => void refreshMe()}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '4px 10px',
+                          borderRadius: '999px',
+                          border: '1px solid #F59E0B',
+                          background: '#FEF3C7',
+                          color: '#92400E',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <RefreshCw size={12} />
+                        <span>{currentLang === 'hi' ? 'पुनः कनेक्ट हो रहा है…' : currentLang === 'mr' ? 'पुन्हा जोडत आहे…' : 'Reconnecting…'}</span>
+                      </button>
+                    )}
                     <ServiceStatusBar compact />
                   </div>
                 </header>

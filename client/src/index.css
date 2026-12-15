@@ -581,9 +581,47 @@ h3, h4, h5, h6 {
   .doctor-shell {
     flex-direction: column !important;
   }
+  .doctor-shell main {
+    padding: 14px 12px 84px !important;
+  }
   .ai-split-layout {
     grid-template-columns: 1fr !important;
   }
+}
+
+.mobile-bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 45;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: #111C26;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.22);
+}
+
+.mobile-bottom-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 2px;
+  border: none;
+  background: transparent;
+  color: #94A3B8;
+  font-size: 0.66rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.mobile-bottom-btn.active {
+  color: #5EEAD4;
+  font-weight: 700;
 }
 
 @media (min-width: 861px) {

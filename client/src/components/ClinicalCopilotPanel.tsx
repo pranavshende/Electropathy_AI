@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { api } from '../services/api';
 import { MarkdownMessage } from './MarkdownMessage';
 import { FourBottleProtocolCard, OptimizedElectropathyProtocol } from './FourBottleProtocolCard';
 import { useTranslation } from '../i18n/LanguageContext';
+import { useVoiceInput } from '../utils/useVoiceInput';
 import {
   Brain,
   Send,
@@ -23,6 +24,8 @@ import {
   Paperclip,
   Edit2,
   Flag,
+  Mic,
+  MicOff,
 } from 'lucide-react';
 
 interface ClinicalCopilotPanelProps {
@@ -112,33 +115,11 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
   const [error, setError] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    setActiveMode(mode);
-  }, [mode]);
+  const { isSupported: voiceSupported, listening, toggleListening } = useVoiceInput(language, (spoken) => {
+    setQuery((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
+  });
 
-  useEffect(() => {
-    setGeneralConvId(generalConversationId);
-  }, [generalConversationId]);
-
-  useEffect(() => {
-    if (activeMode === 'patient_consultation' && consultationId) {
-      loadConsultationHistory();
-    } else if (activeMode === 'general_knowledge') {
-      setDifferentials([]);
-      setPendingExtractions([]);
-      if (generalConversationId) {
-        api.getAiConversationById(generalConversationId).then((res) => {
-          if (res.success && res.conversation) {
-            setMessages(res.conversation.messages || []);
-          }
-        });
-      } else {
-        setMessages([]);
-      }
-    }
-  }, [activeMode, consultationId, generalConversationId]);
-
-  const loadConsultationHistory = async () => {
+  const loadConsultationHistory = useCallback(async () => {
     if (!consultationId) return;
     const res = await api.getConsultationAiHistory(consultationId);
     if (res.success) {
@@ -147,7 +128,37 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
       setDifferentials(res.differentials || []);
       setPendingExtractions(res.pendingExtractions || []);
     }
-  };
+  }, [consultationId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setActiveMode(mode);
+    setGeneralConvId(generalConversationId);
+
+    if (mode === 'patient_consultation' && consultationId) {
+      void api.getConsultationAiHistory(consultationId).then((res) => {
+        if (!cancelled && res.success) {
+          setActiveConsultConvId(res.aiConversationId || null);
+          setMessages(res.messages || []);
+          setDifferentials(res.differentials || []);
+          setPendingExtractions(res.pendingExtractions || []);
+        }
+      });
+    } else if (mode === 'general_knowledge') {
+      if (generalConversationId) {
+        void api.getAiConversationById(generalConversationId).then((res) => {
+          if (!cancelled && res.success && res.conversation) {
+            setDifferentials([]);
+            setPendingExtractions([]);
+            setMessages(res.conversation.messages || []);
+          }
+        });
+      }
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, consultationId, generalConversationId]);
 
   const handleStopStreaming = () => {
     abortControllerRef.current?.abort();
@@ -871,7 +882,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
             </select>
           </div>
         )}
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <input
             className="input-field"
             placeholder={
@@ -890,13 +901,36 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             disabled={loading}
-            style={{ flex: 1 }}
+            style={{ flex: 1, minWidth: 0 }}
           />
+          {voiceSupported && !loading && (
+            <button
+              type="button"
+              onClick={toggleListening}
+              aria-label={listening ? tr('Stop voice input', 'आवाज़ रोकें', 'आवाज थांबवा') : tr('Voice input', 'आवाज़ से लिखें', 'आवाजाने लिहा')}
+              title={listening ? tr('Listening... tap to stop', 'सुन रहा है... रोकने के लिए टैप करें', 'ऐकत आहे... थांबवण्यासाठी टॅप करा') : tr('Dictate in EN / HI / MR', 'अंग्रेजी / हिंदी / मराठी में बोलें', 'इंग्रजी / हिंदी / मराठीत बोला')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '38px',
+                height: '38px',
+                borderRadius: '10px',
+                border: listening ? '1px solid #DC2626' : '1px solid var(--border-medium)',
+                background: listening ? '#FEE2E2' : 'var(--bg-surface)',
+                color: listening ? '#DC2626' : 'var(--primary)',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              {listening ? <MicOff size={16} /> : <Mic size={16} />}
+            </button>
+          )}
           {loading ? (
             <button
               type="button"
               onClick={handleStopStreaming}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 16px', borderRadius: '10px', border: 'none', background: '#DC2626', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '10px', border: 'none', background: '#DC2626', color: '#FFFFFF', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
             >
               <Square size={14} /> {tr('Stop', 'रोकें', 'थांबवा')}
             </button>
@@ -904,9 +938,9 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
             <button
               type="submit"
               className="btn-primary"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 16px' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', flexShrink: 0 }}
             >
-              <Send size={15} /> {tr('Ask Assistant', 'सहायक से पूछें', 'सहाय्यकाला विचारा')}
+              <Send size={15} /> <span className="hide-on-mobile">{tr('Ask Assistant', 'सहायक से पूछें', 'सहाय्यकाला विचारा')}</span>
             </button>
           )}
         </div>

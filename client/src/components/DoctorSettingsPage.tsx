@@ -4,6 +4,7 @@ import { User } from '../types';
 import { DoctorProfileSection } from './ClinicalSidebar';
 import { useTheme } from './ThemeContext';
 import { useTranslation } from '../i18n/LanguageContext';
+import { BiLabel, BilingualFormBar } from './BiLabel';
 import { Settings, ShieldCheck, Lock, Bell, Save, Camera, Sun, Moon } from 'lucide-react';
 
 interface DoctorSettingsPageProps {
@@ -164,6 +165,7 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
 
       {/* Profile & Preferences Form */}
       <form ref={profileRef} onSubmit={handleSaveProfile} className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <BilingualFormBar compact />
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <div style={{ width: '60px', height: '60px', borderRadius: '50%', background: '#0B2D3E', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '1.1rem', overflow: 'hidden' }}>
             {profilePhotoUrl ? (
@@ -183,27 +185,27 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Full Name', 'पूरा नाम', 'पूर्ण नाव')}</label>
+            <BiLabel en="Full Name" hi="पूरा नाम" mr="पूर्ण नाव" compact />
             <input value={fullName} onChange={(e) => setFullName(e.target.value)} className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Email Address', 'ईमेल पता', 'ईमेल पत्ता')}</label>
+            <BiLabel en="Email Address" hi="ईमेल पता" mr="ईमेल पत्ता" compact />
             <input value={email} onChange={(e) => setEmail(e.target.value)} className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Registered Mobile (2FA Login)', 'पंजीकृत मोबाइल (2FA लॉगिन)', 'नोंदणीकृत मोबाइल (2FA लॉगिन)')}</label>
+            <BiLabel en="Registered Mobile (2FA Login)" hi="पंजीकृत मोबाइल (2FA लॉगिन)" mr="नोंदणीकृत मोबाइल (2FA लॉगिन)" compact />
             <input value={user.displayMobile || user.mobileNumber} disabled className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)', opacity: 0.7 }} />
           </div>
           <div ref={clinicRef}>
-            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Clinic / Hospital Name', 'क्लिनिक / अस्पताल का नाम', 'क्लिनिक / रुग्णालयाचे नाव')}</label>
+            <BiLabel en="Clinic / Hospital Name" hi="क्लिनिक / अस्पताल का नाम" mr="क्लिनिक / रुग्णालयाचे नाव" compact />
             <input value={clinicName} onChange={(e) => setClinicName(e.target.value)} className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Specialization', 'विशेषज्ञता', 'विशेषज्ञता')}</label>
+            <BiLabel en="Specialization" hi="विशेषज्ञता" mr="विशेषज्ञता" compact />
             <input value={specialization} onChange={(e) => setSpecialization(e.target.value)} className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }} />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, marginBottom: '4px' }}>{tr('Preferred Clinical Language', 'पसंदीदा क्लिनिकल भाषा', 'पसंतीची क्लिनिकल भाषा')}</label>
+            <BiLabel en="Preferred Clinical Language" hi="पसंदीदा क्लिनिकल भाषा" mr="पसंतीची क्लिनिकल भाषा" compact />
             <select value={preferredLang} onChange={(e) => { const v = e.target.value as 'en' | 'hi' | 'mr'; setPreferredLang(v); setLanguage(v); }} className="input-field" style={{ width: '100%', padding: '9px', borderRadius: '10px', border: '1px solid var(--border-medium)' }}>
               <option value="en">English</option>
               <option value="hi">Hindi (हिन्दी)</option>

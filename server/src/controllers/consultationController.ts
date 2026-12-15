@@ -2,7 +2,7 @@ import { Response } from 'express';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware.js';
 import { consultationService } from '../services/consultationService.js';
 import { ForbiddenPatientAccessError } from '../services/doctorPatientService.js';
-import { buildClinicalPdf } from '../utils/pdfGenerator.js';
+import { buildClinicalHtml, buildClinicalPdf } from '../utils/pdfGenerator.js';
 
 function handleError(res: Response, error: any, fallback: string) {
   if (error instanceof ForbiddenPatientAccessError || error?.statusCode === 403) {
@@ -317,8 +317,8 @@ export class ConsultationController {
       const format = String(req.query.format || 'json').toLowerCase();
       const report = await consultationService.generateReport(doctorId, consultationId);
 
-      if (format === 'pdf') {
-        const pdfBuffer = buildClinicalPdf({
+      if (format === 'pdf' || format === 'html') {
+        const reportPayload = {
           title: `Consultation Report - ${report.patient.fullName} (${report.patient.patientCode})`,
           subtitle: `Visit Date: ${new Date(report.consultation.visitDate).toLocaleString()} | Status: ${report.consultation.status} | Outcome: ${report.consultation.outcomeStatus}`,
           clinicLine: `${report.clinic.clinicName} | ${report.clinic.doctorName} (${report.clinic.registrationNo || 'Reg on file'})`,
@@ -376,7 +376,16 @@ export class ConsultationController {
               ),
             },
           ],
-        });
+        };
+
+        if (format === 'html') {
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.send(buildClinicalHtml(reportPayload));
+          return;
+        }
+
+        const pdfBuffer = buildClinicalPdf(reportPayload);
 
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="consultation-${report.patient.patientCode}.pdf"`);

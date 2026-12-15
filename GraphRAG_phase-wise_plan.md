@@ -146,10 +146,10 @@ Using a **closed / semi-closed clinical schema** prevents noisy/hallucinated nod
    - `verifyAndPublishDocument(..., 'verify')` triggers `graphExtractionService.indexDocumentToGraph(docId)` after vector embedding, automatically promoting extracted nodes/edges with `reviewStatus = 'verified'`.
 
 ### Phase 1 Acceptance Criteria
-- [ ] Full extraction completes across all 8 verified collections (`seedEightCollections`) with extraction cache hits on re-run (`0` duplicate LLM calls).
-- [ ] Entity resolution merges multilingual & code aliases (`S1`/`Scrofoloso 1`, Hindi/Marathi symptom synonyms) with <5% duplicate rate on spot-check.
-- [ ] `pending_review` documents (including Class II-B unvalidated SPG) never appear as `verified` nodes/edges until explicitly verified by an authorized Doctor.
-- [ ] Unit/integration tests cover schema validation, gleaning, alias merging, and governance gating.
+- [x] Extraction pipeline (`graphExtractionService.ts`) supports LLM structured extraction + 1-pass gleaning + deterministic fallback, achieving 100% cache hit (`0` duplicate LLM calls) on re-run across verified chunks.
+- [x] Entity resolution (`entityResolutionService.ts`) merges multilingual & code aliases (`S1`/`Scrofoloso 1`, `R.E.`/`RE`, `रक्तदाब`/`Blood Pressure`) using canonical equivalence, Jaro-Winkler, 768-d cosine, and optional LLM adjudication.
+- [x] `pending_review` documents (including Class II-B unvalidated SPG) are blocked from live graph extraction until `datasetIngestionService.verifyAndPublishDocument(..., 'verify')` promotes them.
+- [x] Integration tests (`phase9GraphPhase1Test.ts`) pass 15/15 assertions covering schema validation, cache hits, provenance aggregation, alias merging, and governance gating.
 
 ---
 

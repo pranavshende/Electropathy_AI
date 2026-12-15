@@ -12,9 +12,14 @@ import { DOCTOR_APPROVED_DATASET } from '../knowledgeData.js';
 import { stage2MappingMatrixService } from '../stage2MappingMatrixService.js';
 import { ragService } from '../ragService.js';
 import {
+  CLINICAL_GUIDELINES_CORPUS_CHUNKS,
   CONTRAINDICATIONS_CORPUS_CHUNKS,
   EMERGENCY_RED_FLAGS_CORPUS_CHUNKS,
 } from '../../data/clinical/guidelinesSafetyCorpus.js';
+import {
+  DIAGNOSTIC_CRITERIA_CORPUS_CHUNKS,
+  INVESTIGATIONS_CORPUS_CHUNKS,
+} from '../../data/clinical/diagnosticsLabsCorpus.js';
 import {
   CoreGraphSeedSummary,
   GraphEdgeDTO,
@@ -469,30 +474,84 @@ export class CoreGraphSeeder {
       }
     }
 
-    // 7. Verified Clinical Safety, Contraindications & Emergency Red Flags
+    // 7. Verified Clinical Safety, Contraindications, Emergency Red Flags, Diagnostics, Investigations & Guidelines
+    const extractBracketCode = (citation: string): string | undefined => {
+      const m = citation.match(/\[([A-Z0-9-]+)\]\s*$/i);
+      return m?.[1];
+    };
+
     for (const c of CONTRAINDICATIONS_CORPUS_CHUNKS) {
+      const citCode = extractBracketCode(c.citation);
+      const titlePart = c.content.split(':')[0] || c.citation;
       upsertNode({
         normalizedKey: normalizeGraphKey(c.code || c.citation),
-        canonicalName: c.code ? `${c.code}: ${c.content.split(':')[0]}` : c.citation,
+        canonicalName: c.code ? `${c.code}: ${titlePart}` : c.citation,
         entityType: 'CONTRAINDICATION',
         description: c.content,
-        aliases: [c.code || '', c.citation].filter(Boolean),
+        aliases: [c.code || '', citCode || '', titlePart, c.citation].filter(Boolean),
         evidenceClass: 'Class_I_Mandatory_Safety',
         reviewStatus: 'verified',
-        metadata: { code: c.code, citation: c.citation },
+        metadata: { code: citCode || c.code, rawCode: c.code, citation: c.citation },
       });
     }
 
     for (const erf of EMERGENCY_RED_FLAGS_CORPUS_CHUNKS) {
+      const citCode = extractBracketCode(erf.citation);
+      const titlePart = erf.content.split(':')[0] || erf.citation;
       upsertNode({
         normalizedKey: normalizeGraphKey(erf.code || erf.citation),
-        canonicalName: erf.code ? `${erf.code}: ${erf.content.split(':')[0]}` : erf.citation,
+        canonicalName: erf.code ? `${erf.code}: ${titlePart}` : erf.citation,
         entityType: 'RED_FLAG',
         description: erf.content,
-        aliases: [erf.code || '', erf.citation].filter(Boolean),
+        aliases: [erf.code || '', citCode || '', titlePart, erf.citation].filter(Boolean),
         evidenceClass: 'Class_I_Mandatory_Safety',
         reviewStatus: 'verified',
-        metadata: { code: erf.code, citation: erf.citation },
+        metadata: { code: citCode || erf.code, rawCode: erf.code, citation: erf.citation },
+      });
+    }
+
+    for (const dx of DIAGNOSTIC_CRITERIA_CORPUS_CHUNKS) {
+      const citCode = extractBracketCode(dx.citation);
+      const titlePart = dx.content.split(':')[0] || dx.citation;
+      upsertNode({
+        normalizedKey: normalizeGraphKey(dx.code || dx.citation),
+        canonicalName: dx.code ? `${dx.code}: ${titlePart}` : dx.citation,
+        entityType: 'INVESTIGATION',
+        description: dx.content,
+        aliases: [dx.code || '', citCode || '', titlePart, dx.citation].filter(Boolean),
+        evidenceClass: 'Class_I_Clinical_Reference',
+        reviewStatus: 'verified',
+        metadata: { code: dx.code || citCode, citation: dx.citation },
+      });
+    }
+
+    for (const inv of INVESTIGATIONS_CORPUS_CHUNKS) {
+      const citCode = extractBracketCode(inv.citation);
+      const titlePart = inv.content.split(':')[0] || inv.citation;
+      upsertNode({
+        normalizedKey: normalizeGraphKey(inv.code || inv.citation),
+        canonicalName: inv.code ? `${inv.code}: ${titlePart}` : inv.citation,
+        entityType: 'INVESTIGATION',
+        description: inv.content,
+        aliases: [inv.code || '', citCode || '', titlePart, inv.citation].filter(Boolean),
+        evidenceClass: 'Class_I_Clinical_Reference',
+        reviewStatus: 'verified',
+        metadata: { code: inv.code || citCode, citation: inv.citation },
+      });
+    }
+
+    for (const gl of CLINICAL_GUIDELINES_CORPUS_CHUNKS) {
+      const citCode = extractBracketCode(gl.citation);
+      const titlePart = gl.content.split(':')[0] || gl.citation;
+      upsertNode({
+        normalizedKey: normalizeGraphKey(gl.code || gl.citation),
+        canonicalName: gl.code ? `${gl.code}: ${titlePart}` : gl.citation,
+        entityType: 'GUIDELINE',
+        description: gl.content,
+        aliases: [gl.code || '', citCode || '', titlePart, gl.citation].filter(Boolean),
+        evidenceClass: 'Class_I_Evidence_Based',
+        reviewStatus: 'verified',
+        metadata: { code: gl.code || citCode, citation: gl.citation },
       });
     }
 

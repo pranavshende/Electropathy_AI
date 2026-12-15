@@ -200,15 +200,17 @@ function ruleBasedFactExtract(query: string): ExtractedClinicalFact[] {
 
 export class ClinicalCopilotService {
   /**
-   * Shared Phase 3 GraphRAG evidence retriever (Router -> Local/Global/DRIFT -> Context Builder)
-   * with deduplication and clean knowledgeService fallback.
+   * Shared Phase 3/5 GraphRAG evidence retriever with GRAPH_RAG_MODE (`off | shadow | on`) rollout gate,
+   * deduplication, and clean baseline/knowledgeService fallback.
    */
-  private async retrieveClinicalEvidence(
+  async retrieveClinicalEvidence(
     query: string,
     options: {
       context: 'patient_consultation' | 'general_knowledge';
       limit: number;
       allowKeywordFallback?: boolean;
+      rolloutOverride?: 'off' | 'shadow' | 'on';
+      useInMemoryOnly?: boolean;
     }
   ): Promise<{
     knowledgeMatches: Array<{
@@ -221,19 +223,93 @@ export class ClinicalCopilotService {
     }>;
     graphPaths: GraphPathDTO[];
     ragModeUsed: string;
+    rolloutMode: 'off' | 'shadow' | 'on';
     validGraphRefs: string[];
     combinedGraphContext: string;
     knowledgeAbstained: boolean;
     ragTelemetry: Record<string, any>;
   }> {
+    const rolloutMode = await graphRagService.resolveRolloutMode(options.rolloutOverride);
+    const seenChunkContent = new Set<string>();
+    const dedupeMatches = (
+      items: Array<{
+        id: string;
+        category: string;
+        citation: string;
+        content: string;
+        evidenceClass?: string;
+        metadata?: any;
+      }>
+    ) =>
+      items.filter((m) => {
+        const sig = m.content.slice(0, 120).toLowerCase();
+        if (seenChunkContent.has(sig)) return false;
+        seenChunkContent.add(sig);
+        return true;
+      });
+
+    if (rolloutMode === 'off' || rolloutMode === 'shadow') {
+      const hybridBase = await ragService.hybridSearch(query, { limit: options.limit }).catch(() => ({
+        chunks: [],
+        abstained: true,
+        abstentionReason: undefined,
+      }));
+      let rawBase = hybridBase.chunks.map((c) => ({
+        id: c.id,
+        category: c.collectionType,
+        citation: c.citation,
+        content: c.content,
+        evidenceClass: c.evidenceClass,
+        metadata: c.metadata,
+      }));
+      if (rawBase.length === 0 && (!hybridBase.abstained || options.allowKeywordFallback)) {
+        const kw = await knowledgeService.findMatchingKnowledge(query, { limit: options.limit });
+        rawBase = kw.map((f) => ({
+          id: f.id,
+          category: f.category,
+          citation: f.citation || f.id,
+          content: f.content,
+          evidenceClass: (f.metadata as any)?.evidenceClass || 'Class_II_A_Doctor_Curated',
+          metadata: f.metadata,
+        }));
+      }
+      const knowledgeMatches = dedupeMatches(rawBase);
+      const knowledgeAbstained = hybridBase.abstained && knowledgeMatches.length === 0;
+
+      if (rolloutMode === 'shadow') {
+        void graphRagService
+          .retrieve(query, {
+            context: options.context,
+            limit: options.limit,
+            useInMemoryOnly: options.useInMemoryOnly,
+          })
+          .catch(() => null);
+      }
+
+      return {
+        knowledgeMatches,
+        graphPaths: [],
+        ragModeUsed: rolloutMode === 'shadow' ? 'hybrid_shadow' : 'hybrid_legacy',
+        rolloutMode,
+        validGraphRefs: [],
+        combinedGraphContext: '',
+        knowledgeAbstained,
+        ragTelemetry: {
+          ragMode: rolloutMode === 'shadow' ? 'hybrid_shadow' : 'hybrid_legacy',
+          rolloutMode,
+          abstained: knowledgeAbstained,
+        },
+      };
+    }
+
     const graphRes = await graphRagService
       .retrieve(query, {
         context: options.context,
         limit: options.limit,
+        useInMemoryOnly: options.useInMemoryOnly,
       })
       .catch(() => null);
 
-    const seenChunkContent = new Set<string>();
     let rawMatches: Array<{
       id: string;
       category: string;
@@ -263,17 +339,13 @@ export class ClinicalCopilotService {
       }));
     }
 
-    const knowledgeMatches = rawMatches.filter((m) => {
-      const sig = m.content.slice(0, 120).toLowerCase();
-      if (seenChunkContent.has(sig)) return false;
-      seenChunkContent.add(sig);
-      return true;
-    });
+    const knowledgeMatches = dedupeMatches(rawMatches);
 
     const knowledgeAbstained = Boolean(graphRes?.abstained) && knowledgeMatches.length === 0 && (graphRes?.graphPaths.length ?? 0) === 0;
     const ragModeUsed = graphRes?.modeUsed ? `graph_${graphRes.modeUsed}` : 'hybrid_legacy';
     const ragTelemetry = {
       ragMode: ragModeUsed,
+      rolloutMode,
       routeMs: graphRes?.timingMs.route ?? 0,
       retrieveMs: graphRes?.timingMs.retrieve ?? 0,
       buildMs: graphRes?.timingMs.build ?? 0,
@@ -286,6 +358,7 @@ export class ClinicalCopilotService {
       knowledgeMatches,
       graphPaths: graphRes?.graphPaths || [],
       ragModeUsed: graphRes?.modeUsed || 'hybrid_fallback',
+      rolloutMode,
       validGraphRefs: graphRes?.builtContext.validCitationRefs || [],
       combinedGraphContext: graphRes?.builtContext.combinedContext || '',
       knowledgeAbstained,

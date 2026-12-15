@@ -3,7 +3,13 @@ import { dbCircuitBreaker } from '../../db/circuitBreaker.js';
 import { multilingualNlpService } from '../multilingualNlpService.js';
 import { ragService } from '../ragService.js';
 import { DOCTOR_APPROVED_DATASET } from '../knowledgeData.js';
+import { CORE_ELECTROPATHY_REMEDIES } from '../../data/electropathy/index.js';
 import {
+  DIAGNOSTIC_CRITERIA_CORPUS_CHUNKS,
+  INVESTIGATIONS_CORPUS_CHUNKS,
+} from '../../data/clinical/diagnosticsLabsCorpus.js';
+import {
+  CLINICAL_GUIDELINES_CORPUS_CHUNKS,
   CONTRAINDICATIONS_CORPUS_CHUNKS,
   EMERGENCY_RED_FLAGS_CORPUS_CHUNKS,
 } from '../../data/clinical/guidelinesSafetyCorpus.js';
@@ -531,22 +537,62 @@ export class GraphTraversalService {
     const seenCitations = new Set<string>();
     const codes = new Set(
       entities
-        .map((e) => String(e.metadata?.code || '').trim().toUpperCase())
+        .flatMap((e) => [
+          String(e.metadata?.code || '').trim().toUpperCase(),
+          String(e.metadata?.rawCode || '').trim().toUpperCase(),
+        ])
         .filter(Boolean)
     );
     const names = entities.map((e) => e.canonicalName.toLowerCase());
 
-    for (const c of [...CONTRAINDICATIONS_CORPUS_CHUNKS, ...EMERGENCY_RED_FLAGS_CORPUS_CHUNKS]) {
-      if (c.code && codes.has(c.code.toUpperCase()) && !seenCitations.has(c.citation)) {
-        seenCitations.add(c.citation);
+    const structuredPools: Array<{
+      items: Array<{ code?: string; citation: string; content: string; category: string }>;
+      collectionType: string;
+      evidenceClass: string;
+    }> = [
+      { items: CONTRAINDICATIONS_CORPUS_CHUNKS, collectionType: 'contraindications_interactions', evidenceClass: 'Class_I_Mandatory_Safety' },
+      { items: EMERGENCY_RED_FLAGS_CORPUS_CHUNKS, collectionType: 'emergency_red_flags', evidenceClass: 'Class_I_Mandatory_Safety' },
+      { items: DIAGNOSTIC_CRITERIA_CORPUS_CHUNKS, collectionType: 'diagnostic_criteria', evidenceClass: 'Class_I_Clinical_Reference' },
+      { items: INVESTIGATIONS_CORPUS_CHUNKS, collectionType: 'medical_investigations', evidenceClass: 'Class_I_Clinical_Reference' },
+      { items: CLINICAL_GUIDELINES_CORPUS_CHUNKS, collectionType: 'clinical_guidelines', evidenceClass: 'Class_I_Evidence_Based' },
+    ];
+
+    for (const pool of structuredPools) {
+      for (const c of pool.items) {
+        const citCode = c.citation.match(/\[([A-Z0-9-]+)\]\s*$/i)?.[1]?.toUpperCase();
+        const itemCode = c.code?.toUpperCase();
+        if (((itemCode && codes.has(itemCode)) || (citCode && codes.has(citCode))) && !seenCitations.has(c.citation)) {
+          seenCitations.add(c.citation);
+          chunks.push({
+            chunkId: `mem-${c.code || citCode}`,
+            citation: c.citation,
+            collectionType: pool.collectionType,
+            evidenceClass: pool.evidenceClass,
+            content: c.content,
+            linkedEntityIds: entities
+              .filter((e) => {
+                const ec = String(e.metadata?.code || '').toUpperCase();
+                return ec === itemCode || ec === citCode;
+              })
+              .map((e) => e.id),
+          });
+        }
+      }
+    }
+
+    for (const rem of CORE_ELECTROPATHY_REMEDIES) {
+      const remCode = rem.code.toUpperCase();
+      const remCite = `Class II-A: Electropathy Core [${rem.code}]`;
+      if (codes.has(remCode) && !seenCitations.has(remCite)) {
+        seenCitations.add(remCite);
         chunks.push({
-          chunkId: `mem-${c.code}`,
-          citation: c.citation,
-          collectionType: c.category === 'Emergency' ? 'emergency_red_flags' : 'contraindications_interactions',
-          evidenceClass: 'Class_I_Mandatory_Safety',
-          content: c.content,
+          chunkId: `mem-remedy-${remCode}`,
+          citation: remCite,
+          collectionType: 'electropathy_literature',
+          evidenceClass: 'Class_II_A_Doctor_Curated',
+          content: `Electropathy Remedy ${rem.name} (${rem.code}) [${rem.type}, Polarity: ${rem.polarity}]. Axis: ${rem.organAxis}. Dominant State: ${rem.dominantState}. Role: ${rem.corePhysiologicalRole}.`,
           linkedEntityIds: entities
-            .filter((e) => String(e.metadata?.code || '').toUpperCase() === c.code?.toUpperCase())
+            .filter((e) => String(e.metadata?.code || '').toUpperCase() === remCode)
             .map((e) => e.id),
         });
       }

@@ -1,3 +1,5 @@
+import { prisma } from '../../db/prisma.js';
+import { dbCircuitBreaker } from '../../db/circuitBreaker.js';
 import { HybridChunkResult } from '../ragService.js';
 import { CommunityReportDTO } from './communitySummaryService.js';
 import { BuiltGraphContext, graphContextBuilder } from './contextBuilder.js';
@@ -35,7 +37,38 @@ export interface GraphRagRetrievalResult {
   timingMs: { route: number; retrieve: number; build: number; total: number };
 }
 
+export type GraphRagRolloutFlag = 'off' | 'shadow' | 'on';
+
 export class GraphRagService {
+  /**
+   * Resolves rollout flag (`GRAPH_RAG_MODE` env or `PlatformSetting` key `graph_rag_mode`):
+   * - 'off': baseline hybridSearch only
+   * - 'shadow': serve baseline while executing GraphRAG asynchronously for telemetry
+   * - 'on': serve GraphRAG live with automatic fallback to baseline
+   */
+  async resolveRolloutMode(override?: GraphRagRolloutFlag): Promise<GraphRagRolloutFlag> {
+    if (override === 'off' || override === 'shadow' || override === 'on') return override;
+
+    const envVal = String(process.env.GRAPH_RAG_MODE || '').trim().toLowerCase();
+    if (envVal === 'off' || envVal === 'shadow' || envVal === 'on') {
+      return envVal;
+    }
+
+    if (dbCircuitBreaker.isDbAvailable()) {
+      try {
+        const setting = await prisma.platformSetting.findUnique({ where: { key: 'graph_rag_mode' } });
+        const dbVal = String((setting?.value as any)?.mode || '').trim().toLowerCase();
+        if (dbVal === 'off' || dbVal === 'shadow' || dbVal === 'on') {
+          return dbVal;
+        }
+      } catch (err) {
+        dbCircuitBreaker.recordError(err);
+      }
+    }
+
+    return 'on';
+  }
+
   /**
    * Unified GraphRAG Query Pipeline:
    * Query Router -> (Local | Global Map-Reduce | DRIFT Hybrid) -> Budgeted Context Builder

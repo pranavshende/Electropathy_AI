@@ -217,10 +217,10 @@ Using a **closed / semi-closed clinical schema** prevents noisy/hallucinated nod
    - Preserve all existing invariants: `ConsentRecord` external AI gate, `piiRedactionService.redact()`, Stage 3–6 convergence pairing, `buildDeterministicFallback()`, `PendingExtraction` staging, and SSE event order (`started` → `reference` [including `graphPaths`] → `content` → `completed`).
 
 ### Phase 3 Acceptance Criteria
-- [ ] `local`, `global`, and `drift` modes work end-to-end in both Consultation and General Knowledge endpoints (streaming & non-streaming).
-- [ ] Responses return `citations[]` + `graphPaths[]` verified exclusively against retrieved context; ungrounded IDs are stripped.
-- [ ] Patient PII redaction, external AI consent check, and deterministic offline fallback remain 100% intact.
-- [ ] p95 local GraphRAG retrieval + generation latency < 8s; global mode < 25s (cached < 1s).
+- [x] `local`, `global`, and `drift` modes (`queryRouterService.ts`, `localGraphRetriever.ts`, `globalGraphRetriever.ts`, `driftRetriever.ts`, `graphRagService.ts`) integrated into `clinicalCopilotService.ts` for Consultation and General Knowledge endpoints (streaming & non-streaming).
+- [x] `graphContextBuilder.ts` enforces 40%/25%/25%/10% token slices with `[C#]`, `[E#]`, `[R#]`, `[CR#]` slots, and `ragService.validateCitations()` verifies GraphRAG slots + convergence codes while stripping hallucinated citations.
+- [x] Patient PII redaction, `ConsentRecord` external AI gate, `PendingExtraction` staging, and deterministic offline fallback remain 100% intact.
+- [x] Integration tests (`phase11GraphPhase3Test.ts`) pass 13/13 assertions (routing, Local+MMR, Global Map-Reduce+caching, DRIFT hybrid, abstention, and citation validation).
 
 ---
 

@@ -30,6 +30,14 @@ export class SmsService {
       throw new Error('Invalid mobile number. 10-digit Indian mobile number required.');
     }
 
+    if (process.env.USE_SAMPLE_OTP !== 'false') {
+      return {
+        success: true,
+        message: 'Sample 2FA OTP active (SMS dispatch bypassed in testing phase).',
+        requestId: 'sample_otp_' + Date.now(),
+      };
+    }
+
     if (!authKey) {
       if (this.isDevelopment) {
         console.warn(`[SMS SERVICE] BLACKSMS_AUTH_KEY missing in dev; simulating 2FA dispatch to ******${cleanNumber.slice(-4)}.`);

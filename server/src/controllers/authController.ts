@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { prisma } from '../db/prisma.js';
-import { otpService } from '../services/otpService.js';
+import { otpService, isSampleOtpEnabled } from '../services/otpService.js';
 import { userService } from '../services/userService.js';
 import { tokenService } from '../services/tokenService.js';
 import { auditService } from '../services/auditService.js';
@@ -172,18 +172,19 @@ export class AuthController {
       }
 
       const challengeToken = tokenService.generate2faChallengeToken(mappedUser);
-      const allowDevOtp =
-        process.env.NODE_ENV !== 'production' &&
-        (process.env.ALLOW_DEV_OTP === 'true' || process.env.NODE_ENV === 'test');
+      const sampleOtpActive = isSampleOtpEnabled();
 
       res.status(200).json({
         success: true,
         requires2FA: true,
-        message: 'Password verified. Enter the 6-digit 2FA OTP sent to your registered mobile number.',
+        message: sampleOtpActive
+          ? 'Password verified. Enter the sample 6-digit 2FA OTP shown below to continue.'
+          : 'Password verified. Enter the 6-digit 2FA OTP sent to your registered mobile number.',
         challengeToken,
         maskedMobile: maskMobile(userRecord.mobileNumber),
         role: activeRole,
-        devOtp: allowDevOtp ? otpResult.devOtp : undefined,
+        isSampleOtp: sampleOtpActive,
+        devOtp: otpResult.devOtp,
       });
     } catch (error: any) {
       console.error('[AUTH CONTROLLER loginWithPassword ERROR]', error);
@@ -306,15 +307,14 @@ export class AuthController {
         return;
       }
 
-      const allowDevOtp =
-        process.env.NODE_ENV !== 'production' &&
-        (process.env.ALLOW_DEV_OTP === 'true' || process.env.NODE_ENV === 'test');
+      const sampleOtpActive = isSampleOtpEnabled();
 
       res.status(200).json({
         success: true,
-        message: 'A new 2FA OTP has been dispatched.',
+        message: sampleOtpActive ? 'Sample 2FA OTP refreshed.' : 'A new 2FA OTP has been dispatched.',
         maskedMobile: maskMobile(challenge.mobileNumber),
-        devOtp: allowDevOtp ? result.devOtp : undefined,
+        isSampleOtp: sampleOtpActive,
+        devOtp: result.devOtp,
       });
     } catch {
       res.status(500).json({ success: false, message: 'Failed to resend 2FA OTP.' });

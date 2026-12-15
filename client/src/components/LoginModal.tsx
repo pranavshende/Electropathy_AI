@@ -50,6 +50,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [otp, setOtp] = useState('');
   const [trustDevice, setTrustDevice] = useState(true);
   const [devOtp, setDevOtp] = useState<string | null>(null);
+  const [isSampleOtp, setIsSampleOtp] = useState(false);
   const [cooldown, setCooldown] = useState(0);
 
   // UI feedback
@@ -79,6 +80,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     setMaskedMobile('');
     setOtp('');
     setDevOtp(null);
+    setIsSampleOtp(false);
     setError(null);
     setInfoMessage(null);
   };
@@ -103,12 +105,23 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
       if (res.success && res.requires2FA && res.challengeToken) {
         api.clearTrustedDeviceToken(portal);
+        const sampleCode = res.devOtp || (res.isSampleOtp ? '123456' : null);
+        const sampleActive = Boolean(res.isSampleOtp || res.devOtp);
         setChallengeToken(res.challengeToken);
         setMaskedMobile(res.maskedMobile || 'registered mobile');
-        setDevOtp(res.devOtp || null);
+        setDevOtp(sampleCode);
+        setIsSampleOtp(sampleActive);
         setCooldown(15);
         setStep('otp_2fa');
-        setInfoMessage('Password verified. Enter the 6-digit 2FA OTP sent via BlackSMS.');
+        setInfoMessage(
+          sampleActive
+            ? tr(
+                'Password verified. Use the sample 6-digit 2FA OTP shown below to sign in.',
+                'पासवर्ड सत्यापित हो गया। साइन इन करने के लिए नीचे दिखाया गया सैंपल 6-अंकीय 2FA OTP दर्ज करें।',
+                'पासवर्ड पडताळला गेला. साइन इन करण्यासाठी खाली दाखवलेला नमुना ६-अंकी 2FA OTP वापरा.'
+              )
+            : 'Password verified. Enter the 6-digit 2FA OTP sent via BlackSMS.'
+        );
       } else if (res.success && res.user) {
         if (res.user.role === 'admin' && onAdminSuccess) {
           onAdminSuccess(res.user);
@@ -163,8 +176,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       const res = await api.resend2fa(challengeToken);
       if (res.success) {
         setCooldown(15);
-        if (res.devOtp) setDevOtp(res.devOtp);
-        setInfoMessage(`New 2FA OTP dispatched to ${res.maskedMobile || maskedMobile}.`);
+        const sampleCode = res.devOtp || (res.isSampleOtp ? '123456' : null);
+        if (sampleCode) setDevOtp(sampleCode);
+        if (res.isSampleOtp || res.devOtp) setIsSampleOtp(true);
+        setInfoMessage(
+          res.isSampleOtp || res.devOtp
+            ? tr('Sample 2FA OTP refreshed.', 'सैंपल 2FA OTP रीफ्रेश हो गया।', 'नमुना 2FA OTP रीफ्रेश झाला.')
+            : `New 2FA OTP dispatched to ${res.maskedMobile || maskedMobile}.`
+        );
       } else {
         setError(res.message || 'Could not resend 2FA OTP.');
       }
@@ -605,13 +624,37 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                     backgroundColor: '#EFF6FF',
                     border: '1px dashed #93C5FD',
                     color: '#1E40AF',
-                    padding: '8px 12px',
+                    padding: '9px 12px',
                     borderRadius: '8px',
-                    fontSize: '0.76rem',
-                    textAlign: 'center',
+                    fontSize: '0.78rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
                   }}
                 >
-                  {tr('Development 2FA OTP:', 'विकास 2FA OTP:', 'डेव्हलपमेंट 2FA OTP:')} <strong>{devOtp}</strong>
+                  <span>
+                    {isSampleOtp
+                      ? tr('Sample 2FA OTP (Testing):', 'सैंपल 2FA OTP (टेस्टिंग):', 'नमुना 2FA OTP (चाचणी):')
+                      : tr('Development 2FA OTP:', 'विकास 2FA OTP:', 'डेव्हलपमेंट 2FA OTP:')}{' '}
+                    <strong style={{ letterSpacing: '0.12em' }}>{devOtp}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOtp(devOtp)}
+                    style={{
+                      backgroundColor: '#1D4ED8',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: '6px',
+                      padding: '4px 9px',
+                      fontSize: '0.72rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {tr('Use OTP', 'OTP भरें', 'OTP भरा')}
+                  </button>
                 </div>
               )}
 

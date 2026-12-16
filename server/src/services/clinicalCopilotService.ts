@@ -10,6 +10,9 @@ import { stage4DiseaseStateResolverService } from './stage4DiseaseStateResolverS
 import { stage5ConvergenceEngine } from './stage5ConvergenceEngine.js';
 import { stage6ProtocolOptimizerService } from './stage6ProtocolOptimizerService.js';
 import { documentAnalysisService } from './documentAnalysisService.js';
+import { graphRagService } from './graph/graphRagService.js';
+import { GraphRagModeInput } from './graph/queryRouterService.js';
+import { GraphPathDTO } from './graph/types.js';
 
 export interface StructuredDifferentialItem {
   conditionName: string;
@@ -198,13 +201,185 @@ function ruleBasedFactExtract(query: string): ExtractedClinicalFact[] {
 
 export class ClinicalCopilotService {
   /**
+   * Shared Phase 3/5 GraphRAG evidence retriever with GRAPH_RAG_MODE (`off | shadow | on`) rollout gate,
+   * deduplication, and clean baseline/knowledgeService fallback.
+   */
+  async retrieveClinicalEvidence(
+    query: string,
+    options: {
+      context: 'patient_consultation' | 'general_knowledge';
+      limit: number;
+      allowKeywordFallback?: boolean;
+      rolloutOverride?: 'off' | 'shadow' | 'on';
+      ragMode?: GraphRagModeInput;
+      useLlm?: boolean;
+      useInMemoryOnly?: boolean;
+    }
+  ): Promise<{
+    knowledgeMatches: Array<{
+      id: string;
+      category: string;
+      citation: string;
+      content: string;
+      evidenceClass?: string;
+      metadata?: any;
+    }>;
+    graphPaths: GraphPathDTO[];
+    ragModeUsed: string;
+    rolloutMode: 'off' | 'shadow' | 'on';
+    validGraphRefs: string[];
+    combinedGraphContext: string;
+    knowledgeAbstained: boolean;
+    ragTelemetry: Record<string, any>;
+  }> {
+    const rolloutMode = await graphRagService.resolveRolloutMode(options.rolloutOverride);
+    const seenChunkContent = new Set<string>();
+    const dedupeMatches = (
+      items: Array<{
+        id: string;
+        category: string;
+        citation: string;
+        content: string;
+        evidenceClass?: string;
+        metadata?: any;
+      }>
+    ) =>
+      items.filter((m) => {
+        const sig = m.content.slice(0, 120).toLowerCase();
+        if (seenChunkContent.has(sig)) return false;
+        seenChunkContent.add(sig);
+        return true;
+      });
+
+    if (rolloutMode === 'off' || rolloutMode === 'shadow') {
+      const hybridBase = await ragService.hybridSearch(query, { limit: options.limit }).catch(() => ({
+        chunks: [],
+        abstained: true,
+        abstentionReason: undefined,
+      }));
+      let rawBase = hybridBase.chunks.map((c) => ({
+        id: c.id,
+        category: c.collectionType,
+        citation: c.citation,
+        content: c.content,
+        evidenceClass: c.evidenceClass,
+        metadata: c.metadata,
+      }));
+      if (rawBase.length === 0 && (!hybridBase.abstained || options.allowKeywordFallback)) {
+        const kw = await knowledgeService.findMatchingKnowledge(query, { limit: options.limit });
+        rawBase = kw.map((f) => ({
+          id: f.id,
+          category: f.category,
+          citation: f.citation || f.id,
+          content: f.content,
+          evidenceClass: (f.metadata as any)?.evidenceClass || 'Class_II_A_Doctor_Curated',
+          metadata: f.metadata,
+        }));
+      }
+      const knowledgeMatches = dedupeMatches(rawBase);
+      const knowledgeAbstained = hybridBase.abstained && knowledgeMatches.length === 0;
+
+      if (rolloutMode === 'shadow') {
+        void graphRagService
+          .retrieve(query, {
+            context: options.context,
+            limit: options.limit,
+            useInMemoryOnly: options.useInMemoryOnly,
+          })
+          .catch(() => null);
+      }
+
+      return {
+        knowledgeMatches,
+        graphPaths: [],
+        ragModeUsed: rolloutMode === 'shadow' ? 'hybrid_shadow' : 'hybrid_legacy',
+        rolloutMode,
+        validGraphRefs: [],
+        combinedGraphContext: '',
+        knowledgeAbstained,
+        ragTelemetry: {
+          ragMode: rolloutMode === 'shadow' ? 'hybrid_shadow' : 'hybrid_legacy',
+          rolloutMode,
+          abstained: knowledgeAbstained,
+        },
+      };
+    }
+
+    const graphRes = await graphRagService
+      .retrieve(query, {
+        mode: options.ragMode ?? 'auto',
+        context: options.context,
+        limit: options.limit,
+        useLlm: options.useLlm,
+        useInMemoryOnly: options.useInMemoryOnly,
+      })
+      .catch(() => null);
+
+    let rawMatches: Array<{
+      id: string;
+      category: string;
+      citation: string;
+      content: string;
+      evidenceClass?: string;
+      metadata?: any;
+    }> = [];
+
+    if (graphRes && graphRes.chunks.length > 0) {
+      rawMatches = graphRes.chunks.map((c) => ({
+        id: c.id,
+        category: c.collectionType,
+        citation: c.citation,
+        content: c.content,
+        evidenceClass: c.evidenceClass,
+        metadata: c.metadata,
+      }));
+    } else if (!graphRes || !graphRes.abstained || options.allowKeywordFallback) {
+      const fallback = await knowledgeService.findMatchingKnowledge(query, { limit: options.limit });
+      rawMatches = fallback.map((f) => ({
+        id: f.id,
+        category: f.category,
+        citation: f.citation || f.id,
+        content: f.content,
+        metadata: f.metadata,
+      }));
+    }
+
+    const knowledgeMatches = dedupeMatches(rawMatches);
+
+    const knowledgeAbstained = Boolean(graphRes?.abstained) && knowledgeMatches.length === 0 && (graphRes?.graphPaths.length ?? 0) === 0;
+    const ragModeUsed = graphRes?.modeUsed ? `graph_${graphRes.modeUsed}` : 'hybrid_legacy';
+    const ragTelemetry = {
+      ragMode: ragModeUsed,
+      rolloutMode,
+      routeMs: graphRes?.timingMs.route ?? 0,
+      retrieveMs: graphRes?.timingMs.retrieve ?? 0,
+      buildMs: graphRes?.timingMs.build ?? 0,
+      seedEntitiesCount: graphRes?.entities.filter((e) => (e.hopDistance ?? 0) === 0).length ?? 0,
+      graphHopsUsed: graphRes?.graphPaths.reduce((mx, p) => Math.max(mx, p.hops), 0) ?? 0,
+      abstained: knowledgeAbstained,
+    };
+
+    return {
+      knowledgeMatches,
+      graphPaths: graphRes?.graphPaths || [],
+      ragModeUsed: graphRes?.modeUsed || 'hybrid_fallback',
+      rolloutMode,
+      validGraphRefs: graphRes?.builtContext.validCitationRefs || [],
+      combinedGraphContext: graphRes?.builtContext.combinedContext || '',
+      knowledgeAbstained,
+      ragTelemetry,
+    };
+  }
+
+  /**
    * Mode 1: Patient Consultation Mode (strictly scoped to single authorized patient & consultation)
    */
   async processConsultationMessage(
     doctorId: string,
     consultationId: string,
     rawQuery: string,
-    preferredLang: 'en' | 'hi' | 'mr' = 'en'
+    preferredLang: 'en' | 'hi' | 'mr' = 'en',
+    ragMode?: GraphRagModeInput
   ) {
     const lang = normalizeLang(preferredLang);
     const cleanQuery = geminiService.sanitizeInput(rawQuery);
@@ -408,7 +583,7 @@ export class ClinicalCopilotService {
       };
     }
 
-    // Retrieve Knowledge Base matches via Dynamic Top-K 8-Collection Hybrid RAG
+    // Retrieve Knowledge Base & Knowledge Graph evidence via Phase 3 GraphRAG Router
     const qualityPrefs = await this.getStructuredAiQualityPrefs();
     const ragQuery = [consultation.chiefComplaint, consultation.provisionalDiagnosis, consultation.clinicalNotes, cleanQuery]
       .filter(Boolean)
@@ -418,36 +593,13 @@ export class ClinicalCopilotService {
     const baseTopK = emergencyAlerts.length > 0 ? 7 : wordCountForRag < 6 ? 4 : 6;
     const dynamicTopK = Math.min(10, Math.max(baseTopK, qualityPrefs.maxReferencesPerReply));
 
-    const hybridResult = await ragService.hybridSearch(ragQuery, { limit: dynamicTopK }).catch(() => ({
-      chunks: [],
-      abstained: true,
-      abstentionReason: undefined,
-    }));
-
-    // Deduplicate overlapping chunks by content prefix before assembling context; avoid defeating abstention on unrelated gibberish
-    const seenChunkContent = new Set<string>();
-    const rawMatches =
-      hybridResult.chunks.length > 0
-        ? hybridResult.chunks.map((c) => ({
-            id: c.id,
-            category: c.collectionType,
-            citation: c.citation,
-            content: c.content,
-            evidenceClass: c.evidenceClass,
-            metadata: c.metadata,
-          }))
-        : !hybridResult.abstained || hasClinicalFindingKeywords
-          ? await knowledgeService.findMatchingKnowledge(ragQuery, { limit: dynamicTopK })
-          : [];
-
-    const knowledgeMatches = rawMatches.filter((m) => {
-      const sig = m.content.slice(0, 120).toLowerCase();
-      if (seenChunkContent.has(sig)) return false;
-      seenChunkContent.add(sig);
-      return true;
+    const evidence = await this.retrieveClinicalEvidence(ragQuery, {
+      context: 'patient_consultation',
+      limit: dynamicTopK,
+      allowKeywordFallback: hasClinicalFindingKeywords,
+      ragMode,
     });
-
-    const knowledgeAbstained = hybridResult.abstained && knowledgeMatches.length === 0;
+    const { knowledgeMatches, knowledgeAbstained } = evidence;
 
     // Build real LabMarkerRecord inputs from completed investigations + extract severity cues
     const labMarkers = (consultation.investigations || [])
@@ -557,8 +709,9 @@ export class ClinicalCopilotService {
     const redactedPatientContext = piiRedactionService.redact(contextLines.join('\n'), knownPii);
 
     const chunkSliceLen = 750;
-    const knowledgeContext =
-      knowledgeMatches.length > 0
+    const knowledgeContext = evidence.combinedGraphContext && evidence.combinedGraphContext !== 'VERIFIED CHUNKS:\nNone\n\nKNOWLEDGE GRAPH ENTITIES & PATHWAYS:\nNone\n\nCOMMUNITY SUMMARIES:\nNone'
+      ? evidence.combinedGraphContext
+      : knowledgeMatches.length > 0
         ? knowledgeMatches
             .map((m) => `[CITE:${m.citation || m.id} | ${m.category}]: ${m.content.slice(0, chunkSliceLen)}`)
             .join('\n')
@@ -608,7 +761,7 @@ JSON_SCHEMA:{"clinicalReasoning":str,"clinicalBrief":str,"needsMoreInfo":bool,"f
         prompt,
         systemInstruction,
         knownPii,
-        { doctorId, maxOutputTokens: 3072 }
+        { doctorId, maxOutputTokens: 3072, ragTelemetry: evidence.ragTelemetry }
       );
       structured = llmRes.data;
       modelUsed = llmRes.model;
@@ -635,7 +788,12 @@ JSON_SCHEMA:{"clinicalReasoning":str,"clinicalBrief":str,"needsMoreInfo":bool,"f
     // Enforce zero percentage confidence scores, Strict Citation Validation & Draft status invariants
     const allowedConvergenceCodes = convergence.allRankedCandidates.map((c) => c.canonicalCode);
     const sanitizedDifferentials: StructuredDifferentialItem[] = (structured.differentials || []).map((d) => {
-      const citationCheck = ragService.validateCitations(d.citations || [], knowledgeMatches as any, allowedConvergenceCodes);
+      const citationCheck = ragService.validateCitations(
+        d.citations || [],
+        knowledgeMatches as any,
+        allowedConvergenceCodes,
+        evidence.validGraphRefs
+      );
       return {
         conditionName: stripPercentageScores(d.conditionName || 'Undifferentiated Clinical Presentation'),
         supportingFindings: (d.supportingFindings || []).map(stripPercentageScores),
@@ -764,6 +922,8 @@ JSON_SCHEMA:{"clinicalReasoning":str,"clinicalBrief":str,"needsMoreInfo":bool,"f
       dualProtocol,
       recommendationId: recommendation.id,
       pendingExtractions: savedExtractions,
+      ragModeUsed: evidence.ragModeUsed,
+      graphPaths: evidence.graphPaths,
     };
 
     const assistantMsg = await prisma.aIConversationMessage.create({
@@ -791,7 +951,8 @@ JSON_SCHEMA:{"clinicalReasoning":str,"clinicalBrief":str,"needsMoreInfo":bool,"f
     doctorId: string,
     rawQuery: string,
     preferredLang: 'en' | 'hi' | 'mr' = 'en',
-    aiConversationId?: string
+    aiConversationId?: string,
+    ragMode?: GraphRagModeInput
   ) {
     const lang = normalizeLang(preferredLang);
     const cleanQuery = geminiService.sanitizeInput(rawQuery);
@@ -831,27 +992,19 @@ JSON_SCHEMA:{"clinicalReasoning":str,"clinicalBrief":str,"needsMoreInfo":bool,"f
 
     const qualityPrefs = await this.getStructuredAiQualityPrefs();
     const limit = Math.min(10, Math.max(5, qualityPrefs.maxReferencesPerReply));
-    const hybridRes = await ragService.hybridSearch(cleanQuery, { limit }).catch(() => ({
-      chunks: [],
-      abstained: true,
-      abstentionReason: 'Insufficient verified knowledge base evidence for this presentation.',
-    }));
-    const knowledgeMatches =
-      hybridRes.chunks.length > 0
-        ? hybridRes.chunks.map((c) => ({
-            id: c.id,
-            category: c.collectionType,
-            citation: c.citation,
-            content: c.content,
-            metadata: c.metadata,
-          }))
-        : !hybridRes.abstained
-          ? await knowledgeService.findMatchingKnowledge(cleanQuery, { limit })
-          : [];
+    const evidence = await this.retrieveClinicalEvidence(cleanQuery, {
+      context: 'general_knowledge',
+      limit,
+      ragMode,
+    });
+    const { knowledgeMatches } = evidence;
 
-    const kbText = knowledgeMatches
-      .map((m, i) => `[${i + 1}] (${m.category} | ${m.citation || m.id}): ${m.content.slice(0, 750)}`)
-      .join('\n\n');
+    const kbText =
+      evidence.combinedGraphContext && evidence.combinedGraphContext !== 'VERIFIED CHUNKS:\nNone\n\nKNOWLEDGE GRAPH ENTITIES & PATHWAYS:\nNone\n\nCOMMUNITY SUMMARIES:\nNone'
+        ? evidence.combinedGraphContext
+        : knowledgeMatches
+            .map((m, i) => `[${i + 1}] (${m.category} | ${m.citation || m.id}): ${m.content.slice(0, 750)}`)
+            .join('\n\n');
 
     const langLabel = getLangInstruction(lang);
     const toneNote =
@@ -881,6 +1034,7 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
         maxOutputTokens: 1536,
         doctorId,
         allowZeroPhiCache: lang === 'en', // Prevent cross-language cache collision unless English or add lang marker
+        ragTelemetry: evidence.ragTelemetry,
       });
       answerText = llmRes.text;
       modelUsed = llmRes.model;
@@ -913,6 +1067,8 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
         content: answerText,
         structuredPayload: {
           mode: 'general_knowledge',
+          ragModeUsed: evidence.ragModeUsed,
+          graphPaths: evidence.graphPaths,
           citations: knowledgeMatches.map((m) => ({ id: m.id, category: m.category, citation: m.citation })),
         } as any,
         model: modelUsed,
@@ -923,6 +1079,8 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     return {
       aiConversationId: aiConv.id,
       mode: 'general_knowledge',
+      ragModeUsed: evidence.ragModeUsed,
+      graphPaths: evidence.graphPaths,
       message: assistantMsg,
       citations: knowledgeMatches,
     };
@@ -1395,7 +1553,8 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     hooks: {
       signal?: AbortSignal;
       emit: (event: string, data: any) => void;
-    }
+    },
+    ragMode?: GraphRagModeInput
   ) {
     const lang = normalizeLang(preferredLang);
     const cleanQuery = geminiService.sanitizeInput(rawQuery);
@@ -1429,37 +1588,28 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
       data: { aiConversationId: aiConv.id, role: 'user', content: cleanQuery },
     });
 
-    const [hybridRes, qualityPrefs] = await Promise.all([
-      ragService.hybridSearch(cleanQuery, { limit: 6 }).catch(() => ({
-        chunks: [],
-        abstained: true,
-        abstentionReason: 'Insufficient verified knowledge base evidence.',
-      })),
-      this.getStructuredAiQualityPrefs(),
-    ]);
-
-    const knowledgeMatches =
-      hybridRes.chunks.length > 0
-        ? hybridRes.chunks.slice(0, qualityPrefs.maxReferencesPerReply).map((c) => ({
-            id: c.id,
-            category: c.collectionType,
-            citation: c.citation,
-            content: c.content,
-            metadata: c.metadata,
-          }))
-        : !hybridRes.abstained
-          ? await knowledgeService.findMatchingKnowledge(cleanQuery, { limit: qualityPrefs.maxReferencesPerReply })
-          : [];
+    const qualityPrefs = await this.getStructuredAiQualityPrefs();
+    const evidence = await this.retrieveClinicalEvidence(cleanQuery, {
+      context: 'general_knowledge',
+      limit: Math.min(10, Math.max(6, qualityPrefs.maxReferencesPerReply)),
+      ragMode,
+    });
+    const knowledgeMatches = evidence.knowledgeMatches.slice(0, qualityPrefs.maxReferencesPerReply);
 
     hooks.emit('reference', {
       citations: qualityPrefs.citationRequired
         ? knowledgeMatches.map((m) => ({ id: m.id, category: m.category, citation: m.citation }))
         : [],
+      ragModeUsed: evidence.ragModeUsed,
+      graphPaths: evidence.graphPaths,
     });
 
-    const kbText = knowledgeMatches
-      .map((m, i) => `[${i + 1}] (${m.category} | ${m.citation || m.id}): ${m.content.slice(0, 750)}`)
-      .join('\n');
+    const kbText =
+      evidence.combinedGraphContext && evidence.combinedGraphContext !== 'VERIFIED CHUNKS:\nNone\n\nKNOWLEDGE GRAPH ENTITIES & PATHWAYS:\nNone\n\nCOMMUNITY SUMMARIES:\nNone'
+        ? evidence.combinedGraphContext
+        : knowledgeMatches
+            .map((m, i) => `[${i + 1}] (${m.category} | ${m.citation || m.id}): ${m.content.slice(0, 750)}`)
+            .join('\n');
 
     const langName = getLangInstruction(lang);
     const verbosityRule =
@@ -1491,6 +1641,7 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
           maxOutputTokens: 1536,
           doctorId,
           allowZeroPhiCache: lang === 'en',
+          ragTelemetry: evidence.ragTelemetry,
         }
       );
       answerText = streamRes.text;
@@ -1546,6 +1697,8 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
         content: answerText,
         structuredPayload: {
           mode: 'general_knowledge',
+          ragModeUsed: evidence.ragModeUsed,
+          graphPaths: evidence.graphPaths,
           citations: knowledgeMatches.map((m) => ({ id: m.id, category: m.category, citation: m.citation })),
         } as any,
         model: modelUsed,
@@ -1556,6 +1709,8 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     hooks.emit('completed', {
       aiConversationId: aiConv.id,
       mode: 'general_knowledge',
+      ragModeUsed: evidence.ragModeUsed,
+      graphPaths: evidence.graphPaths,
       message: assistantMsg,
       citations: knowledgeMatches,
       ttftMs,
@@ -1574,7 +1729,8 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
       signal?: AbortSignal;
       emit: (event: string, data: any) => void;
     },
-    attachedDocumentId?: string
+    attachedDocumentId?: string,
+    ragMode?: GraphRagModeInput
   ) {
     let reportAnalysis: any = null;
     let queryForClinical = geminiService.sanitizeInput(rawQuery);
@@ -1596,7 +1752,11 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     }
 
     const startMs = Date.now();
-    const res = await this.processConsultationMessage(doctorId, consultationId, queryForClinical, preferredLang);
+    const res = await this.processConsultationMessage(doctorId, consultationId, queryForClinical, preferredLang, ragMode);
+    hooks.emit('reference', {
+      ragModeUsed: (res as any).ragModeUsed,
+      graphPaths: (res as any).graphPaths || [],
+    });
     const brief = res.message?.content || 'Clinical assessment ready.';
     const chunks = brief.match(/.{1,60}(\s|$)/g) || [brief];
     let ttftMs = 0;

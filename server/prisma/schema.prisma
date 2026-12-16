@@ -643,6 +643,8 @@ model KnowledgeChunk {
   isApproved     Boolean                        @default(false)
   isEnabled      Boolean                        @default(true)
   createdAt      DateTime                       @default(now())
+  graphMentions  GraphChunkMention[]
+  graphClaims    GraphClaim[]
 
   @@index([documentId])
   @@index([category, isApproved, isEnabled])
@@ -1098,9 +1100,170 @@ model AITelemetryLog {
   estimatedCostUsd Float    @default(0)
   cacheHit         Boolean  @default(false)
   aborted          Boolean  @default(false)
+  ragTelemetry     Json?    // { ragMode, routeMs, retrieveMs, buildMs, generateMs, seedEntitiesCount, graphHopsUsed, abstained }
   createdAt        DateTime @default(now())
 
   @@index([createdAt(sort: Desc)])
   @@index([doctorId, createdAt(sort: Desc)])
   @@map("ai_telemetry_logs")
+}
+
+// ---------------------------------------------
+// 9. GraphRAG Property Graph & Community Models (Phase 0)
+// ---------------------------------------------
+
+model GraphEntity {
+  id               String                         @id @default(uuid())
+  canonicalName    String
+  normalizedKey    String
+  entityType       String                         // ORGAN_SYSTEM | SYMPTOM | PHYSIOLOGICAL_STATE | PHYSIOLOGICAL_REQ | REMEDY | ELECTRICITY | BOTANICAL_SPG | DISEASE | INVESTIGATION | GUIDELINE | CONTRAINDICATION | RED_FLAG | MEDICATION_CLASS
+  description      String
+  aliases          Json                           @default("[]")
+  evidenceClass    String                         @default("Class_II_A_Doctor_Curated")
+  reviewStatus     String                         @default("verified") // 'verified', 'pending_review', 'deprecated'
+  degree           Int                            @default(0)
+  isHubSuppressed  Boolean                        @default(false)
+  metadata         Json?
+  embedding        Unsupported("vector(768)")?
+  embeddingModel   String?
+  graphVersion     Int                            @default(1)
+  createdAt        DateTime                       @default(now())
+  updatedAt        DateTime                       @updatedAt
+
+  outgoingRelations GraphRelation[]               @relation("GraphSourceEntity")
+  incomingRelations GraphRelation[]               @relation("GraphTargetEntity")
+  chunkMentions     GraphChunkMention[]
+  claims            GraphClaim[]
+  communityMembers  GraphCommunityMember[]
+
+  @@unique([normalizedKey, entityType])
+  @@index([entityType, reviewStatus])
+  @@index([reviewStatus, graphVersion])
+  @@map("graph_entities")
+}
+
+model GraphRelation {
+  id             String      @id @default(uuid())
+  sourceEntityId String
+  sourceEntity   GraphEntity @relation("GraphSourceEntity", fields: [sourceEntityId], references: [id], onDelete: Cascade)
+  targetEntityId String
+  targetEntity   GraphEntity @relation("GraphTargetEntity", fields: [targetEntityId], references: [id], onDelete: Cascade)
+  relationType   String      // PRESENTS_WITH | AFFECTS_ORGAN | INVOLVES_STATE | REQUIRES_ACTION | TREATED_BY | CONTAINS_SPG | WORKUP_WITH | CONTRAINDICATED_IN | INTERACTS_WITH | ESCALATE_ON | GOVERNED_BY | PART_OF
+  description    String
+  weight         Float       @default(1.0)
+  confidence     Float       @default(1.0)
+  evidenceClass  String      @default("Class_II_A_Doctor_Curated")
+  reviewStatus   String      @default("verified")
+  sourceChunkIds Json        @default("[]")
+  sourceDocIds   Json        @default("[]")
+  metadata       Json?
+  graphVersion   Int         @default(1)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@unique([sourceEntityId, targetEntityId, relationType])
+  @@index([sourceEntityId, reviewStatus])
+  @@index([targetEntityId, reviewStatus])
+  @@index([relationType, reviewStatus])
+  @@map("graph_relations")
+}
+
+model GraphChunkMention {
+  id           String         @id @default(uuid())
+  chunkId      String
+  chunk        KnowledgeChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  entityId     String
+  entity       GraphEntity    @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  mentionCount Int            @default(1)
+  confidence   Float          @default(1.0)
+  createdAt    DateTime       @default(now())
+
+  @@unique([chunkId, entityId])
+  @@index([entityId])
+  @@map("graph_chunk_mentions")
+}
+
+model GraphClaim {
+  id              String          @id @default(uuid())
+  subjectEntityId String
+  subjectEntity   GraphEntity     @relation(fields: [subjectEntityId], references: [id], onDelete: Cascade)
+  chunkId         String?
+  chunk           KnowledgeChunk? @relation(fields: [chunkId], references: [id], onDelete: SetNull)
+  statement       String
+  claimDate       String?
+  evidenceClass   String          @default("Class_I_Clinical_Reference")
+  reviewStatus    String          @default("verified")
+  confidence      Float           @default(1.0)
+  createdAt       DateTime        @default(now())
+
+  @@index([subjectEntityId, reviewStatus])
+  @@map("graph_claims")
+}
+
+model GraphCommunity {
+  id                String                 @id @default(uuid())
+  communityKey      String                 @unique
+  level             Int                    @default(0) // 0=coarse, 1=mid, 2=fine
+  parentCommunityId String?
+  size              Int                    @default(0)
+  evidenceScope     String                 @default("mixed_verified")
+  isDirty           Boolean                @default(false)
+  graphVersion      Int                    @default(1)
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  members GraphCommunityMember[]
+  report  GraphCommunityReport?
+
+  @@index([level, graphVersion])
+  @@map("graph_communities")
+}
+
+model GraphCommunityMember {
+  id          String         @id @default(uuid())
+  communityId String
+  community   GraphCommunity @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  entityId    String
+  entity      GraphEntity    @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, entityId])
+  @@index([entityId])
+  @@map("graph_community_members")
+}
+
+model GraphCommunityReport {
+  id             String                         @id @default(uuid())
+  communityId    String                         @unique
+  community      GraphCommunity                 @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  title          String
+  summary        String
+  findings       Json                           @default("[]")
+  rating         Float                          @default(5.0)
+  sourceChunkIds Json                           @default("[]")
+  embedding      Unsupported("vector(768)")?
+  model          String?
+  promptVersion  String?
+  createdAt      DateTime                       @default(now())
+  updatedAt      DateTime                       @updatedAt
+
+  @@map("graph_community_reports")
+}
+
+model GraphIndexRun {
+  id               String    @id @default(uuid())
+  graphVersion     Int       @default(1)
+  triggerType      String    // 'seed', 'incremental', 'full_leiden'
+  status           String    @default("running") // 'running', 'completed', 'failed'
+  promptVersion    String?
+  schemaVersion    String    @default("v1")
+  embeddingModel   String    @default("gemini-embedding-001")
+  stats            Json?
+  tokensUsed       Int       @default(0)
+  estimatedCostUsd Float     @default(0)
+  errorMessage     String?
+  startedAt        DateTime  @default(now())
+  completedAt      DateTime?
+
+  @@index([status, startedAt(sort: Desc)])
+  @@map("graph_index_runs")
 }

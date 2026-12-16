@@ -3,8 +3,9 @@ import { api } from '../services/api';
 import { User } from '../types';
 import { DoctorKnowledgeVerifyView } from './DoctorKnowledgeVerifyView';
 import { FourBottleProtocolCard, DualProtocolOptimizationOutput } from './FourBottleProtocolCard';
+import { KnowledgeGraphExplorer } from './KnowledgeGraphExplorer';
 import { useTranslation } from '../i18n/LanguageContext';
-import { BookOpen, Search, ShieldCheck, FlaskConical, Loader2 } from 'lucide-react';
+import { BookOpen, Search, ShieldCheck, FlaskConical, Loader2, GitBranch } from 'lucide-react';
 
 interface DoctorMedicalLibraryPageProps {
   user?: User;
@@ -29,7 +30,7 @@ export const DoctorMedicalLibraryPage: React.FC<DoctorMedicalLibraryPageProps> =
     const found = LIBRARY_CATEGORIES.find((c) => c.id === id);
     return found ? tr(found.en, found.hi, found.mr) : tr('Medical Reference', 'चिकित्सा संदर्भ', 'वैद्यकीय संदर्भ');
   };
-  const [subTab, setSubTab] = useState<'library' | 'electropathy' | 'review'>('library');
+  const [subTab, setSubTab] = useState<'library' | 'electropathy' | 'graph' | 'review'>('library');
   const [items, setItems] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -130,6 +131,25 @@ export const DoctorMedicalLibraryPage: React.FC<DoctorMedicalLibraryPageProps> =
           >
             <FlaskConical size={14} /> {tr('Electropathy Treatment Reference', 'इलेक्ट्रोपैथी उपचार संदर्भ', 'इलेक्ट्रोपॅथी उपचार संदर्भ')}
           </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('graph')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '8px 14px',
+              borderRadius: '10px',
+              border: '1px solid var(--border-medium)',
+              background: subTab === 'graph' ? '#0B4F6C' : 'var(--bg-surface)',
+              color: subTab === 'graph' ? '#FFFFFF' : 'var(--text-main)',
+              fontWeight: 700,
+              fontSize: '0.82rem',
+              cursor: 'pointer',
+            }}
+          >
+            <GitBranch size={14} /> {tr('Knowledge Graph', 'नॉलेज ग्राफ', 'नॉलेज ग्राफ')}
+          </button>
           {canVerify && (
             <button
               type="button"
@@ -156,6 +176,8 @@ export const DoctorMedicalLibraryPage: React.FC<DoctorMedicalLibraryPageProps> =
 
       {subTab === 'review' && canVerify ? (
         <DoctorKnowledgeVerifyView />
+      ) : subTab === 'graph' ? (
+        <KnowledgeGraphExplorer />
       ) : subTab === 'electropathy' ? (
         <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div>

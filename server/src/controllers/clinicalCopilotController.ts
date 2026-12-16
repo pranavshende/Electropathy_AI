@@ -7,6 +7,7 @@ import { ragService } from '../services/ragService.js';
 import { geminiService } from '../services/geminiService.js';
 import { auditService } from '../services/auditService.js';
 import { ForbiddenPatientAccessError } from '../services/doctorPatientService.js';
+import { incrementalGraphService } from '../services/graph/incrementalGraphService.js';
 
 function handleError(res: Response, error: any, fallback: string) {
   if (error instanceof ForbiddenPatientAccessError || error?.statusCode === 403) {
@@ -26,12 +27,14 @@ export class ClinicalCopilotController {
         return;
       }
       const consultationId = req.params.consultationId as string;
-      const { query, message, preferredLang } = req.body;
+      const { query, message, preferredLang, ragMode } = req.body;
+      const validRagMode = ragMode === 'local' || ragMode === 'global' || ragMode === 'drift' || ragMode === 'auto' ? ragMode : undefined;
       const result = await clinicalCopilotService.processConsultationMessage(
         doctorId,
         consultationId,
         query || message,
-        preferredLang || req.user?.preferredLang || 'en'
+        preferredLang || req.user?.preferredLang || 'en',
+        validRagMode
       );
       res.status(200).json({ success: true, ...result });
     } catch (error: any) {
@@ -109,12 +112,14 @@ export class ClinicalCopilotController {
         res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
         return;
       }
-      const { query, message, preferredLang, aiConversationId } = req.body;
+      const { query, message, preferredLang, aiConversationId, ragMode } = req.body;
+      const validRagMode = ragMode === 'local' || ragMode === 'global' || ragMode === 'drift' || ragMode === 'auto' ? ragMode : undefined;
       const result = await clinicalCopilotService.processGeneralKnowledgeQuery(
         doctorId,
         query || message,
         preferredLang || req.user?.preferredLang || 'en',
-        aiConversationId
+        aiConversationId,
+        validRagMode
       );
       res.status(200).json({ success: true, ...result });
     } catch (error: any) {
@@ -284,13 +289,15 @@ export class ClinicalCopilotController {
     };
 
     try {
-      const { query, message, preferredLang, aiConversationId } = req.body;
+      const { query, message, preferredLang, aiConversationId, ragMode } = req.body;
+      const validRagMode = ragMode === 'local' || ragMode === 'global' || ragMode === 'drift' || ragMode === 'auto' ? ragMode : undefined;
       await clinicalCopilotService.streamGeneralKnowledgeQuery(
         doctorId,
         query || message,
         preferredLang || req.user?.preferredLang || 'en',
         aiConversationId,
-        { signal: abortController.signal, emit }
+        { signal: abortController.signal, emit },
+        validRagMode
       );
     } catch (error: any) {
       emit('error', { message: error?.message || 'Unable to stream AI response.' });
@@ -329,14 +336,16 @@ export class ClinicalCopilotController {
 
     try {
       const consultationId = req.params.consultationId as string;
-      const { query, message, preferredLang, attachedDocumentId } = req.body;
+      const { query, message, preferredLang, attachedDocumentId, ragMode } = req.body;
+      const validRagMode = ragMode === 'local' || ragMode === 'global' || ragMode === 'drift' || ragMode === 'auto' ? ragMode : undefined;
       await clinicalCopilotService.streamConsultationMessage(
         doctorId,
         consultationId,
         query || message || '',
         preferredLang || req.user?.preferredLang || 'en',
         { signal: abortController.signal, emit },
-        attachedDocumentId
+        attachedDocumentId,
+        validRagMode
       );
     } catch (error: any) {
       emit('error', { message: error?.message || 'Unable to stream clinical response.' });
@@ -431,6 +440,32 @@ export class ClinicalCopilotController {
       res.status(200).json({ success: true, ...result });
     } catch (error: any) {
       handleError(res, error, 'Failed to verify dataset.');
+    }
+  }
+
+  async getRagSubgraph(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const q = typeof req.query.q === 'string' ? req.query.q.trim() : undefined;
+      const entityId = typeof req.query.entityId === 'string' ? req.query.entityId.trim() : undefined;
+      const hops = req.query.hops ? Number(req.query.hops) : 2;
+      const subgraph = await incrementalGraphService.getSubgraph({ query: q, entityId, hops });
+      res.status(200).json({ success: true, ...subgraph });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to load knowledge graph subgraph.');
+    }
+  }
+
+  async getRagEntityDetail(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const id = req.params.id as string;
+      const detail = await incrementalGraphService.getEntityDetail(id);
+      if (!detail) {
+        res.status(404).json({ success: false, message: 'Verified graph entity not found.' });
+        return;
+      }
+      res.status(200).json({ success: true, ...detail });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to load graph entity detail.');
     }
   }
 }

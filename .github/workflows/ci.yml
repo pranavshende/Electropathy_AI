@@ -41,6 +41,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=critical
+      - name: Run GraphRAG Regression & Golden-Set Gate (Phases 0-5)
+        run: npm run test:graphrag
       - name: Run CDSS Integration & Security Regression Suite
         if: ${{ secrets.DATABASE_URL != '' }}
         env:

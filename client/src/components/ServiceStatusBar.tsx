@@ -12,6 +12,10 @@ interface StatusSnapshot {
   uptimeSec?: number;
   dbLatencyMs?: number | null;
   indexedChunks?: number;
+  graphEntities?: number;
+  graphRelations?: number;
+  graphCommunities?: number;
+  activeGraphVersion?: number;
   llmConfigured?: boolean;
   checkedAt?: string;
 }
@@ -39,6 +43,10 @@ export const ServiceStatusBar: React.FC<ServiceStatusBarProps> = ({ compact = fa
       uptimeSec: res.services.backend.uptimeSec,
       dbLatencyMs: res.services.database.latencyMs,
       indexedChunks: res.services.ragModel.indexedChunks,
+      graphEntities: res.services.ragModel.graphEntities,
+      graphRelations: res.services.ragModel.graphRelations,
+      graphCommunities: res.services.ragModel.graphCommunities,
+      activeGraphVersion: res.services.ragModel.activeGraphVersion,
       llmConfigured: res.services.ragModel.llmConfigured,
       checkedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
     });
@@ -100,7 +108,7 @@ export const ServiceStatusBar: React.FC<ServiceStatusBarProps> = ({ compact = fa
       icon: <Cpu size={12} />,
       tooltip:
         status.ragModel === 'active'
-          ? `${tr('Hybrid RAG & AI Model Active', 'हाइब्रिड RAG व AI मॉडल सक्रिय है', 'हायब्रीड RAG व AI मॉडेल सक्रिय आहे')} (${status.indexedChunks ?? 0} ${tr('verified chunks', 'सत्यापित चंक्स', 'प्रमाणित संदर्भ')})`
+          ? `${tr('GraphRAG & AI Model Active', 'GraphRAG व AI मॉडल सक्रिय है', 'GraphRAG व AI मॉडेल सक्रिय आहे')} (${status.indexedChunks ?? 0} ${tr('verified chunks', 'सत्यापित चंक्स', 'प्रमाणित संदर्भ')}${status.graphEntities ? `, ${status.graphEntities} entities / ${status.graphRelations ?? 0} links / v${status.activeGraphVersion ?? 1}` : ''})`
           : tr(
               'RAG Model Inactive (database offline, missing API key, or unindexed)',
               'RAG मॉडल निष्क्रिय है (डेटाबेस ऑफलाइन या मॉडल अनकॉन्फ़िगर)',

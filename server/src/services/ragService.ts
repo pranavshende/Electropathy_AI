@@ -478,12 +478,14 @@ export class RagService {
   }
 
   /**
-   * Post-Generation Citation Validator: ensures every cited ID/code exists ONLY in retrieved chunks or convergence candidates.
+   * Post-Generation Citation Validator: ensures every cited ID/code exists ONLY in retrieved chunks,
+   * GraphRAG context slots ([C#], [E#], [R#], [CR#]), or convergence candidates.
    */
   validateCitations(
     citedReferences: string[],
     retrievedChunks: Array<{ id: string; citation?: string; metadata?: any }>,
-    allowedConvergenceCodes: string[] = []
+    allowedConvergenceCodes: string[] = [],
+    allowedGraphRefs: string[] = []
   ): CitationValidationResult {
     const validTokens = new Set<string>();
     for (const c of retrievedChunks) {
@@ -494,6 +496,9 @@ export class RagService {
     }
     for (const code of allowedConvergenceCodes) {
       if (code) validTokens.add(String(code).toLowerCase());
+    }
+    for (const gRef of allowedGraphRefs) {
+      if (gRef) validTokens.add(String(gRef).toLowerCase());
     }
 
     const verifiedCitations: string[] = [];

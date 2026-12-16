@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { api } from '../services/api';
+import { GraphPathDto, GraphRagModeOption } from '../types';
 import { MarkdownMessage } from './MarkdownMessage';
 import { FourBottleProtocolCard, OptimizedElectropathyProtocol } from './FourBottleProtocolCard';
 import { useTranslation } from '../i18n/LanguageContext';
@@ -26,6 +27,8 @@ import {
   Flag,
   Mic,
   MicOff,
+  GitBranch,
+  ArrowRight,
 } from 'lucide-react';
 
 interface ClinicalCopilotPanelProps {
@@ -89,6 +92,9 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
   const [lastFailedQuery, setLastFailedQuery] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [streamingText, setStreamingText] = useState('');
+  const [ragMode, setRagMode] = useState<GraphRagModeOption>('auto');
+  const [liveRagMeta, setLiveRagMeta] = useState<{ ragModeUsed?: string; graphPaths?: GraphPathDto[] } | null>(null);
+  const [expandedGraphMsgs, setExpandedGraphMsgs] = useState<Record<string, boolean>>({});
   const [messages, setMessages] = useState<any[]>([]);
   const [differentials, setDifferentials] = useState<any[]>([]);
   const [pendingExtractions, setPendingExtractions] = useState<any[]>([]);
@@ -170,6 +176,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
     setLastFailedQuery(null);
     setLoading(true);
     setStreamingText('');
+    setLiveRagMeta(null);
 
     const displayPrompt = text.trim() || 'Analyze attached clinical report';
     const tempId = `temp-${Date.now()}`;
@@ -189,7 +196,9 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
           {
             signal: controller.signal,
             onEvent: (evt, data) => {
-              if (evt === 'content' && data?.chunk) {
+              if (evt === 'reference' && (data?.ragModeUsed || data?.graphPaths)) {
+                setLiveRagMeta({ ragModeUsed: data.ragModeUsed, graphPaths: data.graphPaths || [] });
+              } else if (evt === 'content' && data?.chunk) {
                 setStreamingText((prev) => prev + data.chunk);
               } else if (evt === 'completed') {
                 completedPayload = data;
@@ -200,7 +209,8 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
               }
             },
           },
-          attachedDocId || undefined
+          attachedDocId || undefined,
+          ragMode
         );
         setAttachedDocId('');
         if (completedPayload) {
@@ -219,24 +229,32 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
         let completedMsg: any = null;
         let wasCancelled = false;
 
-        await api.streamGeneralKnowledgeQuery(displayPrompt, language || 'en', generalConvId, {
-          signal: controller.signal,
-          onEvent: (evt, data) => {
-            if (evt === 'started' && data?.aiConversationId) {
-              completedConvId = data.aiConversationId;
-            } else if (evt === 'content' && data?.chunk) {
-              setStreamingText((prev) => prev + data.chunk);
-            } else if (evt === 'completed') {
-              completedConvId = data.aiConversationId;
-              completedMsg = data.message;
-            } else if (evt === 'cancelled') {
-              wasCancelled = true;
-              completedConvId = data?.aiConversationId || completedConvId;
-            } else if (evt === 'error') {
-              throw new Error(data?.message || 'Unable to retrieve reference response.');
-            }
+        await api.streamGeneralKnowledgeQuery(
+          displayPrompt,
+          language || 'en',
+          generalConvId,
+          {
+            signal: controller.signal,
+            onEvent: (evt, data) => {
+              if (evt === 'started' && data?.aiConversationId) {
+                completedConvId = data.aiConversationId;
+              } else if (evt === 'reference' && (data?.ragModeUsed || data?.graphPaths)) {
+                setLiveRagMeta({ ragModeUsed: data.ragModeUsed, graphPaths: data.graphPaths || [] });
+              } else if (evt === 'content' && data?.chunk) {
+                setStreamingText((prev) => prev + data.chunk);
+              } else if (evt === 'completed') {
+                completedConvId = data.aiConversationId;
+                completedMsg = data.message;
+              } else if (evt === 'cancelled') {
+                wasCancelled = true;
+                completedConvId = data?.aiConversationId || completedConvId;
+              } else if (evt === 'error') {
+                throw new Error(data?.message || 'Unable to retrieve reference response.');
+              }
+            },
           },
-        });
+          ragMode
+        );
 
         if (completedConvId && !generalConvId && onConversationCreated) {
           onConversationCreated(completedConvId);
@@ -264,6 +282,7 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
     } finally {
       abortControllerRef.current = null;
       setStreamingText('');
+      setLiveRagMeta(null);
       setLoading(false);
     }
   };
@@ -385,7 +404,31 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <select
+            value={ragMode}
+            onChange={(e) => setRagMode(e.target.value as GraphRagModeOption)}
+            aria-label={tr('GraphRAG retrieval mode', 'GraphRAG खोज मोड', 'GraphRAG शोध पद्धती')}
+            title={tr(
+              'Select GraphRAG retrieval strategy: Auto Router, Local Multi-Hop, Global Corpus, or DRIFT Hybrid',
+              'GraphRAG खोज मोड चुनें: ऑटो, लोकल, ग्लोबल या DRIFT',
+              'GraphRAG शोध पद्धती निवडा: ऑटो, लोकल, ग्लोबल किंवा DRIFT'
+            )}
+            style={{
+              background: 'rgba(94, 234, 212, 0.14)',
+              color: '#99F6E4',
+              border: '1px solid rgba(94, 234, 212, 0.35)',
+              borderRadius: '8px',
+              padding: '4px 8px',
+              fontSize: '0.7rem',
+              fontWeight: 700,
+            }}
+          >
+            <option value="auto" style={{ color: '#0F172A' }}>GraphRAG: Auto</option>
+            <option value="local" style={{ color: '#0F172A' }}>GraphRAG: Local</option>
+            <option value="global" style={{ color: '#0F172A' }}>GraphRAG: Global</option>
+            <option value="drift" style={{ color: '#0F172A' }}>GraphRAG: DRIFT</option>
+          </select>
           <button
             type="button"
             onClick={() => setShowKnowReqModal(true)}
@@ -704,6 +747,47 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
                     <FourBottleProtocolCard dualProtocol={payload.dualProtocol} onAdoptProtocol={onAdoptProtocol} />
                   )}
 
+                  {(payload?.ragModeUsed || (Array.isArray(payload?.graphPaths) && payload.graphPaths.length > 0)) && (
+                    <div style={{ fontSize: '0.73rem', background: 'var(--bg-surface)', border: '1px solid var(--border-light)', padding: '7px 10px', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: 700, color: 'var(--primary)' }}>
+                          <GitBranch size={12} />
+                          {tr('Retrieval:', 'खोज पद्धति:', 'शोध पद्धती:')} {String(payload.ragModeUsed || 'graph').replace(/_/g, ' ')}
+                          {Array.isArray(payload.graphPaths) && payload.graphPaths.length > 0 && ` • ${payload.graphPaths.length} ${tr('verified graph paths', 'सत्यापित ग्राफ पथ', 'प्रमाणित ग्राफ मार्ग')}`}
+                        </span>
+                        {Array.isArray(payload.graphPaths) && payload.graphPaths.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedGraphMsgs((prev) => ({ ...prev, [m.id]: !prev[m.id] }))}
+                            style={{ border: 'none', background: 'transparent', color: 'var(--primary)', fontWeight: 700, fontSize: '0.71rem', cursor: 'pointer', padding: 0 }}
+                          >
+                            {expandedGraphMsgs[m.id] ? tr('Hide Paths', 'पथ छिपाएं', 'मार्ग लपवा') : tr('Inspect Graph Paths', 'ग्राफ पथ देखें', 'ग्राफ मार्ग पहा')}
+                          </button>
+                        )}
+                      </div>
+                      {expandedGraphMsgs[m.id] && Array.isArray(payload.graphPaths) && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', paddingTop: '4px', borderTop: '1px dashed var(--border-light)' }}>
+                          {payload.graphPaths.slice(0, 5).map((gp: GraphPathDto, pIdx: number) => (
+                            <div key={pIdx} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px', fontSize: '0.71rem', color: 'var(--text-main)' }}>
+                              {gp.nodes.map((step, sIdx) => (
+                                <React.Fragment key={sIdx}>
+                                  <span style={{ padding: '1px 6px', borderRadius: '5px', background: 'var(--bg-page)', border: '1px solid var(--border-light)', fontWeight: 600 }}>
+                                    {step.entityName}
+                                  </span>
+                                  {step.relationToNext && (
+                                    <span style={{ color: 'var(--primary)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+                                      <ArrowRight size={10} /> {step.relationToNext}
+                                    </span>
+                                  )}
+                                </React.Fragment>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {payload?.citations?.length > 0 && (
                     <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', background: 'var(--bg-surface)', border: '1px solid var(--border-light)', padding: '8px 10px', borderRadius: '8px' }}>
                       <strong>{tr('Referenced Sources:', 'संदर्भित स्रोत:', 'संदर्भित स्रोत:')}</strong>{' '}
@@ -764,7 +848,13 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
 
         {/* Progressive Live Streaming Bubble */}
         {loading && (
-          <div style={{ backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-medium)', borderRadius: '14px', padding: '12px 14px', fontSize: '0.84rem', color: 'var(--text-main)' }}>
+          <div style={{ backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-medium)', borderRadius: '14px', padding: '12px 14px', fontSize: '0.84rem', color: 'var(--text-main)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {liveRagMeta?.ragModeUsed && (
+              <div style={{ fontSize: '0.71rem', color: 'var(--primary)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <GitBranch size={12} /> {String(liveRagMeta.ragModeUsed).replace(/_/g, ' ')}
+                {liveRagMeta.graphPaths && liveRagMeta.graphPaths.length > 0 ? ` • ${liveRagMeta.graphPaths.length} paths` : ''}
+              </div>
+            )}
             {streamingText ? (
               <MarkdownMessage content={streamingText} />
             ) : (

@@ -11,6 +11,7 @@ import { stage5ConvergenceEngine } from './stage5ConvergenceEngine.js';
 import { stage6ProtocolOptimizerService } from './stage6ProtocolOptimizerService.js';
 import { documentAnalysisService } from './documentAnalysisService.js';
 import { graphRagService } from './graph/graphRagService.js';
+import { GraphRagModeInput } from './graph/queryRouterService.js';
 import { GraphPathDTO } from './graph/types.js';
 
 export interface StructuredDifferentialItem {
@@ -210,6 +211,8 @@ export class ClinicalCopilotService {
       limit: number;
       allowKeywordFallback?: boolean;
       rolloutOverride?: 'off' | 'shadow' | 'on';
+      ragMode?: GraphRagModeInput;
+      useLlm?: boolean;
       useInMemoryOnly?: boolean;
     }
   ): Promise<{
@@ -304,8 +307,10 @@ export class ClinicalCopilotService {
 
     const graphRes = await graphRagService
       .retrieve(query, {
+        mode: options.ragMode ?? 'auto',
         context: options.context,
         limit: options.limit,
+        useLlm: options.useLlm,
         useInMemoryOnly: options.useInMemoryOnly,
       })
       .catch(() => null);
@@ -373,7 +378,8 @@ export class ClinicalCopilotService {
     doctorId: string,
     consultationId: string,
     rawQuery: string,
-    preferredLang: 'en' | 'hi' | 'mr' = 'en'
+    preferredLang: 'en' | 'hi' | 'mr' = 'en',
+    ragMode?: GraphRagModeInput
   ) {
     const lang = normalizeLang(preferredLang);
     const cleanQuery = geminiService.sanitizeInput(rawQuery);
@@ -591,6 +597,7 @@ export class ClinicalCopilotService {
       context: 'patient_consultation',
       limit: dynamicTopK,
       allowKeywordFallback: hasClinicalFindingKeywords,
+      ragMode,
     });
     const { knowledgeMatches, knowledgeAbstained } = evidence;
 
@@ -944,7 +951,8 @@ JSON_SCHEMA:{"clinicalReasoning":str,"clinicalBrief":str,"needsMoreInfo":bool,"f
     doctorId: string,
     rawQuery: string,
     preferredLang: 'en' | 'hi' | 'mr' = 'en',
-    aiConversationId?: string
+    aiConversationId?: string,
+    ragMode?: GraphRagModeInput
   ) {
     const lang = normalizeLang(preferredLang);
     const cleanQuery = geminiService.sanitizeInput(rawQuery);
@@ -987,6 +995,7 @@ JSON_SCHEMA:{"clinicalReasoning":str,"clinicalBrief":str,"needsMoreInfo":bool,"f
     const evidence = await this.retrieveClinicalEvidence(cleanQuery, {
       context: 'general_knowledge',
       limit,
+      ragMode,
     });
     const { knowledgeMatches } = evidence;
 
@@ -1544,7 +1553,8 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     hooks: {
       signal?: AbortSignal;
       emit: (event: string, data: any) => void;
-    }
+    },
+    ragMode?: GraphRagModeInput
   ) {
     const lang = normalizeLang(preferredLang);
     const cleanQuery = geminiService.sanitizeInput(rawQuery);
@@ -1582,6 +1592,7 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     const evidence = await this.retrieveClinicalEvidence(cleanQuery, {
       context: 'general_knowledge',
       limit: Math.min(10, Math.max(6, qualityPrefs.maxReferencesPerReply)),
+      ragMode,
     });
     const knowledgeMatches = evidence.knowledgeMatches.slice(0, qualityPrefs.maxReferencesPerReply);
 
@@ -1718,7 +1729,8 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
       signal?: AbortSignal;
       emit: (event: string, data: any) => void;
     },
-    attachedDocumentId?: string
+    attachedDocumentId?: string,
+    ragMode?: GraphRagModeInput
   ) {
     let reportAnalysis: any = null;
     let queryForClinical = geminiService.sanitizeInput(rawQuery);
@@ -1740,7 +1752,7 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
     }
 
     const startMs = Date.now();
-    const res = await this.processConsultationMessage(doctorId, consultationId, queryForClinical, preferredLang);
+    const res = await this.processConsultationMessage(doctorId, consultationId, queryForClinical, preferredLang, ragMode);
     hooks.emit('reference', {
       ragModeUsed: (res as any).ragModeUsed,
       graphPaths: (res as any).graphPaths || [],

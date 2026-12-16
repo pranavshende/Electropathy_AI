@@ -48,6 +48,9 @@ const DEFAULT_PLATFORM_SETTINGS = {
     followUpReminderHours: 24,
     requireConsentBeforeAiAnalysis: true,
   },
+  graph_rag_mode: {
+    mode: 'on' as 'on' | 'shadow' | 'off',
+  },
 };
 
 export class AdminController {
@@ -1360,6 +1363,7 @@ export class AdminController {
         ai_quality_preferences: { ...DEFAULT_PLATFORM_SETTINGS.ai_quality_preferences },
         platform_branding: { ...DEFAULT_PLATFORM_SETTINGS.platform_branding },
         notification_defaults: { ...DEFAULT_PLATFORM_SETTINGS.notification_defaults },
+        graph_rag_mode: { ...DEFAULT_PLATFORM_SETTINGS.graph_rag_mode },
       };
       for (const row of rows) {
         if (map[row.key] && row.value && typeof row.value === 'object') {
@@ -1378,9 +1382,13 @@ export class AdminController {
     try {
       const adminId = req.user?.id;
       const { settingKey, settingValue } = req.body;
-      const allowedKeys = ['ai_quality_preferences', 'platform_branding', 'notification_defaults'];
+      const allowedKeys = ['ai_quality_preferences', 'platform_branding', 'notification_defaults', 'graph_rag_mode'];
       if (!allowedKeys.includes(settingKey) || !settingValue || typeof settingValue !== 'object') {
         res.status(400).json({ success: false, message: 'Valid settingKey and settingValue object are required.' });
+        return;
+      }
+      if (settingKey === 'graph_rag_mode' && !['on', 'shadow', 'off'].includes(String(settingValue.mode || ''))) {
+        res.status(400).json({ success: false, message: 'graph_rag_mode.mode must be one of: on, shadow, off.' });
         return;
       }
       const merged = {
@@ -1511,6 +1519,18 @@ export class AdminController {
       res.status(200).json({ success: true, job });
     } catch (error: any) {
       res.status(500).json({ success: false, message: error?.message || 'Failed to fetch GraphRAG job status.' });
+    }
+  }
+
+  async listRagJobs(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const [jobs, activeGraphVersion] = await Promise.all([
+        incrementalGraphService.listIndexJobs(12),
+        incrementalGraphService.getActiveGraphVersion(),
+      ]);
+      res.status(200).json({ success: true, activeGraphVersion, jobs });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: error?.message || 'Failed to list GraphRAG indexing jobs.' });
     }
   }
 }

@@ -27,12 +27,14 @@ export class ClinicalCopilotController {
         return;
       }
       const consultationId = req.params.consultationId as string;
-      const { query, message, preferredLang } = req.body;
+      const { query, message, preferredLang, ragMode } = req.body;
+      const validRagMode = ragMode === 'local' || ragMode === 'global' || ragMode === 'drift' || ragMode === 'auto' ? ragMode : undefined;
       const result = await clinicalCopilotService.processConsultationMessage(
         doctorId,
         consultationId,
         query || message,
-        preferredLang || req.user?.preferredLang || 'en'
+        preferredLang || req.user?.preferredLang || 'en',
+        validRagMode
       );
       res.status(200).json({ success: true, ...result });
     } catch (error: any) {
@@ -110,12 +112,14 @@ export class ClinicalCopilotController {
         res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
         return;
       }
-      const { query, message, preferredLang, aiConversationId } = req.body;
+      const { query, message, preferredLang, aiConversationId, ragMode } = req.body;
+      const validRagMode = ragMode === 'local' || ragMode === 'global' || ragMode === 'drift' || ragMode === 'auto' ? ragMode : undefined;
       const result = await clinicalCopilotService.processGeneralKnowledgeQuery(
         doctorId,
         query || message,
         preferredLang || req.user?.preferredLang || 'en',
-        aiConversationId
+        aiConversationId,
+        validRagMode
       );
       res.status(200).json({ success: true, ...result });
     } catch (error: any) {
@@ -285,13 +289,15 @@ export class ClinicalCopilotController {
     };
 
     try {
-      const { query, message, preferredLang, aiConversationId } = req.body;
+      const { query, message, preferredLang, aiConversationId, ragMode } = req.body;
+      const validRagMode = ragMode === 'local' || ragMode === 'global' || ragMode === 'drift' || ragMode === 'auto' ? ragMode : undefined;
       await clinicalCopilotService.streamGeneralKnowledgeQuery(
         doctorId,
         query || message,
         preferredLang || req.user?.preferredLang || 'en',
         aiConversationId,
-        { signal: abortController.signal, emit }
+        { signal: abortController.signal, emit },
+        validRagMode
       );
     } catch (error: any) {
       emit('error', { message: error?.message || 'Unable to stream AI response.' });
@@ -330,14 +336,16 @@ export class ClinicalCopilotController {
 
     try {
       const consultationId = req.params.consultationId as string;
-      const { query, message, preferredLang, attachedDocumentId } = req.body;
+      const { query, message, preferredLang, attachedDocumentId, ragMode } = req.body;
+      const validRagMode = ragMode === 'local' || ragMode === 'global' || ragMode === 'drift' || ragMode === 'auto' ? ragMode : undefined;
       await clinicalCopilotService.streamConsultationMessage(
         doctorId,
         consultationId,
         query || message || '',
         preferredLang || req.user?.preferredLang || 'en',
         { signal: abortController.signal, emit },
-        attachedDocumentId
+        attachedDocumentId,
+        validRagMode
       );
     } catch (error: any) {
       emit('error', { message: error?.message || 'Unable to stream clinical response.' });

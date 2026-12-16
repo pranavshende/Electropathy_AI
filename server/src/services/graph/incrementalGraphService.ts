@@ -26,7 +26,7 @@ export interface ProvenanceRemovalResult {
 export interface IncrementalReindexResult {
   jobId: string;
   mode: 'incremental' | 'full_leiden';
-  status: 'completed' | 'failed';
+  status: 'running' | 'completed' | 'failed';
   activeGraphVersion: number;
   previousGraphVersion?: number;
   docsIndexed: number;
@@ -406,7 +406,7 @@ export class IncrementalGraphService {
   async runReindexJob(
     mode: 'incremental' | 'full_leiden',
     options?: { adminId?: string; async?: boolean }
-  ): Promise<{ jobId: string; status: 'running' | 'completed'; result?: IncrementalReindexResult }> {
+  ): Promise<{ jobId: string; status: 'running' | 'completed' | 'failed'; result?: IncrementalReindexResult }> {
     const activeVersion = await this.getActiveGraphVersion();
     const targetVersion = mode === 'full_leiden' ? activeVersion + 1 : activeVersion;
 
@@ -554,7 +554,7 @@ export class IncrementalGraphService {
       this.inMemoryJobs.set(jobId, {
         jobId,
         mode,
-        status: 'completed',
+        status: 'running',
         activeGraphVersion: activeVersion,
         docsIndexed: 0,
         dirtyCommunitiesResummarized: 0,
@@ -566,7 +566,7 @@ export class IncrementalGraphService {
     }
 
     const result = await execute();
-    return { jobId, status: 'completed', result };
+    return { jobId, status: result.status, result };
   }
 
   async getJobStatus(jobId: string) {
@@ -579,6 +579,22 @@ export class IncrementalGraphService {
       }
     }
     return this.inMemoryJobs.get(jobId) || null;
+  }
+
+  async listIndexJobs(limit = 12) {
+    const safeLimit = Math.min(30, Math.max(1, limit));
+    if (dbCircuitBreaker.isDbAvailable()) {
+      try {
+        const runs = await prisma.graphIndexRun.findMany({
+          orderBy: { startedAt: 'desc' },
+          take: safeLimit,
+        });
+        if (runs.length > 0) return runs;
+      } catch (err) {
+        dbCircuitBreaker.recordError(err);
+      }
+    }
+    return Array.from(this.inMemoryJobs.values()).reverse().slice(0, safeLimit);
   }
 
   /**

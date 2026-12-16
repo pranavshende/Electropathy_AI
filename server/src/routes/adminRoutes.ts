@@ -51,6 +51,7 @@ router.get('/settings', (req, res) => adminController.getPlatformSettings(req, r
 router.put('/settings', (req, res) => adminController.updatePlatformSettings(req, res));
 router.post('/datasets/seed-collections', (req, res) => adminController.seedCollections(req, res));
 router.post('/rag/reindex', (req, res) => adminController.triggerRagReindex(req, res));
+router.get('/rag/jobs', (req, res) => adminController.listRagJobs(req, res));
 router.get('/rag/jobs/:jobId', (req, res) => adminController.getRagJobStatus(req, res));
 router.get('/prompts', (req, res) => adminController.getPrompts(req, res));
 router.put('/prompts', (req, res) => adminController.updatePrompt(req, res));

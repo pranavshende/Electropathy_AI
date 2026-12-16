@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
-import { AdminOverview, AuditLogItem } from '../types';
+import { AdminOverview, AuditLogItem, GraphIndexJobItem, GraphRagRolloutMode } from '../types';
 import {
   Users,
   History,
@@ -37,6 +37,7 @@ import {
   ChevronDown,
   MessageSquareHeart,
   FileClock,
+  GitBranch,
 } from 'lucide-react';
 import { useTheme } from './ThemeContext';
 import { useTranslation } from '../i18n/LanguageContext';
@@ -203,6 +204,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   const [knowledgeRequests, setKnowledgeRequests] = useState<any[]>([]);
   const [krStatusFilter, setKrStatusFilter] = useState('all');
   const [aiMsg, setAiMsg] = useState<string | null>(null);
+  const [graphRagMode, setGraphRagMode] = useState<GraphRagRolloutMode>('on');
+  const [graphStats, setGraphStats] = useState<{
+    entities: number;
+    relations: number;
+    communities: number;
+    indexedChunks: number;
+    activeVersion: number;
+  }>({ entities: 0, relations: 0, communities: 0, indexedChunks: 0, activeVersion: 1 });
+  const [ragJobs, setRagJobs] = useState<GraphIndexJobItem[]>([]);
+  const [reindexingMode, setReindexingMode] = useState<'incremental' | 'full_leiden' | null>(null);
+  const [savingGraphMode, setSavingGraphMode] = useState(false);
 
   // Reports
   const [analytics, setAnalytics] = useState<any | null>(null);
@@ -274,13 +286,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
   }, []);
 
   const loadAiQuality = useCallback(async () => {
-    const [sRes, fRes, kRes] = await Promise.all([
+    const [sRes, fRes, kRes, jRes, stRes] = await Promise.all([
       api.adminGetPlatformSettings(),
       api.adminGetFeedbackReports({ status: feedbackStatusFilter }),
       api.adminListKnowledgeRequests(krStatusFilter),
+      api.adminListRagJobs().catch(() => ({ success: false })),
+      api.getSystemStatus(),
     ]);
     if (sRes.success && sRes.settings?.ai_quality_preferences) {
       setAiPrefs(sRes.settings.ai_quality_preferences);
+    }
+    if (sRes.success && sRes.settings?.graph_rag_mode?.mode) {
+      setGraphRagMode(sRes.settings.graph_rag_mode.mode);
+    }
+    if (jRes.success) {
+      setRagJobs(jRes.jobs || []);
+    }
+    if (stRes.reachable) {
+      setGraphStats({
+        entities: stRes.services.ragModel.graphEntities ?? 0,
+        relations: stRes.services.ragModel.graphRelations ?? 0,
+        communities: stRes.services.ragModel.graphCommunities ?? 0,
+        indexedChunks: stRes.services.ragModel.indexedChunks ?? 0,
+        activeVersion: stRes.services.ragModel.activeGraphVersion ?? 1,
+      });
     }
     if (fRes.success) {
       setFeedbackList(fRes.feedback || []);
@@ -565,6 +594,52 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
       loadReferences();
     } else {
       setRefMsg(res.message || tr('Rollback failed.', 'रोल बैक विफल रहा।', 'मागील आवृत्तीवर आणणे अयशस्वी झाले.'));
+    }
+  };
+
+  const handleSaveGraphRagMode = async (nextMode: GraphRagRolloutMode) => {
+    setSavingGraphMode(true);
+    setAiMsg(null);
+    try {
+      const res = await api.adminUpdatePlatformSettings('graph_rag_mode', { mode: nextMode });
+      if (res.success) {
+        setGraphRagMode(nextMode);
+        setAiMsg(tr(`GraphRAG rollout mode set to "${nextMode}".`, `GraphRAG मोड "${nextMode}" पर सेट किया गया।`, `GraphRAG मोड "${nextMode}" वर सेट केले.`));
+      } else {
+        setAiMsg(res.message || tr('Could not update GraphRAG rollout mode.', 'GraphRAG मोड अपडेट नहीं हो सका।', 'GraphRAG मोड अद्यतनित करता आले नाही.'));
+      }
+    } finally {
+      setSavingGraphMode(false);
+    }
+  };
+
+  const handleTriggerRagReindex = async (mode: 'incremental' | 'full_leiden') => {
+    setReindexingMode(mode);
+    setAiMsg(null);
+    try {
+      const res = await api.adminTriggerRagReindex(mode, true);
+      if (!res.success || !res.jobId) {
+        setAiMsg(res.message || tr('Failed to trigger GraphRAG reindex.', 'GraphRAG रीइंडेक्स शुरू करने में विफल।', 'GraphRAG रीइंडेक्स सुरू करण्यात अयशस्वी.'));
+        setReindexingMode(null);
+        return;
+      }
+      setAiMsg(tr(`Started GraphRAG ${mode} job (${res.jobId}). Monitoring status...`, `GraphRAG ${mode} जॉब (${res.jobId}) शुरू किया गया।`, `GraphRAG ${mode} कार्य (${res.jobId}) सुरू केले.`));
+      const jobId = res.jobId;
+      for (let attempt = 0; attempt < 15; attempt++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const st = await api.adminGetRagJobStatus(jobId).catch(() => null);
+        if (st?.success && st.job && st.job.status !== 'running') {
+          setAiMsg(
+            st.job.status === 'completed'
+              ? tr(`GraphRAG ${mode} rebuild completed.`, `GraphRAG ${mode} रीबिल्ड पूरा हुआ।`, `GraphRAG ${mode} पुनर्बांधणी पूर्ण झाली.`)
+              : tr(`GraphRAG ${mode} job failed: ${st.job.errorMessage || 'Unknown error'}`, `GraphRAG ${mode} जॉब विफल रहा।`, `GraphRAG ${mode} कार्य अयशस्वी झाले.`)
+          );
+          break;
+        }
+      }
+      await loadAiQuality();
+    } finally {
+      setReindexingMode(null);
     }
   };
 
@@ -1508,6 +1583,112 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                   </button>
                 </div>
               </form>
+
+              {/* GraphRAG Governance, Rollout Mode & Index Ops */}
+              <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                  <div>
+                    <h4 style={{ margin: 0, fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <GitBranch size={16} color="#157A8C" />
+                      {tr('GraphRAG Knowledge Graph & Rollout Control', 'GraphRAG नॉलेज ग्राफ और रोलआउट नियंत्रण', 'GraphRAG नॉलेज ग्राफ व रोलआउट नियंत्रण')}
+                    </h4>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                      {tr(
+                        `Active Graph v${graphStats.activeVersion} • ${graphStats.entities} verified entities • ${graphStats.relations} relations • ${graphStats.communities} Leiden communities • ${graphStats.indexedChunks} chunks`,
+                        `सक्रिय ग्राफ v${graphStats.activeVersion} • ${graphStats.entities} इकाइयाँ • ${graphStats.relations} संबंध • ${graphStats.communities} कम्युनिटी • ${graphStats.indexedChunks} चंक्स`,
+                        `सक्रिय ग्राफ v${graphStats.activeVersion} • ${graphStats.entities} घटक • ${graphStats.relations} संबंध • ${graphStats.communities} गट • ${graphStats.indexedChunks} संदर्भ`
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {(['on', 'shadow', 'off'] as GraphRagRolloutMode[]).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        disabled={savingGraphMode}
+                        onClick={() => void handleSaveGraphRagMode(m)}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: '8px',
+                          border: '1px solid var(--border-medium)',
+                          background: graphRagMode === m ? '#0F766E' : 'var(--bg-page)',
+                          color: graphRagMode === m ? '#FFFFFF' : 'var(--text-main)',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          cursor: savingGraphMode ? 'wait' : 'pointer',
+                        }}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    disabled={reindexingMode !== null}
+                    onClick={() => void handleTriggerRagReindex('incremental')}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '9px',
+                      border: 'none',
+                      background: '#157A8C',
+                      color: '#FFFFFF',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      cursor: reindexingMode !== null ? 'wait' : 'pointer',
+                    }}
+                  >
+                    {reindexingMode === 'incremental'
+                      ? tr('Running Incremental Sync...', 'इंक्रीमेंटल सिंक चल रहा है...', 'वाढीव सिंक सुरू आहे...')
+                      : tr('Run Incremental Delta Sync', 'इंक्रीमेंटल डेल्टा सिंक चलाएं', 'वाढीव डेल्टा सिंक चालवा')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={reindexingMode !== null}
+                    onClick={() => void handleTriggerRagReindex('full_leiden')}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '9px',
+                      border: '1px solid var(--border-medium)',
+                      background: 'var(--bg-page)',
+                      color: 'var(--text-main)',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      cursor: reindexingMode !== null ? 'wait' : 'pointer',
+                    }}
+                  >
+                    {reindexingMode === 'full_leiden'
+                      ? tr('Running Blue/Green Leiden Rebuild...', 'लेडेन रीबिल्ड चल रहा है...', 'लेडेन पुनर्बांधणी सुरू आहे...')
+                      : tr('Full Blue/Green Leiden Rebuild', 'पूर्ण ब्लू/ग्रीन लेडेन रीबिल्ड', 'पूर्ण ब्लू/ग्रीन लेडेन पुनर्बांधणी')}
+                  </button>
+                </div>
+
+                {ragJobs.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                      {tr('Recent Graph Index Runs:', 'हाल के ग्राफ इंडेक्स जॉब्स:', 'अलीकडील ग्राफ इंडेक्स कामे:')}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
+                      {ragJobs.slice(0, 6).map((job, idx) => (
+                        <div key={job.id || job.jobId || idx} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--border-light)', background: 'var(--bg-page)', fontSize: '0.74rem' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                            <span>{job.triggerType || job.mode || 'reindex'}</span>
+                            <span style={{ color: job.status === 'completed' ? '#059669' : job.status === 'failed' ? '#DC2626' : '#D97706' }}>
+                              {job.status}
+                            </span>
+                          </div>
+                          <div style={{ color: 'var(--text-muted)', marginTop: '2px' }}>
+                            v{job.graphVersion ?? job.activeGraphVersion ?? graphStats.activeVersion} • {job.tokensUsed ?? 0} tok (${Number(job.estimatedCostUsd ?? 0).toFixed(4)})
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
                 <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '18px' }}>

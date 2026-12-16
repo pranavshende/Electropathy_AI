@@ -82,6 +82,7 @@ Using a **closed / semi-closed clinical schema** prevents noisy/hallucinated nod
 | **Phase 3** | Online Query Router (`local` / `global` / `drift`), Local + Global Map-Reduce + DRIFT Retrievers, Context Builder & Copilot Integration | L | `feat/graphrag-phase3-query` → `Testing` | Phase 2 |
 | **Phase 4** | Incremental Delta Updates, Provenance Rollback, Observability/Cost Telemetry, Admin Reindex & Subgraph Visualization APIs | M | `feat/graphrag-phase4-ops` → `Testing` | Phase 3 |
 | **Phase 5** | 100+ Query Golden Set (Single-Fact, Multi-Hop, Global, EN/HI/MR), A/B Baseline Evaluation, CI Regression Gate & Rollout | M | `feat/graphrag-phase5-eval` → `Testing` | Phase 4 |
+| **Phase 6** | Client UI & Ops Console: Interactive Knowledge Graph Explorer, Copilot `graphPaths` & Mode Selector, Admin Reindex & Rollout Control | M | `feat/graph-rag` | Phase 4, Phase 5 |
 
 ---
 
@@ -281,6 +282,33 @@ Using a **closed / semi-closed clinical schema** prevents noisy/hallucinated nod
 - [x] GraphRAG outperforms Baseline on Multi-Hop Path Recall (**90.5%** vs **47.6%**, +42.9%) and Global Thematic Recall (**88.9%** vs **66.7%**, +22.2%) while boosting Single-Fact Recall@5 (**100%** vs **73.8%**) across the 108-query Golden Set (`graphRagBenchmarkDataset.ts` + `graphRagAccuracyBenchmark.ts`).
 - [x] Faithfulness **96.1%** (≥ 90%), Citation Precision **99.1%** (≥ 95%), Abstention Accuracy **100%**, and `GRAPH_RAG_MODE` (`off | shadow | on`) rollout gate verified in `phase13GraphPhase5Test.ts` (11/11).
 - [x] `cd server && npm run build` and `npm run test:graphrag` (Phases 0–5) pass cleanly and are wired into `.github/workflows/ci.yml`.
+
+---
+
+## Phase 6: GraphRAG Client UI, Interactive Explorer, Copilot Paths & Admin Ops Console
+
+**Goal:** Expose the verified Knowledge Graph, multi-hop reasoning paths, retrieval mode selection, and Admin reindex/rollout governance directly in the Doctor and Admin web UIs on `feat/graph-rag`.
+
+### Features & Implementation Steps
+1. **Backend GraphRAG API Refinements (`server/`)**
+   - **`clinicalCopilotService.ts` & `clinicalCopilotController.ts`**: Accept optional `ragMode` (`auto` | `local` | `global` | `drift`) across consultation and general knowledge endpoints (JSON and SSE streaming), emitting `ragModeUsed` and `graphPaths` in SSE `reference` events.
+   - **`incrementalGraphService.ts`**: Fix async `inMemoryJobs` initial status (`running` instead of premature `completed`) and add `listIndexJobs()` for Admin run history (`GraphIndexRun` + in-memory fallback).
+   - **`adminController.ts` & `adminRoutes.ts`**: Expose `GET /api/admin/rag/jobs` and allow persisting `graph_rag_mode` (`on` | `shadow` | `off`) via `PUT /api/admin/settings` (`PlatformSetting`).
+2. **Client API & Type Contracts (`client/src/types.ts`, `client/src/services/api.ts`)**
+   - Parse GraphRAG metrics (`graphEntities`, `graphRelations`, `graphCommunities`, `activeGraphVersion`) in `getSystemStatus()`.
+   - Add `getRagSubgraph()`, `getRagEntityDetail()`, `adminTriggerRagReindex()`, `adminGetRagJobStatus()`, `adminListRagJobs()`, and optional `ragMode` parameter on AI queries.
+3. **Interactive Knowledge Graph Explorer (`client/src/components/KnowledgeGraphExplorer.tsx` + `DoctorMedicalLibraryPage.tsx`)**
+   - SVG interactive subgraph viewer + entity inspector panel inside `DoctorMedicalLibraryPage` (`Knowledge Graph` tab) with search query, hop-depth (`1`–`3`), entity-type legend (`Class I` vs `Class II-A`), verified relation paths, linked literature chunks, and Leiden communities.
+4. **Copilot Reasoning Visualization & Status Bar (`client/src/components/ClinicalCopilotPanel.tsx`, `ServiceStatusBar.tsx`)**
+   - Add retrieval mode selector (`Auto` | `Local` | `Global` | `DRIFT`), display verified multi-hop `graphPaths[]` & active `ragModeUsed` badge per assistant turn, and surface entity/relation counts in `ServiceStatusBar`.
+5. **Admin Portal GraphRAG Governance (`client/src/components/AdminPortal.tsx`)**
+   - In the AI Quality tab, add live GraphRAG metrics, `graph_rag_mode` rollout selector (`on` | `shadow` | `off`), Incremental vs Full Blue/Green Leiden Reindex triggers with job status polling, and recent `GraphIndexRun` job history.
+
+### Phase 6 Acceptance Criteria
+- [x] Doctor Medical Library includes an interactive Knowledge Graph Explorer querying `/api/doctor/rag/graph` & `/api/doctor/rag/entities/:id` with verified-only nodes, hop selector, and path chains.
+- [x] Clinical Copilot UI displays `ragModeUsed` & expandable `graphPaths` and passes optional `ragMode` override to streaming/non-streaming endpoints.
+- [x] Admin Portal manages `graph_rag_mode` rollout (`on` / `shadow` / `off`), triggers incremental/Leiden reindex jobs, and inspects recent job history.
+- [x] Integration tests (`phase14GraphPhase6Test.ts` 10/10), `npm run test:graphrag`, `server` build, and `client` lint/build all pass cleanly.
 
 ---
 

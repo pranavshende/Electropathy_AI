@@ -512,3 +512,83 @@ export interface DoctorDashboardData {
   unreadNotifications: NotificationRecord[];
   recentAiConversations?: any[];
 }
+
+export type GraphRagModeOption = 'auto' | 'local' | 'global' | 'drift';
+export type GraphRagRolloutMode = 'on' | 'shadow' | 'off';
+
+export interface GraphNodeDto {
+  id: string;
+  canonicalName: string;
+  normalizedKey?: string;
+  entityType: string;
+  description?: string | null;
+  aliases?: string[];
+  evidenceClass: string;
+  reviewStatus?: string;
+  degree: number;
+  hopDistance?: number;
+  relevanceScore?: number;
+}
+
+export interface GraphEdgeDto {
+  id: string;
+  sourceEntityId: string;
+  targetEntityId: string;
+  relationType: string;
+  description?: string | null;
+  weight: number;
+  confidence?: number;
+  evidenceClass: string;
+  reviewStatus?: string;
+}
+
+export interface GraphPathStepDto {
+  entityId?: string;
+  entityName: string;
+  entityType: string;
+  relationToNext?: string;
+}
+
+export interface GraphPathDto {
+  nodes: GraphPathStepDto[];
+  hops: number;
+  score: number;
+  evidenceClass: string;
+  summary: string;
+}
+
+export interface GraphSubgraphResponse {
+  success: boolean;
+  activeGraphVersion: number;
+  source?: string;
+  nodes: GraphNodeDto[];
+  edges: GraphEdgeDto[];
+  graphPaths: GraphPathDto[];
+}
+
+export interface GraphEntityDetailResponse {
+  success: boolean;
+  source?: string;
+  entity: GraphNodeDto;
+  outgoingRelations: Array<GraphEdgeDto & { targetEntity?: { id: string; canonicalName: string; entityType: string }; targetName?: string }>;
+  incomingRelations: Array<GraphEdgeDto & { sourceEntity?: { id: string; canonicalName: string; entityType: string }; sourceName?: string }>;
+  claims: Array<{ id: string; statement: string; evidenceClass: string; confidence?: number }>;
+  linkedChunks: Array<{ id: string; collectionType: string; evidenceClass: string; citation: string; snippet: string }>;
+  communities: Array<{ id: string; communityKey: string; level: number; evidenceScope: string }>;
+}
+
+export interface GraphIndexJobItem {
+  id?: string;
+  jobId?: string;
+  triggerType?: string;
+  mode?: 'incremental' | 'full_leiden';
+  status: 'running' | 'completed' | 'failed';
+  graphVersion?: number;
+  activeGraphVersion?: number;
+  tokensUsed?: number;
+  estimatedCostUsd?: number;
+  startedAt?: string;
+  completedAt?: string | null;
+  errorMessage?: string | null;
+  stats?: Record<string, any>;
+}

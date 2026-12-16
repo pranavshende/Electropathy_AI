@@ -1,4 +1,13 @@
-import { AuthResponse, User, PatientCase, AdminOverview, AuditLogItem } from '../types';
+import {
+  AuthResponse,
+  User,
+  PatientCase,
+  AdminOverview,
+  AuditLogItem,
+  GraphRagModeOption,
+  GraphSubgraphResponse,
+  GraphEntityDetailResponse,
+} from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 const USER_CACHE_KEY = 'electropathy_user_cache';
@@ -1069,9 +1078,14 @@ class ApiService {
     query: string,
     preferredLang: string,
     aiConversationId: string | undefined,
-    hooks: { signal?: AbortSignal; onEvent: (event: string, data: any) => void }
+    hooks: { signal?: AbortSignal; onEvent: (event: string, data: any) => void },
+    ragMode?: GraphRagModeOption
   ) {
-    return this.consumeSseStream('/doctor/ai/general-knowledge/stream', { query, preferredLang, aiConversationId }, hooks);
+    return this.consumeSseStream(
+      '/doctor/ai/general-knowledge/stream',
+      { query, preferredLang, aiConversationId, ...(ragMode ? { ragMode } : {}) },
+      hooks
+    );
   }
 
   async streamConsultationAiMessage(
@@ -1079,11 +1093,12 @@ class ApiService {
     query: string,
     preferredLang: string,
     hooks: { signal?: AbortSignal; onEvent: (event: string, data: any) => void },
-    attachedDocumentId?: string
+    attachedDocumentId?: string,
+    ragMode?: GraphRagModeOption
   ) {
     return this.consumeSseStream(
       `/doctor/consultations/${consultationId}/ai/message/stream`,
-      { query, preferredLang, attachedDocumentId },
+      { query, preferredLang, attachedDocumentId, ...(ragMode ? { ragMode } : {}) },
       hooks
     );
   }
@@ -1253,7 +1268,7 @@ class ApiService {
   }
 
   async adminUpdatePlatformSettings(
-    settingKey: 'ai_quality_preferences' | 'platform_branding' | 'notification_defaults',
+    settingKey: 'ai_quality_preferences' | 'platform_branding' | 'notification_defaults' | 'graph_rag_mode',
     settingValue: Record<string, any>
   ) {
     const res = await this.fetchWithAuth(
@@ -1261,6 +1276,43 @@ class ApiService {
       { method: 'PUT', body: JSON.stringify({ settingKey, settingValue }) },
       true
     );
+    return res.json();
+  }
+
+  async getRagSubgraph(params: { q?: string; entityId?: string; hops?: number }): Promise<GraphSubgraphResponse> {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.entityId) qs.set('entityId', params.entityId);
+    if (params.hops) qs.set('hops', String(params.hops));
+    const res = await this.fetchWithAuth(`/doctor/rag/graph${qs.toString() ? `?${qs.toString()}` : ''}`, {
+      method: 'GET',
+    });
+    return res.json();
+  }
+
+  async getRagEntityDetail(entityId: string): Promise<GraphEntityDetailResponse> {
+    const res = await this.fetchWithAuth(`/doctor/rag/entities/${encodeURIComponent(entityId)}`, {
+      method: 'GET',
+    });
+    return res.json();
+  }
+
+  async adminTriggerRagReindex(mode: 'incremental' | 'full_leiden', asyncRun = true) {
+    const res = await this.fetchWithAuth(
+      '/admin/rag/reindex',
+      { method: 'POST', body: JSON.stringify({ mode, async: asyncRun }) },
+      true
+    );
+    return res.json();
+  }
+
+  async adminGetRagJobStatus(jobId: string) {
+    const res = await this.fetchWithAuth(`/admin/rag/jobs/${encodeURIComponent(jobId)}`, { method: 'GET' }, true);
+    return res.json();
+  }
+
+  async adminListRagJobs() {
+    const res = await this.fetchWithAuth('/admin/rag/jobs', { method: 'GET' }, true);
     return res.json();
   }
 
@@ -1287,7 +1339,16 @@ class ApiService {
     services: {
       backend: { status: 'active' | 'inactive'; uptimeSec?: number };
       database: { status: 'active' | 'inactive'; latencyMs?: number | null; circuitBreaker?: string };
-      ragModel: { status: 'active' | 'inactive'; indexedChunks?: number; llmConfigured?: boolean; embeddingModel?: string };
+      ragModel: {
+        status: 'active' | 'inactive';
+        indexedChunks?: number;
+        graphEntities?: number;
+        graphRelations?: number;
+        graphCommunities?: number;
+        activeGraphVersion?: number;
+        llmConfigured?: boolean;
+        embeddingModel?: string;
+      };
     };
   }> {
     const controller = new AbortController();
@@ -1322,6 +1383,10 @@ class ApiService {
           ragModel: {
             status: data.services.ragModel?.status === 'active' ? 'active' : 'inactive',
             indexedChunks: data.services.ragModel?.indexedChunks,
+            graphEntities: data.services.ragModel?.graphEntities,
+            graphRelations: data.services.ragModel?.graphRelations,
+            graphCommunities: data.services.ragModel?.graphCommunities,
+            activeGraphVersion: data.services.ragModel?.activeGraphVersion,
             llmConfigured: data.services.ragModel?.llmConfigured,
             embeddingModel: data.services.ragModel?.embeddingModel,
           },

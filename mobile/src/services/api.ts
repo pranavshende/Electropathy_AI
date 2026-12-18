@@ -1,8 +1,20 @@
 import { AuthResponse, DoctorDashboardData, DoctorPatientSummary, User } from '../types';
 import { clearSessionSecrets, getSecret, SECRET_KEYS, setSecret } from './storage';
 
-const DEFAULT_API_BASE = 'https://electropathyai.pranavshende.online/api';
+const DEFAULT_API_BASE = 'https://electropathy-ai.onrender.com/api';
 export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_BASE).replace(/\/+$/, '');
+
+async function safeParseJson(res: Response): Promise<any> {
+  const text = await res.text();
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    return {
+      success: false,
+      message: `Server returned HTTP ${res.status} (${res.statusText || 'non-JSON response'})`,
+    };
+  }
+}
 
 type SessionEndedListener = () => void;
 
@@ -123,7 +135,7 @@ class MobileApiService {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const data: AuthResponse = await res.json();
+    const data: AuthResponse = await safeParseJson(res);
     if (data.success && data.tokens?.accessToken) {
       await this.persistSession(data.tokens, data.user);
     }
@@ -136,7 +148,7 @@ class MobileApiService {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ challengeToken, otp, trustDevice }),
     });
-    const data: AuthResponse = await res.json();
+    const data: AuthResponse = await safeParseJson(res);
     if (data.success && data.tokens?.accessToken) {
       await this.persistSession(data.tokens, data.user);
       if (data.trustedDeviceToken && data.user?.role) {

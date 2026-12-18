@@ -95,16 +95,16 @@ jobs:
         run: npx tsc --noEmit
       - name: Export Expo Bundle
         env:
-          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || 'https://electropathyai.pranavshende.online/api' }}
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || 'https://electropathy-ai.onrender.com/api' }}
         run: npx expo export --platform android
       - name: Prebuild Native Android Project
         env:
-          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || 'https://electropathyai.pranavshende.online/api' }}
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || 'https://electropathy-ai.onrender.com/api' }}
         run: npx expo prebuild --platform android --clean
       - name: Build Standalone Android APK (Embedded Bundle)
         working-directory: mobile/android
         env:
-          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || 'https://electropathyai.pranavshende.online/api' }}
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || 'https://electropathy-ai.onrender.com/api' }}
         run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4

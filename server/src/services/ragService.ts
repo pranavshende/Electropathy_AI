@@ -463,9 +463,23 @@ export class RagService {
         (top as any).matchedCount >= 1 &&
         top.sim >= 0.56
     );
+    const hasExactSingleTermFallbackMatch = Boolean(
+      top &&
+        !sameEmbeddingSpace &&
+        rawUserTokens.length === 1 &&
+        (top as any).matchedCount >= 1 &&
+        top.kw >= 0.05
+    );
     const hasHighSemanticMatch = Boolean(top && sameEmbeddingSpace && top.sim >= 0.72);
 
-    if (!top || (!hasExactCodeHit && !hasStrongLexicalMatch && !hasModerateMatchWithSemantic && !hasHighSemanticMatch)) {
+    if (
+      !top ||
+      (!hasExactCodeHit &&
+        !hasStrongLexicalMatch &&
+        !hasModerateMatchWithSemantic &&
+        !hasExactSingleTermFallbackMatch &&
+        !hasHighSemanticMatch)
+    ) {
       return {
         chunks: [],
         abstained: true,

@@ -48,13 +48,17 @@ jobs:
       - name: Run GraphRAG Regression & Golden-Set Gate (Phases 0-6)
         run: npm run test:graphrag
       - name: Run CDSS Database, Security & Clinical Integration Suite
-        if: ${{ secrets.DATABASE_URL != '' }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET }}
-        run: npm test
+        run: |
+          if [ -n "$DATABASE_URL" ]; then
+            npm test
+          else
+            echo "DATABASE_URL secret not configured; skipping live DB CDSS integration suite."
+          fi
 
   mobile-expo-android:
     name: Expo Mobile Typecheck & Android APK Build

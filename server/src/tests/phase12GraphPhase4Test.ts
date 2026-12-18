@@ -11,6 +11,7 @@ import {
 } from '../services/graph/graphBuilderService.js';
 import { incrementalGraphService } from '../services/graph/incrementalGraphService.js';
 import { leidenCommunityService } from '../services/graph/leidenCommunityService.js';
+import { dbCircuitBreaker } from '../db/circuitBreaker.js';
 
 let passed = 0;
 let failed = 0;
@@ -44,6 +45,10 @@ async function runPhase4Tests() {
   console.log('\n======================================================');
   console.log('⚙️  PHASE 4 INCREMENTAL UPDATES, PROVENANCE & GRAPH APIs');
   console.log('======================================================\n');
+
+  // Force offline in-memory mode so controller tests are deterministic and never mutate live DB
+  (dbCircuitBreaker as any).isOpen = true;
+  (dbCircuitBreaker as any).lastFailureTime = Date.now() + 60_000;
 
   // 1. Incremental Provenance Cleanup & Dirty-Community Tracking
   const workspace = new InMemoryGraphWorkspace(true);

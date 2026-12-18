@@ -47,10 +47,10 @@ jobs:
       - run: npm audit --omit=dev --audit-level=critical
       - name: Run GraphRAG Regression & Golden-Set Gate (Phases 0-6)
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL || 'postgresql://postgres:postgres@127.0.0.1:5432/postgres' }}
-          DIRECT_URL: ${{ secrets.DIRECT_URL || 'postgresql://postgres:postgres@127.0.0.1:5432/postgres' }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET || 'ci_graphrag_fallback_secret' }}
-          JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET || 'ci_graphrag_fallback_refresh_secret' }}
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          JWT_SECRET: ci_graphrag_fallback_secret
+          JWT_REFRESH_SECRET: ci_graphrag_fallback_refresh_secret
         run: npm run test:graphrag
       - name: Run CDSS Database, Security & Clinical Integration Suite
         env:

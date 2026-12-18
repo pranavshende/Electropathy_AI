@@ -20,6 +20,7 @@ router.post('/reset-password', (req, res) => authController.discontinuedPatientE
 // Protected routes (require valid clinical JWT)
 router.post('/profile', authenticate, (req, res) => authController.updateProfile(req, res));
 router.post('/change-password', authenticate, (req, res) => authController.changePassword(req, res));
+router.post('/device-token', authenticate, (req, res) => authController.registerDeviceToken(req, res));
 router.get('/me', authenticate, (req, res) => authController.getMe(req, res));
 router.post('/logout', (req, res) => authController.logout(req as any, res));
 

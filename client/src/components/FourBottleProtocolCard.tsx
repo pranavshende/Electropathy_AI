@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Zap, Droplets, Sparkles, AlertCircle, Layers } from 'lucide-react';
 import { useTranslation } from '../i18n/LanguageContext';
+import { impactLight, notifySuccess, notifyWarning } from '../native/haptics';
 
 export interface ProtocolBottleItem {
   bottleNumber: 1 | 2 | 3 | 4;
@@ -59,6 +60,12 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
   const currentProtocol = activeOption === 'A' ? dualProtocol.optionA : (dualProtocol.optionB || dualProtocol.optionA);
   const isInsufficientData = Boolean(currentProtocol.insufficientData);
   const isEmergencyIntercept = currentProtocol.bottles.length === 0;
+
+  useEffect(() => {
+    if (isEmergencyIntercept && !isInsufficientData) {
+      void notifyWarning();
+    }
+  }, [isEmergencyIntercept, isInsufficientData]);
 
   if (isEmergencyIntercept && isInsufficientData) {
     return (
@@ -139,7 +146,10 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
           <div style={{ display: 'flex', alignItems: 'center', background: 'var(--bg-subtle)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
             <button
               type="button"
-              onClick={() => setActiveOption('A')}
+              onClick={() => {
+                void impactLight();
+                setActiveOption('A');
+              }}
               style={{
                 padding: '5px 10px',
                 borderRadius: '6px',
@@ -155,7 +165,10 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
             </button>
             <button
               type="button"
-              onClick={() => setActiveOption('B')}
+              onClick={() => {
+                void impactLight();
+                setActiveOption('B');
+              }}
               style={{
                 padding: '5px 10px',
                 borderRadius: '6px',
@@ -301,7 +314,10 @@ export const FourBottleProtocolCard: React.FC<FourBottleProtocolCardProps> = ({ 
         {onAdoptProtocol && (
           <button
             type="button"
-            onClick={() => onAdoptProtocol(currentProtocol)}
+            onClick={() => {
+              void notifySuccess();
+              onAdoptProtocol(currentProtocol);
+            }}
             className="btn-primary"
             style={{ marginTop: '10px', padding: '7px 14px', fontSize: '0.76rem' }}
           >

@@ -5,7 +5,12 @@ import { DoctorProfileSection } from './ClinicalSidebar';
 import { useTheme } from './ThemeContext';
 import { useTranslation } from '../i18n/LanguageContext';
 import { BiLabel, BilingualFormBar } from './BiLabel';
-import { Settings, ShieldCheck, Lock, Bell, Save, Camera, Sun, Moon } from 'lucide-react';
+import { Settings, ShieldCheck, Lock, Bell, Save, Camera, Sun, Moon, Fingerprint } from 'lucide-react';
+import {
+  getBiometricAvailability,
+  isBiometricUnlockEnabled,
+  setBiometricUnlockEnabled,
+} from '../native/biometrics';
 
 interface DoctorSettingsPageProps {
   user: User;
@@ -55,6 +60,14 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
   const [savingPassword, setSavingPassword] = useState(false);
   const [pwdMsg, setPwdMsg] = useState<string | null>(null);
   const [pwdErr, setPwdErr] = useState<string | null>(null);
+  const [biometricType, setBiometricType] = useState<'face' | 'fingerprint' | 'none'>('none');
+  const [biometricOn, setBiometricOn] = useState(() => isBiometricUnlockEnabled());
+
+  useEffect(() => {
+    void getBiometricAvailability().then((res) => {
+      if (res.available) setBiometricType(res.biometryType);
+    });
+  }, []);
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -256,6 +269,36 @@ export const DoctorSettingsPage: React.FC<DoctorSettingsPageProps> = ({
           </button>
         </div>
       </form>
+
+      {biometricType !== 'none' && (
+        <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Fingerprint size={20} color="var(--primary)" />
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '0.92rem' }}>
+                {biometricType === 'face'
+                  ? tr('Face ID Quick Unlock', 'Face ID त्वरित अनलॉक', 'Face ID जलद अनलॉक')
+                  : tr('Fingerprint Quick Unlock', 'फिंगरप्रिंट त्वरित अनलॉक', 'फिंगरप्रिंट जलद अनलॉक')}
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                {tr('Require biometric verification when opening or resuming the app.', 'ऐप खोलने या फिर से शुरू करने पर बायोमेट्रिक सत्यापन की आवश्यकता है।', 'अ‍ॅप उघडताना किंवा पुन्हा सुरू करताना बायोमेट्रिक पडताळणी आवश्यक.')}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const next = !biometricOn;
+              await setBiometricUnlockEnabled(next);
+              setBiometricOn(next);
+            }}
+            className={biometricOn ? 'btn-primary' : 'btn-secondary'}
+            style={{ minWidth: '88px', minHeight: '40px', fontSize: '0.8rem' }}
+          >
+            {biometricOn ? tr('Enabled', 'सक्रिय', 'सक्रिय') : tr('Disabled', 'निष्क्रिय', 'निष्क्रिय')}
+          </button>
+        </div>
+      )}
     </div>
   );
 };

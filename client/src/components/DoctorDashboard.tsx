@@ -4,11 +4,13 @@ import { DoctorKnowledgeVerifyView } from './DoctorKnowledgeVerifyView'; // used
 import { DoctorPatientRegistrationModal } from './DoctorPatientRegistrationModal';
 import { ConsultationDetailView } from './ConsultationDetailView';
 import { ClinicalCopilotPanel } from './ClinicalCopilotPanel';
+import { MobileBottomSheet } from './MobileBottomSheet';
 import { DoctorDashboardData, ConsultationDetail, DoctorPatientSummary, User } from '../types';
 import { DoctorNavTab } from './ClinicalSidebar';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useVoiceInput } from '../utils/useVoiceInput';
 import { COMMON_COMPLAINT_CHIPS } from '../utils/transliteration';
+import { impactLight, notifySuccess } from '../native/haptics';
 import {
   Users,
   Stethoscope,
@@ -36,6 +38,14 @@ interface DoctorDashboardProps {
   onOpenAiConversation: (convId: string, patientId?: string | null, consultationId?: string | null) => void;
 }
 
+// In-memory SWR cache (zero PHI persisted to disk; cleared on session end)
+let dashboardSwrCache: { data: DoctorDashboardData; patients: DoctorPatientSummary[] } | null = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('electropathy:session-ended', () => {
+    dashboardSwrCache = null;
+  });
+}
+
 export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
   user,
   onNavigateTab,
@@ -43,9 +53,9 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
   onOpenAiConversation,
 }) => {
   const { tr, language } = useTranslation();
-  const [data, setData] = useState<DoctorDashboardData | null>(null);
-  const [patients, setPatients] = useState<DoctorPatientSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DoctorDashboardData | null>(() => dashboardSwrCache?.data ?? null);
+  const [patients, setPatients] = useState<DoctorPatientSummary[]>(() => dashboardSwrCache?.patients ?? []);
+  const [loading, setLoading] = useState(() => !dashboardSwrCache);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
   const [showStartConsultModal, setShowStartConsultModal] = useState(false);
   const [quickPatientSearch, setQuickPatientSearch] = useState('');
@@ -66,25 +76,37 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
     setChiefComplaint((prev) => (prev.trim() ? `${prev.trim()} ${spoken}` : spoken));
   });
 
-  const loadDashboard = useCallback(async () => {
-    setLoading(true);
+  const loadDashboard = useCallback(async (isManual = false) => {
+    if (!dashboardSwrCache) {
+      setLoading(true);
+    }
+    if (isManual) {
+      void impactLight();
+    }
     try {
       const [dashRes, patRes] = await Promise.all([
         api.getDoctorDashboard(),
         api.getDoctorPatients({ limit: 30 }),
       ]);
-      if (dashRes.success) {
-        setData({
-          kpis: dashRes.kpis,
-          recentPatients: dashRes.recentPatients || [],
-          recentConsultations: dashRes.recentConsultations || [],
-          upcomingFollowUps: dashRes.upcomingFollowUps || [],
-          unreadNotifications: dashRes.unreadNotifications || [],
-          recentAiConversations: dashRes.recentAiConversations || [],
-        });
+      const nextData: DoctorDashboardData | null = dashRes.success
+        ? {
+            kpis: dashRes.kpis,
+            recentPatients: dashRes.recentPatients || [],
+            recentConsultations: dashRes.recentConsultations || [],
+            upcomingFollowUps: dashRes.upcomingFollowUps || [],
+            unreadNotifications: dashRes.unreadNotifications || [],
+            recentAiConversations: dashRes.recentAiConversations || [],
+          }
+        : null;
+      const nextPatients = patRes.success ? patRes.patients || [] : [];
+      if (nextData) {
+        setData(nextData);
       }
       if (patRes.success) {
-        setPatients(patRes.patients || []);
+        setPatients(nextPatients);
+      }
+      if (nextData) {
+        dashboardSwrCache = { data: nextData, patients: patRes.success ? nextPatients : dashboardSwrCache?.patients ?? [] };
       }
     } finally {
       setLoading(false);
@@ -109,6 +131,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
     try {
       const res = await api.startConsultation(selectedPatientId, { chiefComplaint });
       if (res.success && res.consultation) {
+        void notifySuccess();
         setChiefComplaint('');
         setShowStartConsultModal(false);
         setActiveConsultation(res.consultation);
@@ -188,7 +211,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
         </div>
         <button
           type="button"
-          onClick={loadDashboard}
+          onClick={() => void loadDashboard(true)}
           className="btn-secondary"
           style={{
             display: 'inline-flex',
@@ -658,23 +681,21 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
         />
       )}
 
-      {/* Quick Consult Modal (Search Patient + 1-Tap Recent + Voice Complaint -> AI Copilot) */}
-      {showStartConsultModal && (
-        <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}
-          onClick={() => setShowStartConsultModal(false)}
+      {/* Quick Consult Bottom Sheet / Modal (Search Patient + 1-Tap Recent + Voice Complaint -> AI Copilot) */}
+      <MobileBottomSheet
+        open={showStartConsultModal}
+        onClose={() => setShowStartConsultModal(false)}
+        maxWidth={500}
+        title={
+          <>
+            <Zap size={18} color="var(--primary)" /> {tr('Quick Consult & AI Copilot', 'त्वरित परामर्श व AI कोपायलट', 'त्वरित सल्लामसलत व AI कोपायलट')}
+          </>
+        }
+      >
+        <form
+          onSubmit={handleStartConsultation}
+          style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
         >
-          <form
-            onSubmit={handleStartConsultation}
-            onClick={(e) => e.stopPropagation()}
-            className="theme-card"
-            style={{ background: 'var(--bg-surface)', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '500px', display: 'flex', flexDirection: 'column', gap: '12px' }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '7px' }}>
-                <Zap size={18} color="var(--primary)" /> {tr('Quick Consult & AI Copilot', 'त्वरित परामर्श व AI कोपायलट', 'त्वरित सल्लामसलत व AI कोपायलट')}
-              </h3>
-            </div>
 
             {recentPatients.length > 0 && (
               <div>
@@ -741,10 +762,11 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
                 <button
                   type="button"
                   onClick={toggleVoice}
+                  className={voiceListening ? 'mic-listening-pulse' : undefined}
                   aria-label="Dictate chief complaint"
                   style={{
-                    width: '38px',
-                    height: '38px',
+                    width: '44px',
+                    height: '44px',
                     borderRadius: '10px',
                     border: voiceListening ? '1px solid #DC2626' : '1px solid var(--border-medium)',
                     background: voiceListening ? '#FEE2E2' : 'var(--bg-elevated)',
@@ -793,8 +815,7 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </MobileBottomSheet>
     </div>
   );
 };

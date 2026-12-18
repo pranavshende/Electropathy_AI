@@ -3,6 +3,7 @@ import { api } from '../services/api';
 import { DoctorPatientSummary, FollowUpRecord } from '../types';
 import { useTranslation } from '../i18n/LanguageContext';
 import { CalendarClock, Plus, Check, X, Calendar, List, Clock, AlertCircle, RefreshCw, Loader2 } from 'lucide-react';
+import { notifySuccess } from '../native/haptics';
 
 interface DoctorAppointmentsPageProps {
   onOpenConsultation?: (consultationId: string) => void;
@@ -95,6 +96,7 @@ export const DoctorAppointmentsPage: React.FC<DoctorAppointmentsPageProps> = ({ 
   const handleStatusChange = async (id: string, status: string) => {
     const res = await api.updateAppointment(id, { status });
     if (res.success) {
+      void notifySuccess();
       setFeedback(`Appointment marked ${status}.`);
       await loadData();
     }

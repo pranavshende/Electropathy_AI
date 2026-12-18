@@ -29,7 +29,11 @@ import {
   FlaskConical,
   Sparkles,
   Loader2,
+  Camera,
 } from 'lucide-react';
+import { captureClinicalDocument } from '../native/camera';
+import { isNative } from '../native/platform';
+import { impactLight, notifySuccess } from '../native/haptics';
 
 export type ProfileTab =
   | 'overview'
@@ -353,6 +357,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
     try {
       const res = await api.uploadPatientDocument(patient.id, file, docType, docNotes);
       if (res.success) {
+        void notifySuccess();
         setDocNotes('');
         setActionSuccess('Medical report uploaded and encrypted securely.');
         await onRefresh();
@@ -362,6 +367,28 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
     } finally {
       setUploadingDoc(false);
       e.target.value = '';
+    }
+  };
+
+  const handleScanDocument = async () => {
+    setActionError(null);
+    try {
+      const file = await captureClinicalDocument();
+      if (!file) return;
+      setUploadingDoc(true);
+      const res = await api.uploadPatientDocument(patient.id, file, docType, docNotes);
+      if (res.success) {
+        void notifySuccess();
+        setDocNotes('');
+        setActionSuccess('Scanned report compressed, encrypted, and uploaded securely.');
+        await onRefresh();
+      } else {
+        setActionError(res.message || 'Document upload failed.');
+      }
+    } catch {
+      setActionError('Unable to capture or upload clinical document.');
+    } finally {
+      setUploadingDoc(false);
     }
   };
 
@@ -579,14 +606,17 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
       {actionSuccess && <div style={{ padding: '10px 14px', borderRadius: '10px', background: 'var(--success-light)', color: 'var(--success)', fontSize: '0.82rem' }}>{actionSuccess}</div>}
 
       {/* 8-Tab Classic Underline Navigation Bar */}
-      <div className="classic-tabs" style={{ overflowX: 'auto' }}>
+      <div className="classic-tabs hide-scrollbar" style={{ overflowX: 'auto', flexWrap: 'nowrap', WebkitOverflowScrolling: 'touch' }}>
         {PROFILE_TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => {
+              void impactLight();
+              setActiveTab(tab.id);
+            }}
             className={`classic-tab ${activeTab === tab.id ? 'active' : ''}`}
-            style={{ whiteSpace: 'nowrap' }}
+            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
           >
             {tr(tab.en, tab.hi, tab.mr)}
           </button>
@@ -1192,7 +1222,18 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
                 <option value="other">{tr('Other Clinical Document', 'अन्य क्लिनिकल दस्तावेज़', 'इतर क्लिनिकल कागदपत्र')}</option>
               </select>
               <input className="input-field" placeholder={tr('Notes (optional)', 'नोट्स (वैकल्पिक)', 'नोंदी (ऐच्छिक)')} value={docNotes} onChange={(e) => setDocNotes(e.target.value)} style={{ flex: 1, minWidth: '160px' }} />
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: '10px', background: '#157A8C', color: '#FFFFFF', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}>
+              {isNative() && (
+                <button
+                  type="button"
+                  onClick={() => void handleScanDocument()}
+                  disabled={uploadingDoc}
+                  className="btn-primary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 14px', fontSize: '0.8rem', minHeight: '40px' }}
+                >
+                  <Camera size={15} /> {tr('Scan Report', 'रिपोर्ट स्कैन करें', 'अहवाल स्कॅन करा')}
+                </button>
+              )}
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: '10px', background: '#157A8C', color: '#FFFFFF', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', minHeight: '40px' }}>
                 <Upload size={14} /> {uploadingDoc ? tr('Uploading...', 'अपलोड हो रहा है...', 'अपलोड होत आहे...') : tr('Upload PDF / Image', 'PDF / इमेज अपलोड करें', 'PDF / इमेज अपलोड करा')}
                 <input type="file" accept=".pdf,image/png,image/jpeg,image/webp" onChange={handleFileUpload} disabled={uploadingDoc} style={{ display: 'none' }} />
               </label>

@@ -24,6 +24,7 @@ import { User } from '../types';
 import { useTheme } from './ThemeContext';
 import { useTranslation } from '../i18n/LanguageContext';
 import { Language } from '../i18n/translations';
+import { impactLight } from '../native/haptics';
 
 export type DoctorNavTab =
   | 'overview'
@@ -86,6 +87,7 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
   };
 
   const handleSelect = (tab: DoctorNavTab) => {
+    void impactLight();
     onSelectTab(tab);
     setMobileOpen(false);
     setProfileMenuOpen(false);
@@ -572,17 +574,21 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
               aria-label="Close menu"
               style={{
                 position: 'absolute',
-                top: '14px',
-                right: '12px',
+                top: '10px',
+                right: '10px',
+                width: '44px',
+                height: '44px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
                 background: 'rgba(255,255,255,0.12)',
                 border: 'none',
-                borderRadius: '8px',
-                padding: '5px',
+                borderRadius: '10px',
                 color: '#FFFFFF',
                 cursor: 'pointer',
               }}
             >
-              <X size={16} />
+              <X size={18} />
             </button>
             {sidebarContent(true)}
           </div>
@@ -616,7 +622,10 @@ export const ClinicalSidebar: React.FC<ClinicalSidebarProps> = ({
         })}
         <button
           type="button"
-          onClick={() => setMobileOpen(true)}
+          onClick={() => {
+            void impactLight();
+            setMobileOpen(true);
+          }}
           className={`mobile-bottom-btn ${mobileOpen || activeTab === 'appointments' || activeTab === 'library' || activeTab === 'settings' ? 'active' : ''}`}
         >
           <Menu size={18} />

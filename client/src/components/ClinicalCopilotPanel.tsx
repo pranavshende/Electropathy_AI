@@ -997,14 +997,15 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
             <button
               type="button"
               onClick={toggleListening}
+              className={listening ? 'mic-listening-pulse' : undefined}
               aria-label={listening ? tr('Stop voice input', 'आवाज़ रोकें', 'आवाज थांबवा') : tr('Voice input', 'आवाज़ से लिखें', 'आवाजाने लिहा')}
               title={listening ? tr('Listening... tap to stop', 'सुन रहा है... रोकने के लिए टैप करें', 'ऐकत आहे... थांबवण्यासाठी टॅप करा') : tr('Dictate in EN / HI / MR', 'अंग्रेजी / हिंदी / मराठी में बोलें', 'इंग्रजी / हिंदी / मराठीत बोला')}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                width: '38px',
-                height: '38px',
+                width: '44px',
+                height: '44px',
                 borderRadius: '10px',
                 border: listening ? '1px solid #DC2626' : '1px solid var(--border-medium)',
                 background: listening ? '#FEE2E2' : 'var(--bg-surface)',

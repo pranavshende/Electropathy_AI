@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Server, Database, Cpu, RefreshCw } from 'lucide-react';
 import { api } from '../services/api';
 import { useTranslation } from '../i18n/LanguageContext';
+import { subscribeAppState } from '../native/lifecycle';
 
 type ServiceState = 'active' | 'inactive' | 'checking';
 
@@ -54,10 +55,19 @@ export const ServiceStatusBar: React.FC<ServiceStatusBarProps> = ({ compact = fa
   }, []);
 
   useEffect(() => {
+    let appActive = true;
     void checkServices(false);
     const intervalId = window.setInterval(() => {
-      void checkServices(false);
+      if (appActive) {
+        void checkServices(false);
+      }
     }, 30_000);
+    const unsubscribeApp = subscribeAppState((isActive) => {
+      appActive = isActive;
+      if (isActive) {
+        void checkServices(false);
+      }
+    });
     const onFocusOrOnline = () => {
       void checkServices(false);
     };
@@ -65,6 +75,7 @@ export const ServiceStatusBar: React.FC<ServiceStatusBarProps> = ({ compact = fa
     window.addEventListener('online', onFocusOrOnline);
     return () => {
       window.clearInterval(intervalId);
+      unsubscribeApp();
       window.removeEventListener('focus', onFocusOrOnline);
       window.removeEventListener('online', onFocusOrOnline);
     };

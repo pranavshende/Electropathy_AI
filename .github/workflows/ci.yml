@@ -1,14 +1,15 @@
-name: Electropathy AI Clinical CDSS CI
+name: Electropathy AI Full-Stack & Mobile CI
 
 on:
   push:
-    branches: [main, master, Testing]
+    branches: [main, master, Testing, application]
   pull_request:
-    branches: [main, master, Testing]
+    branches: [main, master, Testing, application]
+  workflow_dispatch:
 
 jobs:
   frontend-quality:
-    name: Frontend Lint & Production Build
+    name: Web Frontend Lint, Build & Mobile Bridge Tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,9 +25,12 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=critical
+      - name: Run Mobile Native Bridge & Zero-PHI Unit Tests
+        working-directory: .
+        run: npx --yes tsx client/tests/mobileBridgeUnitTest.ts
 
   backend-quality:
-    name: Backend Typecheck, Audit & Integration Tests
+    name: Backend, Database & GraphRAG Suite
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -41,9 +45,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=critical
-      - name: Run GraphRAG Regression & Golden-Set Gate (Phases 0-5)
+      - name: Run GraphRAG Regression & Golden-Set Gate (Phases 0-6)
         run: npm run test:graphrag
-      - name: Run CDSS Integration & Security Regression Suite
+      - name: Run CDSS Database, Security & Clinical Integration Suite
         if: ${{ secrets.DATABASE_URL != '' }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -51,3 +55,45 @@ jobs:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET }}
         run: npm test
+
+  mobile-expo-android:
+    name: Expo Mobile Typecheck & Android APK Build
+    runs-on: ubuntu-latest
+    needs: [frontend-quality, backend-quality]
+    env:
+      EXPO_NO_TELEMETRY: "1"
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - name: TypeScript Check
+        run: npx tsc --noEmit
+      - name: Export Expo Bundle
+        env:
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || 'https://electropathyai.pranavshende.online/api' }}
+        run: npx expo export --platform android
+      - name: Prebuild Native Android Project
+        env:
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || 'https://electropathyai.pranavshende.online/api' }}
+        run: npx expo prebuild --platform android --clean
+      - name: Build Android Debug APK
+        working-directory: mobile/android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: electropathyai-android-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

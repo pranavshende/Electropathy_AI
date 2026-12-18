@@ -1,5 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { SpeechRecognition as CapSpeechRecognition } from '@capacitor-community/speech-recognition';
 import { Language } from '../i18n/translations';
+import { isNative } from '../native/platform';
+import { impactMedium } from '../native/haptics';
 
 interface SpeechRecognitionEventLike {
   results: ArrayLike<ArrayLike<{ transcript: string }>>;
@@ -25,6 +28,7 @@ function getSpeechLang(lang: Language): string {
 
 export function useVoiceInput(language: Language, onTranscript: (text: string) => void) {
   const [listening, setListening] = useState(false);
+  const [nativeAvailable, setNativeAvailable] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const onTranscriptRef = useRef(onTranscript);
 
@@ -32,11 +36,25 @@ export function useVoiceInput(language: Language, onTranscript: (text: string) =
     onTranscriptRef.current = onTranscript;
   }, [onTranscript]);
 
-  const isSupported =
+  useEffect(() => {
+    if (!isNative()) return;
+    void CapSpeechRecognition.available()
+      .then((res) => setNativeAvailable(Boolean(res?.available)))
+      .catch(() => setNativeAvailable(false));
+  }, []);
+
+  const webSupported =
     typeof window !== 'undefined' &&
     Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+  const isSupported = isNative() ? nativeAvailable : webSupported;
 
   const stopListening = useCallback(() => {
+    void impactMedium();
+    if (isNative()) {
+      void CapSpeechRecognition.stop().catch(() => {});
+      setListening(false);
+      return;
+    }
     try {
       recognitionRef.current?.stop();
     } catch {
@@ -49,6 +67,39 @@ export function useVoiceInput(language: Language, onTranscript: (text: string) =
     if (!isSupported) return;
     if (listening) {
       stopListening();
+      return;
+    }
+
+    void impactMedium();
+
+    if (isNative()) {
+      setListening(true);
+      void (async () => {
+        try {
+          const perm = await CapSpeechRecognition.checkPermissions();
+          if (perm.speechRecognition !== 'granted') {
+            const req = await CapSpeechRecognition.requestPermissions();
+            if (req.speechRecognition !== 'granted') {
+              setListening(false);
+              return;
+            }
+          }
+          const result = await CapSpeechRecognition.start({
+            language: getSpeechLang(language),
+            maxResults: 1,
+            partialResults: false,
+            popup: false,
+          });
+          const transcript = result?.matches?.[0]?.trim();
+          if (transcript) {
+            onTranscriptRef.current(transcript);
+          }
+        } catch {
+          // Ignore cancellation or recognition timeout
+        } finally {
+          setListening(false);
+        }
+      })();
       return;
     }
 
@@ -89,6 +140,10 @@ export function useVoiceInput(language: Language, onTranscript: (text: string) =
 
   useEffect(() => {
     return () => {
+      if (isNative()) {
+        void CapSpeechRecognition.stop().catch(() => {});
+        return;
+      }
       try {
         recognitionRef.current?.stop();
       } catch {

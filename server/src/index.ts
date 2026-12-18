@@ -23,6 +23,9 @@ const defaultOrigins = [
   'http://localhost:5173',
   'http://localhost:4173',
   'http://localhost:3000',
+  'capacitor://localhost',
+  'http://localhost',
+  'https://localhost',
   'https://electropathy-ai.onrender.com',
   'https://electropathyai.pranavshende.online',
   'https://www.electropathyai.pranavshende.online',
@@ -63,10 +66,12 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 });
 
 // Security & Parsing Middlewares
+const nativeAppOrigins = new Set(['capacitor://localhost', 'http://localhost', 'https://localhost', 'http://localhost:8081']);
+
 const corsOptions: cors.CorsOptions = {
   origin: (origin, callback) => {
     const cleanOrigin = origin ? normalizeOrigin(origin) : '';
-    if (!cleanOrigin || allowedOrigins.includes(cleanOrigin)) {
+    if (!cleanOrigin || allowedOrigins.includes(cleanOrigin) || nativeAppOrigins.has(cleanOrigin)) {
       callback(null, true);
     } else {
       const corsErr: any = new Error(`Origin ${origin} not allowed by CORS`);

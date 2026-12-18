@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ElectropathyAI</string>
+    <string name="title_activity_main">ElectropathyAI</string>
+    <string name="package_name">com.electropathyai.clinical</string>
+    <string name="custom_url_scheme">com.electropathyai.clinical</string>
+</resources>

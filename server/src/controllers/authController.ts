@@ -561,6 +561,52 @@ export class AuthController {
       res.status(200).json({ success: true, message: 'Logged out successfully' });
     }
   }
+
+  /**
+   * Register native push notification token (FCM / APNs)
+   * POST /api/auth/device-token
+   */
+  async registerDeviceToken(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const userId = req.user?.id;
+      if (!userId) {
+        res.status(401).json({ success: false, message: 'Unauthorized' });
+        return;
+      }
+      const { token, platform } = req.body || {};
+      if (!token || typeof token !== 'string') {
+        res.status(400).json({ success: false, message: 'Device token is required.' });
+        return;
+      }
+
+      const existing = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { notificationPrefs: true },
+      });
+      const prefs =
+        existing?.notificationPrefs && typeof existing.notificationPrefs === 'object'
+          ? { ...(existing.notificationPrefs as Record<string, any>) }
+          : {};
+      const devices: Array<{ token: string; platform: string; updatedAt: string }> = Array.isArray(prefs.pushDevices)
+        ? prefs.pushDevices.filter((d: any) => d?.token && d.token !== token)
+        : [];
+      devices.unshift({
+        token: token.slice(0, 512),
+        platform: String(platform || 'unknown').slice(0, 20),
+        updatedAt: new Date().toISOString(),
+      });
+      prefs.pushDevices = devices.slice(0, 5);
+
+      await prisma.user.update({
+        where: { id: userId },
+        data: { notificationPrefs: prefs },
+      });
+
+      res.status(200).json({ success: true });
+    } catch {
+      res.status(500).json({ success: false, message: 'Failed to register device token.' });
+    }
+  }
 }
 
 export const authController = new AuthController();

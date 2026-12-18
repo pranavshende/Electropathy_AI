@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "ElectropathyAI",
+    "slug": "electropathy-ai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.electropathyai.clinical",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Unlock ElectropathyAI clinical workspace securely.",
+        "NSCameraUsageDescription": "Capture lab reports and prescriptions for patient charts."
+      }
+    },
+    "android": {
+      "package": "com.electropathyai.clinical",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
+  }
+}

@@ -11,6 +11,10 @@ import { User } from './types';
 import { LanguageProvider } from './i18n/LanguageContext';
 import { Language } from './i18n/translations';
 import { ShieldAlert, LogOut, RefreshCw } from 'lucide-react';
+import { hideNativeSplash, subscribeAppState } from './native/lifecycle';
+import { isBiometricUnlockEnabled, promptBiometricUnlock } from './native/biometrics';
+import { isNative } from './native/platform';
+import { initPushNotifications } from './native/push';
 
 const AdminPortal = lazy(() => import('./components/AdminPortal').then((m) => ({ default: m.AdminPortal })));
 const DoctorAiAssistantPage = lazy(() =>
@@ -112,7 +116,16 @@ export default function App() {
 
   useEffect(() => {
     const checkAuth = async () => {
+      await api.hydrateStorage();
       if (api.hasSessionTokens()) {
+        if (isNative() && isBiometricUnlockEnabled()) {
+          const verified = await promptBiometricUnlock();
+          if (!verified) {
+            setLoading(false);
+            void hideNativeSplash();
+            return;
+          }
+        }
         const cachedUser = api.getCachedUser();
         if (cachedUser && (cachedUser.role === 'doctor' || cachedUser.role === 'admin')) {
           setUser(cachedUser);
@@ -121,16 +134,57 @@ export default function App() {
             setIsAdminRoute(true);
           }
           setLoading(false);
+          void hideNativeSplash();
           await refreshMe();
           return;
         }
         await refreshMe();
       }
       setLoading(false);
+      void hideNativeSplash();
     };
 
     checkAuth();
   }, []);
+
+  useEffect(() => {
+    let backgroundedAt: number | null = null;
+    const unsubscribe = subscribeAppState(async (isActive) => {
+      if (!isActive) {
+        backgroundedAt = Date.now();
+        return;
+      }
+      if (
+        backgroundedAt &&
+        Date.now() - backgroundedAt > 5 * 60 * 1000 &&
+        user &&
+        isBiometricUnlockEnabled()
+      ) {
+        const verified = await promptBiometricUnlock('Re-verify identity to resume session');
+        if (!verified) {
+          setUser(null);
+        }
+      }
+      backgroundedAt = null;
+    });
+    return unsubscribe;
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    void initPushNotifications();
+    const onDeepLink = (e: Event) => {
+      const detail = (e as CustomEvent<{ consultationId?: string | null; tab?: DoctorNavTab }>).detail;
+      if (detail?.consultationId) {
+        setTargetConsultationId(detail.consultationId);
+        setActiveTab('consultations');
+      } else if (detail?.tab) {
+        setActiveTab(detail.tab);
+      }
+    };
+    window.addEventListener('electropathy:navigate-deep-link', onDeepLink);
+    return () => window.removeEventListener('electropathy:navigate-deep-link', onDeepLink);
+  }, [user]);
 
   useEffect(() => {
     if (!reconnecting) return;

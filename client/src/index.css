@@ -408,6 +408,7 @@ h3, h4, h5, h6 {
   border-bottom: 1px solid var(--border-light);
   width: 100%;
   box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .nav-capsule {
@@ -587,6 +588,11 @@ h3, h4, h5, h6 {
   .ai-split-layout {
     grid-template-columns: 1fr !important;
   }
+  .input-field,
+  select.input-field,
+  textarea.input-field {
+    font-size: 16px !important;
+  }
 }
 
 .mobile-bottom-bar {
@@ -628,4 +634,112 @@ h3, h4, h5, h6 {
   .hide-on-desktop {
     display: none !important;
   }
+}
+
+/* Mobile Bottom Sheet & Animations (Phase M2) */
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes backdropFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.mobile-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: backdropFadeIn 0.18s ease forwards;
+}
+
+.mobile-sheet-panel {
+  width: 100%;
+  max-height: 90vh;
+  background: var(--bg-surface);
+  border-radius: 16px;
+  border: 1px solid var(--border-light);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: sheetSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mobile-sheet-handle {
+  display: none;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-medium);
+  margin: 10px auto 2px;
+  flex-shrink: 0;
+}
+
+.mobile-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px 10px;
+  border-bottom: 1px solid var(--border-light);
+  flex-shrink: 0;
+}
+
+.mobile-sheet-body {
+  padding: 16px 18px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 640px) {
+  .mobile-sheet-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .mobile-sheet-panel {
+    max-width: 100% !important;
+    border-radius: 18px 18px 0 0;
+    border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .mobile-sheet-handle {
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-in,
+  .mobile-sheet-backdrop,
+  .mobile-sheet-panel,
+  .mic-listening-pulse {
+    animation: none !important;
+  }
+}
+
+/* Voice Dictation Pulse Ring (Phase M3) */
+@keyframes micPulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.48);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(220, 38, 38, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
+  }
+}
+
+.mic-listening-pulse {
+  animation: micPulseRing 1.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }

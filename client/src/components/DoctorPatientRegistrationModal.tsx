@@ -4,6 +4,7 @@ import { DoctorPatientProfile } from '../types';
 import { useTranslation } from '../i18n/LanguageContext';
 import { BiLabel, BilingualFormBar } from './BiLabel';
 import { BiInput } from './BiInput';
+import { notifySuccess } from '../native/haptics';
 import { COMMON_ALLERGY_CHIPS, COMMON_COMPLAINT_CHIPS, COMMON_CONDITION_CHIPS } from '../utils/transliteration';
 import { X, UserPlus, HeartPulse, ClipboardList, CheckCircle2, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
 
@@ -155,6 +156,7 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
       });
 
       if (res.success && res.patient) {
+        void notifySuccess();
         try {
           localStorage.setItem(`electropathy_patient_lang_${res.patient.id}`, patientPreferredLang);
         } catch {
@@ -173,30 +175,21 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
 
   return (
     <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(15, 23, 42, 0.55)',
-        backdropFilter: 'blur(4px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-        padding: '16px',
-      }}
+      className="mobile-sheet-backdrop"
+      style={{ zIndex: 1000 }}
+      onClick={onClose}
     >
       <div
+        className="mobile-sheet-panel theme-card"
+        onClick={(e) => e.stopPropagation()}
         style={{
-          backgroundColor: '#FFFFFF',
-          borderRadius: '20px',
-          width: '100%',
           maxWidth: '760px',
-          maxHeight: '90vh',
           overflowY: 'auto',
           boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)',
           padding: '24px',
         }}
       >
+        <div className="mobile-sheet-handle" aria-hidden="true" />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div

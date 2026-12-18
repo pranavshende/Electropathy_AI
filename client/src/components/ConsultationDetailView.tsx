@@ -28,7 +28,11 @@ import {
   RefreshCw,
   Copy,
   Check,
+  Share2,
 } from 'lucide-react';
+import { impactLight } from '../native/haptics';
+import { shareTextContent, shareHtmlDocument } from '../native/share';
+import { isNative } from '../native/platform';
 
 interface ConsultationDetailViewProps {
   consultation: ConsultationDetail;
@@ -755,9 +759,13 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
           <button
             key={tab.id}
             type="button"
-            onClick={() => setMobileTab(tab.id as any)}
+            onClick={() => {
+              void impactLight();
+              setMobileTab(tab.id as any);
+            }}
             style={{
               flex: 1,
+              minHeight: '42px',
               padding: '8px',
               borderRadius: '8px',
               border: '1px solid var(--border-medium)',
@@ -1217,18 +1225,13 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
           `Note: ${labels.notice}`,
         ].join('\n');
 
-        const openRegionalPrintView = () => {
-          const w = window.open('', '_blank', 'width=820,height=920');
-          if (!w) {
-            window.print();
-            return;
-          }
+        const buildRegionalHtml = (withAutoPrint: boolean) => {
           const esc = (s: string) =>
             String(s || '')
               .replace(/&/g, '&amp;')
               .replace(/</g, '&lt;')
               .replace(/>/g, '&gt;');
-          w.document.write(`<!doctype html>
+          return `<!doctype html>
 <html lang="${patientCopyLang}">
 <head>
   <meta charset="utf-8" />
@@ -1264,15 +1267,33 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
   </div>
   <div class="box"><strong>${esc(labels.followUp)}:</strong> ${esc(nextFollowUpText)}</div>
   <div class="notice">${esc(labels.notice)}</div>
-  <script>window.onload = () => { setTimeout(() => window.print(), 300); };</script>
+  ${withAutoPrint ? '<script>window.onload = () => { setTimeout(() => window.print(), 300); };</script>' : ''}
 </body>
-</html>`);
+</html>`;
+        };
+
+        const openRegionalPrintView = async () => {
+          if (isNative()) {
+            const shared = await shareHtmlDocument({
+              filename: `patient-copy-${reportData.patient.patientCode || 'visit'}.html`,
+              title: `${labels.title} - ${reportData.patient.fullName}`,
+              html: buildRegionalHtml(false),
+            });
+            if (shared) return;
+          }
+          const w = window.open('', '_blank', 'width=820,height=920');
+          if (!w) {
+            window.print();
+            return;
+          }
+          w.document.write(buildRegionalHtml(true));
           w.document.close();
         };
 
         return (
-          <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px' }}>
-            <div style={{ background: 'var(--bg-surface)', color: 'var(--text-main)', borderRadius: '16px', maxWidth: '720px', width: '100%', padding: '24px', maxHeight: '88vh', overflowY: 'auto' }}>
+          <div className="mobile-sheet-backdrop" style={{ zIndex: 1000 }} onClick={() => setReportData(null)}>
+            <div className="mobile-sheet-panel theme-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '720px', padding: '24px', overflowY: 'auto' }}>
+              <div className="mobile-sheet-handle" aria-hidden="true" />
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <img src="/logo-mark.png" alt="ElectropathyAI" style={{ width: '30px', height: '30px', borderRadius: '7px', objectFit: 'cover', backgroundColor: '#08142E' }} />
@@ -1388,17 +1409,22 @@ export const ConsultationDetailView: React.FC<ConsultationDetailViewProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        void navigator.clipboard?.writeText(patientPlainText);
-                        setCopiedPatientText(true);
-                        setTimeout(() => setCopiedPatientText(false), 2000);
+                      onClick={async () => {
+                        const result = await shareTextContent({
+                          title: `${labels.title} - ${reportData.patient.fullName}`,
+                          text: patientPlainText,
+                        });
+                        if (result === 'copied' || result === 'shared') {
+                          setCopiedPatientText(true);
+                          setTimeout(() => setCopiedPatientText(false), 2000);
+                        }
                       }}
                       style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '8px', border: '1px solid var(--border-medium)', background: 'var(--bg-elevated)', color: 'var(--text-main)', fontWeight: 700, cursor: 'pointer' }}
                     >
-                      {copiedPatientText ? <Check size={14} color="#059669" /> : <Copy size={14} />}
-                      {copiedPatientText ? tr('Copied!', 'कॉपी हो गया!', 'कॉपी झाले!') : tr('Copy Text', 'टेक्स्ट कॉपी करें', 'मजकूर कॉपी करा')}
+                      {copiedPatientText ? <Check size={14} color="#059669" /> : <Share2 size={14} />}
+                      {copiedPatientText ? tr('Shared / Copied!', 'साझा / कॉपी!', 'शेअर / कॉपी!') : tr('Share / Copy', 'साझा / कॉपी करें', 'शेअर / कॉपी करा')}
                     </button>
-                    <button type="button" onClick={openRegionalPrintView} className="btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 16px' }}>
+                    <button type="button" onClick={() => void openRegionalPrintView()} className="btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 16px' }}>
                       <Printer size={14} /> {tr('Print / Save Regional PDF', 'प्रिंट / क्षेत्रीय PDF सहेजें', 'प्रिंट / प्रादेशिक PDF जतन करा')}
                     </button>
                   </div>

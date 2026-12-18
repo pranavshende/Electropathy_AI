@@ -15,7 +15,14 @@ import {
   Mail,
   ShieldAlert,
   RefreshCw,
+  Fingerprint,
 } from 'lucide-react';
+import {
+  getBiometricAvailability,
+  isBiometricUnlockEnabled,
+  promptBiometricUnlock,
+  setBiometricUnlockEnabled,
+} from '../native/biometrics';
 
 interface LoginModalProps {
   onSuccess: (user: User) => void;
@@ -57,6 +64,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [biometricType, setBiometricType] = useState<'face' | 'fingerprint' | 'none'>('none');
+
+  useEffect(() => {
+    void getBiometricAvailability().then((res) => {
+      if (res.available) setBiometricType(res.biometryType);
+    });
+  }, []);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -153,6 +167,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     try {
       const res = await api.verify2fa(challengeToken, cleanOtp, trustDevice);
       if (res.success && res.user) {
+        if (trustDevice && biometricType !== 'none') {
+          await setBiometricUnlockEnabled(true);
+        }
         if (res.user.role === 'admin' && onAdminSuccess) {
           onAdminSuccess(res.user);
         } else {
@@ -615,6 +632,52 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 {loading ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
                 <span>{loading ? tr('Verifying...', 'सत्यापित हो रहा है...', 'पडताळणी सुरू आहे...') : tr('Continue to 2FA Verification', '2FA सत्यापन के लिए आगे बढ़ें', '2FA पडताळणीकडे पुढे जा')}</span>
               </button>
+
+              {biometricType !== 'none' && api.hasSessionTokens() && isBiometricUnlockEnabled() && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={async () => {
+                    setError(null);
+                    const ok = await promptBiometricUnlock();
+                    if (!ok) {
+                      setError(tr('Biometric verification failed. Please sign in with credentials.', 'बायोमेट्रिक सत्यापन विफल रहा।', 'बायोमेट्रिक पडताळणी अयशस्वी झाली.'));
+                      return;
+                    }
+                    setLoading(true);
+                    try {
+                      const me = await api.getMe();
+                      if (me.success && me.user) {
+                        if (me.user.role === 'admin' && onAdminSuccess) onAdminSuccess(me.user);
+                        else onSuccess(me.user);
+                      } else {
+                        setError(tr('Saved session expired. Please sign in with password.', 'सत्र समाप्त हो गया है। कृपया पासवर्ड से साइन इन करें।', 'सत्र कालबाह्य झाले आहे. कृपया पासवर्डसह साइन इन करा.'));
+                      }
+                    } finally {
+                      setLoading(false);
+                    }
+                  }}
+                  className="btn-secondary"
+                  style={{
+                    width: '100%',
+                    height: '42px',
+                    borderRadius: '10px',
+                    fontSize: '0.84rem',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                  }}
+                >
+                  <Fingerprint size={17} />
+                  <span>
+                    {biometricType === 'face'
+                      ? tr('Unlock with Face ID', 'Face ID से अनलॉक करें', 'Face ID ने अनलॉक करा')
+                      : tr('Unlock with Fingerprint', 'फिंगरप्रिंट से अनलॉक करें', 'फिंगरप्रिंटने अनलॉक करा')}
+                  </span>
+                </button>
+              )}
             </form>
           ) : (
             <form onSubmit={handleVerify2fa} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

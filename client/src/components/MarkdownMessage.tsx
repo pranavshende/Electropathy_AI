@@ -141,7 +141,7 @@ export const MarkdownMessage: React.FC<MarkdownMessageProps> = ({ content, isUse
             </blockquote>
           ),
           table: ({ children }) => (
-            <div style={{ overflowX: 'auto', margin: '10px 0' }}>
+            <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', maxWidth: '100%', margin: '10px 0' }}>
               <table style={{
                 width: '100%',
                 borderCollapse: 'collapse',

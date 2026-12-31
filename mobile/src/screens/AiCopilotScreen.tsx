@@ -26,6 +26,30 @@ interface ChatMsg {
   modeUsed?: string;
 }
 
+function coerceText(val: unknown): string {
+  return typeof val === 'string' ? val : '';
+}
+
+function extractAiReplyText(res: any): string {
+  if (!res) return 'No response received.';
+  const direct =
+    coerceText(res.answer).trim() ||
+    coerceText(res.response).trim() ||
+    coerceText(res.clinicalBrief).trim();
+  if (direct) return direct;
+
+  const msg = res.message;
+  if (typeof msg === 'string' && msg.trim()) return msg;
+  if (msg && typeof msg === 'object') {
+    const nested =
+      coerceText(msg.content).trim() ||
+      coerceText(msg.messageText).trim() ||
+      coerceText(msg.structuredPayload?.clinicalBrief).trim();
+    if (nested) return nested;
+  }
+  return 'No response received.';
+}
+
 export const AiCopilotScreen: React.FC = () => {
   const route = useRoute<any>();
   const { tokens } = useTheme();
@@ -79,9 +103,13 @@ export const AiCopilotScreen: React.FC = () => {
         if (conv.consultationId) setSelectedConsultationId(conv.consultationId);
         setMessages(
           conv.messages.map((m: any, idx: number) => ({
-            id: m.id || `m-${idx}`,
+            id: String(m.id || `m-${idx}`),
             role: m.senderRole === 'user' || m.role === 'user' ? 'user' : 'assistant',
-            text: m.messageText || m.content || m.text || '',
+            text:
+              coerceText(m.messageText) ||
+              coerceText(m.content) ||
+              coerceText(m.text) ||
+              coerceText(m.structuredPayload?.clinicalBrief),
           }))
         );
       }
@@ -109,9 +137,12 @@ export const AiCopilotScreen: React.FC = () => {
         if (res.success && Array.isArray(res.messages)) {
           setMessages(
             res.messages.map((m: any, idx: number) => ({
-              id: m.id || `cm-${idx}`,
+              id: String(m.id || `cm-${idx}`),
               role: m.senderRole === 'user' || m.role === 'user' ? 'user' : 'assistant',
-              text: m.messageText || m.content || '',
+              text:
+                coerceText(m.messageText) ||
+                coerceText(m.content) ||
+                coerceText(m.structuredPayload?.clinicalBrief),
             }))
           );
         }
@@ -151,10 +182,11 @@ export const AiCopilotScreen: React.FC = () => {
           : await api.askGeneralAi(q, ragMode, language, conversationId);
 
       if (res?.aiConversationId && !conversationId) setConversationId(res.aiConversationId);
-      const reply = res?.answer || res?.message || res?.response || 'No response received.';
+      const reply = extractAiReplyText(res);
+      const modeUsed = typeof res?.ragModeUsed === 'string' ? res.ragModeUsed : ragMode;
       setMessages((prev) => [
         ...prev,
-        { id: `a-${Date.now()}`, role: 'assistant', text: reply, modeUsed: res?.ragModeUsed || ragMode },
+        { id: `a-${Date.now()}`, role: 'assistant', text: reply, modeUsed },
       ]);
       void loadThreads();
     } catch {

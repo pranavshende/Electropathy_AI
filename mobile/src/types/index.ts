@@ -22,6 +22,10 @@ export interface User {
   role: UserRole;
   accountStatus?: string;
   isActive?: boolean;
+  notificationPrefs?: {
+    followUpReminders?: boolean;
+    pendingReferenceAlerts?: boolean;
+  } | null;
   doctorProfile?: DoctorProfileSummary | null;
 }
 
@@ -49,6 +53,17 @@ export interface DoctorPatientSummary {
   phone?: string;
   city?: string;
   isArchived?: boolean;
+  lastConsultationAt?: string;
+  nextFollowUpAt?: string;
+  allergyCount?: number;
+  reportCount?: number;
+  latestVitals?: {
+    bloodPressureSys?: number;
+    bloodPressureDia?: number;
+    heartRate?: number;
+    temperatureC?: number;
+    spo2?: number;
+  } | null;
 }
 
 export interface DoctorDashboardData {
@@ -56,6 +71,8 @@ export interface DoctorDashboardData {
     totalPatients: number;
     todayConsultations?: number;
     overdueFollowUps?: number;
+    pendingFollowUps?: number;
+    draftConsultations?: number;
     activeAiThreads?: number;
   };
   recentPatients: DoctorPatientSummary[];
@@ -63,4 +80,40 @@ export interface DoctorDashboardData {
   upcomingFollowUps: any[];
   unreadNotifications: any[];
   recentAiConversations: any[];
+}
+
+export interface AdminOverviewData {
+  users: {
+    total: number;
+    active: number;
+    inactive: number;
+    decommissionedPatients: number;
+    newLast7Days: number;
+  };
+  doctors: {
+    total: number;
+    verified: number;
+    pending: number;
+  };
+  patients: {
+    totalRecords: number;
+  };
+  consultations: {
+    total: number;
+  };
+  knowledgeBase: {
+    totalDocuments: number;
+    approved: number;
+    awaitingReview: number;
+    archived: number;
+    totalChunks: number;
+  };
+  recentActivities: Array<{
+    id: string;
+    actorRole?: string;
+    action: string;
+    maskedSummary?: string | null;
+    createdAt: string;
+    admin?: { fullName?: string; email?: string; role?: string } | null;
+  }>;
 }

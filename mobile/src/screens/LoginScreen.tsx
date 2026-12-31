@@ -48,6 +48,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
   }, []);
 
   const handleLogin = async () => {
+    if (loading) return;
     if (!identifier.trim() || !password) {
       setError(tr('Enter email/mobile and password.', 'ईमेल/मोबाइल और पासवर्ड दर्ज करें।', 'ईमेल/मोबाइल आणि पासवर्ड टाका.'));
       return;
@@ -76,6 +77,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
   };
 
   const handleVerifyOtp = async () => {
+    if (loading) return;
     if (!/^\d{6}$/.test(otp.trim())) {
       setError('Enter the 6-digit 2FA OTP.');
       return;
@@ -101,6 +103,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
   };
 
   const handleBiometricUnlock = async () => {
+    if (loading) return;
     const ok = await promptBiometric();
     if (!ok) return;
     setLoading(true);
@@ -109,8 +112,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
       if (me.success && me.user) {
         onAuthenticated(me.user);
       } else {
-        setError('Saved session expired. Sign in with credentials.');
+        setError(me.message || 'Saved session expired. Sign in with credentials.');
       }
+    } catch {
+      setError('Unable to reach server. Check your internet connection.');
     } finally {
       setLoading(false);
     }
@@ -202,6 +207,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
                 {canBiometric && (
                   <Pressable
                     onPress={handleBiometricUnlock}
+                    disabled={loading}
                     style={[styles.secondaryBtn, { borderColor: tokens.borderMedium }]}
                   >
                     <Text style={{ color: tokens.primary, fontWeight: '700', fontSize: 14 }}>

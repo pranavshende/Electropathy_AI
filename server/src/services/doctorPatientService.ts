@@ -446,7 +446,7 @@ export class DoctorPatientService {
       });
 
       return patient;
-        });
+        }, { maxWait: 10000, timeout: 30000 });
         break;
       } catch (err: any) {
         const isCodeCollision =

@@ -434,13 +434,17 @@ export class RagService {
       byId.set(row.id, entry);
     });
 
+    const lowerQuery = query.toLowerCase();
+    const isInvestigationIntent = /\b(cbc|esr|crp|ultrasound|usg|x-?ray|mri|ct\s*scan|hba1c|lft|rft|tsh|urinalysis|biopsy|panel|workup|criteria|lab|labs|investigation|investigations|blood\s*test)\b/i.test(lowerQuery);
+    const isSafetyIntent = /\b(contraindicat|red\s*flag|emergency|chest\s*pain|spo2|pregnant|pregnancy|bleeding|hemorrhag|allergy|interaction|avoid)\b/i.test(lowerQuery);
+
     const collectionBoost: Record<string, number> = {
-      emergency_red_flags: 1.06,
-      contraindications_interactions: 1.04,
+      emergency_red_flags: isSafetyIntent ? 1.14 : 1.06,
+      contraindications_interactions: isSafetyIntent ? 1.12 : 1.04,
       clinical_guidelines: 1.02,
-      diagnostic_criteria: 1.02,
+      diagnostic_criteria: isInvestigationIntent ? 1.1 : 1.02,
       diseases_conditions: 1.01,
-      medical_investigations: 1.01,
+      medical_investigations: isInvestigationIntent ? 1.14 : 1.01,
       symptoms_findings: 1.0,
       electropathy_literature: 1.0,
     };

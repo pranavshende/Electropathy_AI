@@ -10,6 +10,7 @@ import { stage4DiseaseStateResolverService } from './stage4DiseaseStateResolverS
 import { stage5ConvergenceEngine } from './stage5ConvergenceEngine.js';
 import { stage6ProtocolOptimizerService } from './stage6ProtocolOptimizerService.js';
 import { documentAnalysisService } from './documentAnalysisService.js';
+import { knowledgeGraphService } from './knowledgeGraphService.js';
 
 export interface StructuredDifferentialItem {
   conditionName: string;
@@ -568,10 +569,15 @@ export class ClinicalCopilotService {
     const sparseInput = wordCount < 5 && !consultation.chiefComplaint && !latestVitals;
 
     const langLabel = getLangInstruction(lang);
-    const safetyBannerWarnings = [
-      ...emergencyAlerts,
-      ...(assessment.safetyGate.warnings || []),
-    ];
+    const candidateCodes = (dualProtocol.optionA?.bottles || []).flatMap((b: any) => [
+      ...(b.remedies || []).map((r: any) => r.code),
+      ...(b.electricity?.code ? [b.electricity.code] : []),
+    ]);
+    const dbContraindications = await knowledgeGraphService.getRelevantContraindications(candidateCodes).catch(() => []);
+    const dbSafetyNotes = dbContraindications.map((r: any) => `[${r.code}] ${r.triggerSummary}`);
+    const safetyBannerWarnings = Array.from(
+      new Set([...emergencyAlerts, ...(assessment.safetyGate.warnings || []), ...dbSafetyNotes])
+    );
     const toneInstruction =
       qualityPrefs.detailLevel === 'concise'
         ? 'Keep clinicalBrief concise (2–3 sentences).'

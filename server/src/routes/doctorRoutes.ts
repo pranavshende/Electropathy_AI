@@ -7,6 +7,7 @@ import { patientProfileController } from '../controllers/patientProfileControlle
 import { doctorPatientController } from '../controllers/doctorPatientController.js';
 import { consultationController } from '../controllers/consultationController.js';
 import { clinicalCopilotController } from '../controllers/clinicalCopilotController.js';
+import { knowledgeGraphService } from '../services/knowledgeGraphService.js';
 
 const ALLOWED_DOC_MIMES = new Set([
   'application/pdf',
@@ -165,6 +166,14 @@ router.post('/knowledge/:docId/verify', (req, res) => clinicalCopilotController.
 router.post('/protocol/evaluate', (req, res) => adminController.evaluateProtocol(req, res));
 router.get('/protocol/matrix', (req, res) => adminController.getMappingMatrix(req, res));
 router.get('/protocol/dual-table-stats', (req, res) => adminController.getDualTableStats(req, res));
+router.get('/protocol/knowledge-graph-stats', async (_req, res) => {
+  try {
+    const stats = await knowledgeGraphService.getStats();
+    res.json({ success: true, stats });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message || 'Failed to fetch knowledge graph stats.' });
+  }
+});
 
 // Legacy Patient Profiles (requireDoctor per ADMIN-05)
 const retiredPatientProfileHandler = (_req: any, res: any) => {

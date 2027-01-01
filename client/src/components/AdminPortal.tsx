@@ -1358,7 +1358,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onBackToApp }) => {
                   ))}
                 </select>
                 <label style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '10px 14px', borderRadius: '10px', background: '#157A8C', color: '#FFF', fontWeight: 700, fontSize: '0.82rem', cursor: uploadingRef ? 'wait' : 'pointer' }}>
-                  <Upload size={15} /> {uploadingRef ? tr('Uploading...', 'अपलोड हो रहा है...', 'अपलोड होत आहे...') : tr('Upload Reference', 'संदर्भ अपलोड करें', 'संदर्भ अपलोड करा')}
+                  {uploadingRef ? <RefreshCw size={15} className="animate-spin" /> : <Upload size={15} />} {uploadingRef ? tr('Uploading...', 'अपलोड हो रहा है...', 'अपलोड होत आहे...') : tr('Upload Reference', 'संदर्भ अपलोड करें', 'संदर्भ अपलोड करा')}
                   <input type="file" accept=".json,.csv,.xlsx,.xls,.txt" onChange={handleUploadReference} disabled={uploadingRef} style={{ display: 'none' }} />
                 </label>
               </div>

@@ -5,6 +5,7 @@ import { ClinicalSidebar, DoctorNavTab, DoctorProfileSection } from './component
 import { DoctorDashboard } from './components/DoctorDashboard';
 import { MedicalDisclaimer } from './components/MedicalDisclaimer';
 import { ServiceStatusBar } from './components/ServiceStatusBar';
+import { LoadingSpinner } from './components/LoadingSpinner';
 import { ThemeProvider } from './components/ThemeContext';
 import { api } from './services/api';
 import { User } from './types';
@@ -200,7 +201,7 @@ export default function App() {
           alt="Electropathy AI"
           style={{ width: '96px', height: '91px', padding: '6px', borderRadius: '18px', objectFit: 'contain', backgroundColor: '#08142E', boxShadow: '0 8px 24px rgba(8, 20, 46, 0.16)' }}
         />
-        <div className="font-editorial" style={{ color: 'var(--primary)', fontWeight: 600, fontSize: '1.05rem' }}>{loadingMsg}</div>
+        <LoadingSpinner size={28} label={loadingMsg} />
       </div>
     );
   }
@@ -212,7 +213,7 @@ export default function App() {
     <ThemeProvider>
       <LanguageProvider initialLang={currentLang as Language} onLanguageChanged={(lang) => setCurrentLang(lang)}>
         {isAdminRoute || user?.role === 'admin' ? (
-          <Suspense fallback={<div style={{ padding: 28, color: '#0B2D3E', fontWeight: 600 }}>Loading Admin Dashboard...</div>}>
+          <Suspense fallback={<LoadingSpinner centered minHeight="60vh" size={32} label="Loading Admin Dashboard..." />}>
             <AdminPortal onBackToApp={handleExitAdmin} />
           </Suspense>
         ) : !user && reconnecting ? (
@@ -392,7 +393,7 @@ export default function App() {
                   </div>
                 </header>
                 <main style={{ flex: 1, padding: '20px' }}>
-                  <Suspense fallback={<div style={{ padding: 28, color: '#0B2D3E', fontWeight: 600 }}>Loading section...</div>}>
+                  <Suspense fallback={<LoadingSpinner centered minHeight="40vh" size={30} label="Loading section..." />}>
                     {activeTab === 'overview' && (
                       <DoctorDashboard
                         user={user}

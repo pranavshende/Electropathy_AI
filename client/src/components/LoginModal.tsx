@@ -515,7 +515,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 />
               </div>
               <button type="submit" disabled={loading} className="btn-primary" style={{ width: '100%', height: '40px', borderRadius: '10px', fontSize: '0.88rem', fontWeight: 700 }}>
-                {loading ? 'Updating Password...' : 'Save New Password'}
+                {loading ? <Loader2 size={16} className="animate-spin" /> : null}
+                <span>{loading ? 'Updating Password...' : 'Save New Password'}</span>
               </button>
               <button type="button" onClick={() => resetToCredentials()} style={{ background: 'none', border: 'none', color: '#64748B', fontSize: '0.78rem', cursor: 'pointer' }}>
                 ← Back to Sign In

@@ -7,6 +7,7 @@ import { ClinicalCopilotPanel } from './ClinicalCopilotPanel';
 import { DoctorDashboardData, ConsultationDetail, DoctorPatientSummary, User } from '../types';
 import { DoctorNavTab } from './ClinicalSidebar';
 import { useTranslation } from '../i18n/LanguageContext';
+import { LoadingSpinner } from './LoadingSpinner';
 import { useVoiceInput } from '../utils/useVoiceInput';
 import { COMMON_COMPLAINT_CHIPS } from '../utils/transliteration';
 import {
@@ -214,18 +215,18 @@ export const DoctorDashboard: React.FC<DoctorDashboardProps> = ({
         }}
       >
         {[
-          { label: tr('Total active patients', 'कुल सक्रिय रोगी', 'एकूण सक्रिय रुग्ण'), value: loading ? '—' : data?.kpis?.totalPatients ?? 0, onClick: () => onNavigateTab('patients') },
-          { label: tr("Today's consultations", 'आज के परामर्श', 'आजची सल्लामसलत'), value: loading ? '—' : data?.kpis?.todaysConsultations ?? 0, onClick: () => onNavigateTab('consultations') },
-          { label: tr('Pending follow-ups', 'लंबित फॉलो-अप', 'प्रलंबित फॉलो-अप'), value: loading ? '—' : data?.kpis?.upcomingFollowUps ?? 0, onClick: () => onNavigateTab('appointments') },
+          { label: tr('Total active patients', 'कुल सक्रिय रोगी', 'एकूण सक्रिय रुग्ण'), value: loading ? <LoadingSpinner inline size={16} /> : data?.kpis?.totalPatients ?? 0, onClick: () => onNavigateTab('patients') },
+          { label: tr("Today's consultations", 'आज के परामर्श', 'आजची सल्लामसलत'), value: loading ? <LoadingSpinner inline size={16} /> : data?.kpis?.todaysConsultations ?? 0, onClick: () => onNavigateTab('consultations') },
+          { label: tr('Pending follow-ups', 'लंबित फॉलो-अप', 'प्रलंबित फॉलो-अप'), value: loading ? <LoadingSpinner inline size={16} /> : data?.kpis?.upcomingFollowUps ?? 0, onClick: () => onNavigateTab('appointments') },
           user.doctorProfile?.canVerifyReferences
             ? {
                 label: tr('Reference reviews', 'संदर्भ समीक्षाएं', 'संदर्भ पुनरावलोकन'),
-                value: loading ? '—' : data?.kpis?.pendingLibraryReviews ?? 0,
+                value: loading ? <LoadingSpinner inline size={16} /> : data?.kpis?.pendingLibraryReviews ?? 0,
                 onClick: () => onNavigateTab('library'),
               }
             : {
                 label: tr('Draft consultations', 'ड्राफ्ट परामर्श', 'मसुदा सल्लामसलत'),
-                value: loading ? '—' : data?.kpis?.pendingDrafts ?? 0,
+                value: loading ? <LoadingSpinner inline size={16} /> : data?.kpis?.pendingDrafts ?? 0,
                 onClick: () => onNavigateTab('consultations'),
               },
         ].map((card, i) => (

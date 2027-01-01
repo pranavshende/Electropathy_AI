@@ -1193,7 +1193,7 @@ export const PatientClinicalProfile: React.FC<PatientClinicalProfileProps> = ({
               </select>
               <input className="input-field" placeholder={tr('Notes (optional)', 'नोट्स (वैकल्पिक)', 'नोंदी (ऐच्छिक)')} value={docNotes} onChange={(e) => setDocNotes(e.target.value)} style={{ flex: 1, minWidth: '160px' }} />
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 14px', borderRadius: '10px', background: '#157A8C', color: '#FFFFFF', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}>
-                <Upload size={14} /> {uploadingDoc ? tr('Uploading...', 'अपलोड हो रहा है...', 'अपलोड होत आहे...') : tr('Upload PDF / Image', 'PDF / इमेज अपलोड करें', 'PDF / इमेज अपलोड करा')}
+                {uploadingDoc ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} {uploadingDoc ? tr('Uploading...', 'अपलोड हो रहा है...', 'अपलोड होत आहे...') : tr('Upload PDF / Image', 'PDF / इमेज अपलोड करें', 'PDF / इमेज अपलोड करा')}
                 <input type="file" accept=".pdf,image/png,image/jpeg,image/webp" onChange={handleFileUpload} disabled={uploadingDoc} style={{ display: 'none' }} />
               </label>
             </div>

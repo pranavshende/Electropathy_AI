@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { useTranslation } from '../i18n/LanguageContext';
+import { LoadingSpinner } from './LoadingSpinner';
 import { CheckCircle2, XCircle, Database, RefreshCw, Loader2 } from 'lucide-react';
 
 export const DoctorKnowledgeVerifyView: React.FC = () => {
@@ -101,9 +102,11 @@ export const DoctorKnowledgeVerifyView: React.FC = () => {
       )}
 
       {loading ? (
-        <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-          {tr('Loading submitted references...', 'प्रस्तुत संदर्भ लोड हो रहे हैं...', 'सादर केलेले संदर्भ लोड होत आहेत...')}
-        </div>
+        <LoadingSpinner
+          centered
+          size={28}
+          label={tr('Loading submitted references...', 'प्रस्तुत संदर्भ लोड हो रहे हैं...', 'सादर केलेले संदर्भ लोड होत आहेत...')}
+        />
       ) : documents.length === 0 ? (
         <div className="theme-card" style={{ background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-light)', padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
           {tr('All submitted medical references have been reviewed.', 'सभी प्रस्तुत चिकित्सा संदर्भों की समीक्षा पूरी हो चुकी है।', 'सर्व सादर केलेल्या वैद्यकीय संदर्भांचे पुनरावलोकन पूर्ण झाले आहे.')}

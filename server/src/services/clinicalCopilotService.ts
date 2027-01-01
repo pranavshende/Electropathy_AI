@@ -77,7 +77,7 @@ const RED_FLAG_PATTERNS: Array<{
   alert: Record<'en' | 'hi' | 'mr', string>;
 }> = [
   {
-    pattern: /\b(chest pain|angina|crushing pain|radiating.*arm|jaw pain)\b|छाती\s*में\s*दर्द|सीने\s*में\s*दर्द|छातीत\s*दुखणे|छातीत\s*वेदना/i,
+    pattern: /\b(chest pain|chest pressure|pressure in (?:the )?(?:center of )?chest|chest discomfort|angina|crushing pain|(?:radiating|spreading).*?(?:left arm|arm|jaw|back)|jaw pain|diaphoresis|cold sweat(?:s|ing)?)\b|छाती\s*में\s*दर्द|सीने\s*में\s*दर्द|छातीत\s*दुखणे|छातीत\s*वेदना/i,
     alert: {
       en: 'URGENT RED FLAG: Possible acute coronary syndrome / cardiopulmonary emergency.',
       hi: 'तत्काल आपातकालीन चेतावनी: संभावित तीव्र कोरोनरी सिंड्रोम / हृदय-फुफ्फुसीय आपातकाल।',

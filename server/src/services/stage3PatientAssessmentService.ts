@@ -101,7 +101,7 @@ class Stage3PatientAssessmentService {
   private emergencyRedFlags = [
     {
       category: 'Cardiac / Acute Coronary',
-      regex: /\b(crushing chest pain|chest pressure|chest pain radiating|left arm pain|diaphoresis|heart attack)\b/i,
+      regex: /\b(crushing chest pain|chest pressure|pressure in (?:the )?(?:center of )?chest|chest pain radiating|(?:radiating|spreading).*?(?:left arm|arm|jaw)|left arm pain|diaphoresis|cold sweat(?:s|ing)?|heart attack)\b/i,
       action: 'Immediate Emergency Cardiology Referral (Call 108/112). Rule out Acute Myocardial Infarction.',
       requiresReferral: true
     },

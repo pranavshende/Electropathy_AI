@@ -9,7 +9,7 @@ import { X, UserPlus, HeartPulse, ClipboardList, CheckCircle2, Loader2, ChevronD
 
 interface DoctorPatientRegistrationModalProps {
   onClose: () => void;
-  onRegistered: (patient: DoctorPatientProfile) => void;
+  onRegistered: (patient: DoctorPatientProfile, startIntake?: boolean) => void;
 }
 
 export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationModalProps> = ({
@@ -18,6 +18,7 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
 }) => {
   const { tr } = useTranslation();
   const [submitting, setSubmitting] = useState(false);
+  const [startIntakeAfterSave, setStartIntakeAfterSave] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Collapsible sections (non-mandatory fields never block registration)
@@ -160,7 +161,7 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
         } catch {
           // Ignore storage error
         }
-        onRegistered(res.patient);
+        onRegistered(res.patient, startIntakeAfterSave);
       } else {
         setError(res.message || 'Failed to register patient.');
       }
@@ -634,6 +635,20 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
             <button
               type="submit"
               disabled={submitting}
+              onClick={() => setStartIntakeAfterSave(false)}
+              className="btn-secondary"
+              style={{
+                padding: '9px 16px',
+                cursor: 'pointer',
+                fontWeight: 600,
+              }}
+            >
+              {tr('Save Only', 'केवल सहेजें', 'फक्त जतन करा')}
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              onClick={() => setStartIntakeAfterSave(true)}
               className="btn-primary"
               style={{
                 padding: '9px 20px',
@@ -643,7 +658,11 @@ export const DoctorPatientRegistrationModal: React.FC<DoctorPatientRegistrationM
               }}
             >
               {submitting ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-              <span>{submitting ? tr('Registering...', 'पंजीकरण हो रहा है...', 'नोंदणी होत आहे...') : tr('Save Patient Record', 'रोगी रिकॉर्ड सहेजें', 'रुग्ण नोंद जतन करा')}</span>
+              <span>
+                {submitting
+                  ? tr('Registering...', 'पंजीकरण हो रहा है...', 'नोंदणी होत आहे...')
+                  : tr('Save & Start AI Intake', 'सहेजें व AI इनटेक शुरू करें', 'जतन करा व AI इनटेक सुरू करा')}
+              </span>
             </button>
           </div>
         </form>

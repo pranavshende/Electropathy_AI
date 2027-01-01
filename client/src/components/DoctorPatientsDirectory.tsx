@@ -465,8 +465,15 @@ export const DoctorPatientsDirectory: React.FC<DoctorPatientsDirectoryProps> = (
       {showRegisterModal && (
         <DoctorPatientRegistrationModal
           onClose={() => setShowRegisterModal(false)}
-          onRegistered={(patient) => {
+          onRegistered={async (patient, startIntake) => {
             setShowRegisterModal(false);
+            if (startIntake && onAskAiAboutPatient) {
+              const consultRes = await api.startConsultation(patient.id, { status: 'in_progress' }).catch(() => null);
+              if (consultRes?.success && consultRes.consultation?.id) {
+                onAskAiAboutPatient(patient.id, consultRes.consultation.id);
+                return;
+              }
+            }
             setJustRegistered(true);
             setSelectedProfile(patient);
           }}

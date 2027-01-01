@@ -11,6 +11,7 @@ import { stage5ConvergenceEngine } from './stage5ConvergenceEngine.js';
 import { stage6ProtocolOptimizerService } from './stage6ProtocolOptimizerService.js';
 import { documentAnalysisService } from './documentAnalysisService.js';
 import { knowledgeGraphService } from './knowledgeGraphService.js';
+import { hasNonNegatedMatch } from '../utils/clinicalNegation.js';
 
 export interface StructuredDifferentialItem {
   conditionName: string;
@@ -40,9 +41,25 @@ export interface TenPartTreatmentDraft {
 }
 
 export interface ExtractedClinicalFact {
-  entityType: 'symptom' | 'medical_history' | 'medication' | 'allergy' | 'vital_observation';
+  entityType:
+    | 'symptom'
+    | 'medical_history'
+    | 'medication'
+    | 'allergy'
+    | 'vital_observation'
+    | 'demographics'
+    | 'chief_complaint'
+    | 'lifestyle';
   extractedData: Record<string, any>;
   originalStatement: string;
+}
+
+export interface IntakeSlotStatus {
+  key: 'demographics' | 'chiefComplaint' | 'symptoms' | 'vitals' | 'allergies' | 'medicalHistory' | 'medications' | 'lifestyle';
+  label: string;
+  status: 'confirmed' | 'pending_autofill' | 'missing';
+  critical: boolean;
+  summary: string | null;
 }
 
 interface CopilotStructuredOutput {
@@ -124,7 +141,7 @@ function stripPercentageScores(text: string): string {
 function detectEmergencyAlerts(text: string, latestVitals?: any, lang: CopilotLang = 'en'): string[] {
   const alerts: string[] = [];
   for (const rule of RED_FLAG_PATTERNS) {
-    if (rule.pattern.test(text)) {
+    if (hasNonNegatedMatch(text, rule.pattern)) {
       alerts.push(rule.alert[lang] || rule.alert.en);
     }
   }
@@ -156,7 +173,37 @@ function ruleBasedFactExtract(query: string): ExtractedClinicalFact[] {
   const lower = query.toLowerCase();
 
   const allergyMatch = query.match(/(?:allergic to|allergy to)\s+([a-zA-Z0-9\s-]{2,40})/i);
-  if (allergyMatch?.[1]) {
+  // Demographics (age / gender)
+  const ageGenderMatch = query.match(/\b(\d{1,3})\s*(?:yo|y\/o|yrs?|years?\s*old|वर्षीय|वर्षांचा|वर्षांची)?\s*(male|female|man|woman|boy|girl|पुरुष|महिला|स्त्री)\b/i);
+  const ageOnlyMatch = !ageGenderMatch ? query.match(/\bage\s*[:=]?\s*(\d{1,3})\b|\b(\d{1,3})\s*(?:years?\s*old|yrs?|yo)\b/i) : null;
+  if (ageGenderMatch) {
+    const gRaw = ageGenderMatch[2]!.toLowerCase();
+    const gender = /female|woman|girl|महिला|स्त्री/.test(gRaw) ? 'female' : 'male';
+    facts.push({
+      entityType: 'demographics',
+      extractedData: { age: parseInt(ageGenderMatch[1]!, 10), gender },
+      originalStatement: ageGenderMatch[0],
+    });
+  } else if (ageOnlyMatch) {
+    const parsedAge = parseInt(ageOnlyMatch[1] || ageOnlyMatch[2] || '0', 10);
+    if (parsedAge > 0 && parsedAge <= 120) {
+      facts.push({
+        entityType: 'demographics',
+        extractedData: { age: parsedAge },
+        originalStatement: ageOnlyMatch[0],
+      });
+    }
+  }
+
+  // Allergies (including explicit No Known Allergies)
+  const noAllergyMatch = query.match(/\b(?:no known allerg(?:y|ies)|nka|nkda|no allerg(?:y|ies))\b|एलर्जी नहीं|कोणतीही अ‍ॅलर्जी नाही/i);
+  if (noAllergyMatch) {
+    facts.push({
+      entityType: 'allergy',
+      extractedData: { allergen: 'No Known Allergies', severity: 'mild' },
+      originalStatement: noAllergyMatch[0],
+    });
+  } else if (allergyMatch?.[1]) {
     facts.push({
       entityType: 'allergy',
       extractedData: { allergen: allergyMatch[1].trim(), severity: 'moderate' },
@@ -164,16 +211,36 @@ function ruleBasedFactExtract(query: string): ExtractedClinicalFact[] {
     });
   }
 
-  const bpMatch = query.match(/\bBP\s*[:=]?\s*(\d{2,3})\s*\/\s*(\d{2,3})\b/i);
+  // Vitals (BP, HR, Temp, SpO2, Height, Weight)
+  const vitalData: Record<string, number> = {};
+  const bpMatch = query.match(/\b(?:bp|बीपी)\s*[:=]?\s*(\d{2,3})\s*\/\s*(\d{2,3})\b/i);
   if (bpMatch?.[1] && bpMatch?.[2]) {
+    vitalData.bloodPressureSys = parseInt(bpMatch[1], 10);
+    vitalData.bloodPressureDia = parseInt(bpMatch[2], 10);
+  }
+  const hrMatch = query.match(/\b(?:hr|pulse|heart\s*rate|नाडी)\s*[:=]?\s*(\d{2,3})\b/i);
+  if (hrMatch?.[1]) vitalData.heartRate = parseInt(hrMatch[1], 10);
+  const spo2Match = query.match(/\b(?:spo2|oxygen|o2)\s*[:=]?\s*(\d{2,3})\s*%?/i);
+  if (spo2Match?.[1]) vitalData.spo2 = parseInt(spo2Match[1], 10);
+  const tempCMatch = query.match(/\b(?:temp|temperature|तापमान)\s*[:=]?\s*(\d{2}(?:\.\d)?)\s*(?:c|°c)?\b/i);
+  if (tempCMatch?.[1]) {
+    const tVal = parseFloat(tempCMatch[1]);
+    vitalData.temperatureC = tVal > 45 ? Number((((tVal - 32) * 5) / 9).toFixed(1)) : tVal;
+  }
+  const wtMatch = query.match(/\b(?:wt|weight|वजन)\s*[:=]?\s*(\d{2,3}(?:\.\d)?)\s*(?:kg|किलो)?\b/i);
+  if (wtMatch?.[1]) vitalData.weightKg = parseFloat(wtMatch[1]);
+  const htMatch = query.match(/\b(?:ht|height|उंची|ऊंचाई)\s*[:=]?\s*(\d{3})\s*(?:cm|सेमी)?\b/i);
+  if (htMatch?.[1]) vitalData.heightCm = parseFloat(htMatch[1]);
+  if (Object.keys(vitalData).length > 0) {
     facts.push({
       entityType: 'vital_observation',
-      extractedData: { bloodPressureSys: parseInt(bpMatch[1], 10), bloodPressureDia: parseInt(bpMatch[2], 10) },
-      originalStatement: bpMatch[0],
+      extractedData: vitalData,
+      originalStatement: query.slice(0, 180),
     });
   }
 
-  const medMatch = query.match(/(?:taking|on|prescribed)\s+([A-Z][a-zA-Z0-9-]{2,30}(?:\s+\d+\s*mg)?)/);
+  // Medications
+  const medMatch = query.match(/(?:taking|on|prescribed)\s+([A-Z][a-zA-Z0-9-]{2,30}(?:\s+\d+\s*(?:mg|mcg|g|ml))?(?:\s+(?:od|bd|tds|hs|daily))?)/);
   if (medMatch?.[1]) {
     facts.push({
       entityType: 'medication',
@@ -182,16 +249,52 @@ function ruleBasedFactExtract(query: string): ExtractedClinicalFact[] {
     });
   }
 
-  const knownSymptomTerms = ['fever', 'headache', 'cough', 'pain', 'swelling', 'fatigue', 'acidity', 'constipation', 'dizziness', 'rash'];
+  // Medical History
+  const histMatch = query.match(/\b(diabetes|diabetic|hypertension|thyroid|asthma|copd|ckd|gastritis|migraine|मधुमेह|शुगर|उच्च रक्तदाब)\b/i);
+  if (histMatch?.[1] && /history|known|since|yrs?|years?|ago|suffering|मधुमेह|शुगर|रक्तदाब|आहे|है/i.test(query)) {
+    facts.push({
+      entityType: 'medical_history',
+      extractedData: { condition: histMatch[1].trim(), status: 'current' },
+      originalStatement: query.slice(0, 180),
+    });
+  }
+
+  // Duration & Severity hints for symptoms
+  const durMatch = query.match(/\b(\d+\s*(?:days?|weeks?|months?|years?|hrs?|hours?))\b|(\d+\s*(?:दिन|दिवस|हफ्ते|आठवडे|महीने|महिने))/i);
+  const sevMatch = query.match(/\b(mild|moderate|severe|सौम्य|मध्यम|तीव्र|गंभीर)\b/i);
+
+  const knownSymptomTerms = [
+    'fever', 'headache', 'cough', 'pain', 'swelling', 'fatigue', 'acidity', 'constipation', 'dizziness', 'rash',
+    'burning', 'bloating', 'nausea', 'vomiting', 'breathlessness', 'बुखार', 'ताप', 'सिरदर्द', 'डोकेदुखी', 'खांसी', 'खोकला', 'दर्द', 'जळजळ', 'जलन', 'कब्ज',
+  ];
   for (const term of knownSymptomTerms) {
     if (lower.includes(term)) {
       facts.push({
         entityType: 'symptom',
-        extractedData: { symptom: term.charAt(0).toUpperCase() + term.slice(1) },
-        originalStatement: query,
+        extractedData: {
+          symptom: term.charAt(0).toUpperCase() + term.slice(1),
+          ...(durMatch ? { duration: durMatch[0].trim() } : {}),
+          ...(sevMatch ? { severity: /severe|तीव्र|गंभीर/i.test(sevMatch[0]) ? 'severe' : /moderate|मध्यम/i.test(sevMatch[0]) ? 'moderate' : 'mild' } : {}),
+        },
+        originalStatement: query.slice(0, 220),
       });
       break;
     }
+  }
+
+  // Lifestyle clues
+  const lifestyleData: Record<string, string> = {};
+  if (/veg|vegetarian|non-veg|spicy|oily|irregular meal/i.test(query)) lifestyleData.diet = query.slice(0, 120);
+  if (/insomnia|poor sleep|\d+\s*hrs?\s*sleep|sleep/i.test(query)) lifestyleData.sleep = query.slice(0, 120);
+  if (/smok|alcohol|tobacco|tea|coffee/i.test(query)) lifestyleData.substanceUse = query.slice(0, 120);
+  if (/stress|anxiety|tension|workload/i.test(query)) lifestyleData.stressFactors = query.slice(0, 120);
+  if (/sedentary|exercise|walk|gym|active/i.test(query)) lifestyleData.physicalActivity = query.slice(0, 120);
+  if (Object.keys(lifestyleData).length > 0) {
+    facts.push({
+      entityType: 'lifestyle',
+      extractedData: lifestyleData,
+      originalStatement: query.slice(0, 180),
+    });
   }
 
   return facts;
@@ -721,16 +824,30 @@ JSON_SCHEMA:{"clinicalReasoning":str,"clinicalBrief":str,"needsMoreInfo":bool,"f
     }
 
     // Stage extracted facts into PendingExtraction ONLY (never silently mutate patient history!)
-    const candidateFacts =
-      Array.isArray(structured.extractedFacts) && structured.extractedFacts.length > 0
-        ? structured.extractedFacts
-        : ruleBasedFactExtract(cleanQuery);
+    const allowedEntityTypes = new Set([
+      'symptom',
+      'medical_history',
+      'medication',
+      'allergy',
+      'vital_observation',
+      'demographics',
+      'chief_complaint',
+      'lifestyle',
+    ]);
+    const llmFacts = Array.isArray(structured.extractedFacts) ? structured.extractedFacts : [];
+    const ruleFacts = ruleBasedFactExtract(cleanQuery);
+    const seenFactKeys = new Set<string>();
+    const candidateFacts: ExtractedClinicalFact[] = [];
+    for (const f of [...llmFacts, ...ruleFacts]) {
+      if (!f || !allowedEntityTypes.has(f.entityType)) continue;
+      const dedupeKey = `${f.entityType}:${JSON.stringify(f.extractedData || {}).toLowerCase()}`;
+      if (seenFactKeys.has(dedupeKey)) continue;
+      seenFactKeys.add(dedupeKey);
+      candidateFacts.push(f);
+    }
 
     const savedExtractions = [];
-    for (const fact of candidateFacts.slice(0, 6)) {
-      if (!['symptom', 'medical_history', 'medication', 'allergy', 'vital_observation'].includes(fact.entityType)) {
-        continue;
-      }
+    for (const fact of candidateFacts.slice(0, 8)) {
       const row = await prisma.pendingExtraction.create({
         data: {
           aiConversationId: aiConv.id,
@@ -1057,6 +1174,9 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
           },
         });
       } else if (extraction.entityType === 'vital_observation') {
+        const hCm = data.heightCm ? Number(data.heightCm) : null;
+        const wKg = data.weightKg ? Number(data.weightKg) : null;
+        const bmi = hCm && wKg && hCm > 0 ? Number((wKg / ((hCm / 100) * (hCm / 100))).toFixed(1)) : null;
         promoted = await tx.clinicalObservation.create({
           data: {
             patientId: extraction.patientId,
@@ -1067,9 +1187,49 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
             heartRate: data.heartRate ? Number(data.heartRate) : null,
             temperatureC: data.temperatureC ? Number(data.temperatureC) : null,
             spo2: data.spo2 ? Number(data.spo2) : null,
+            heightCm: hCm,
+            weightKg: wKg,
+            bmi,
             additionalFindings: extraction.originalStatement,
           },
         });
+      } else if (extraction.entityType === 'demographics') {
+        const demoUpdate: Record<string, any> = {};
+        if (data.age) demoUpdate.age = Number(data.age);
+        if (data.gender) demoUpdate.gender = String(data.gender).toLowerCase();
+        if (data.city) demoUpdate.city = String(data.city).trim();
+        if (data.occupation) demoUpdate.occupation = String(data.occupation).trim();
+        if (Object.keys(demoUpdate).length > 0) {
+          promoted = await tx.patient.update({
+            where: { id: extraction.patientId },
+            data: demoUpdate,
+          });
+        }
+      } else if (extraction.entityType === 'chief_complaint') {
+        const complaintText = String(data.chiefComplaint || data.complaint || extraction.originalStatement || '').trim();
+        if (complaintText) {
+          promoted = await tx.consultation.update({
+            where: { id: consultationId },
+            data: { chiefComplaint: complaintText },
+          });
+        }
+      } else if (extraction.entityType === 'lifestyle') {
+        const existingLife = await tx.patientLifestyle.findFirst({
+          where: { clinicalPatientId: extraction.patientId },
+        });
+        const lifeData: Record<string, any> = {
+          clinicalPatientId: extraction.patientId,
+          ...(data.diet ? { diet: String(data.diet) } : {}),
+          ...(data.sleep ? { sleep: String(data.sleep) } : {}),
+          ...(data.physicalActivity ? { physicalActivity: String(data.physicalActivity) } : {}),
+          ...(data.substanceUse ? { substanceUse: String(data.substanceUse) } : {}),
+          ...(data.stressFactors ? { stressFactors: String(data.stressFactors) } : {}),
+        };
+        if (existingLife) {
+          promoted = await tx.patientLifestyle.update({ where: { id: existingLife.id }, data: lifeData });
+        } else {
+          promoted = await tx.patientLifestyle.create({ data: lifeData });
+        }
       }
 
       const updatedExtraction = await tx.pendingExtraction.update({
@@ -1087,9 +1247,288 @@ ${kbText || 'No exact knowledge chunks matched.'}`;
       });
 
       return { extraction: updatedExtraction, promotedRecord: promoted };
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return result;
+  }
+
+  /**
+   * Guided Conversational Intake Slot Checklist (confirmed + pending autofill + missing)
+   */
+  private computeIntakeState(patient: any, consultation: any, pendingExtractions: any[]) {
+    const pendingByType = (t: string) => pendingExtractions.filter((e) => e.entityType === t);
+    const latestVitals = consultation.clinicalObservations?.[0] || patient.clinicalObservations?.[0] || null;
+    const latestLife = patient.lifestyles?.[0] || null;
+
+    const slots: IntakeSlotStatus[] = [
+      {
+        key: 'demographics',
+        label: 'Age & Gender',
+        critical: true,
+        status:
+          patient.age && patient.gender
+            ? 'confirmed'
+            : pendingByType('demographics').length > 0
+              ? 'pending_autofill'
+              : 'missing',
+        summary:
+          patient.age || patient.gender
+            ? `${patient.age ?? '—'} yrs, ${patient.gender ?? '—'}`
+            : pendingByType('demographics')[0]
+              ? JSON.stringify(pendingByType('demographics')[0].extractedData)
+              : null,
+      },
+      {
+        key: 'chiefComplaint',
+        label: 'Chief Complaint',
+        critical: true,
+        status: consultation.chiefComplaint?.trim()
+          ? 'confirmed'
+          : pendingByType('chief_complaint').length > 0
+            ? 'pending_autofill'
+            : 'missing',
+        summary:
+          consultation.chiefComplaint?.trim() ||
+          (pendingByType('chief_complaint')[0]?.extractedData?.chiefComplaint ?? null),
+      },
+      {
+        key: 'symptoms',
+        label: 'Symptoms & Duration',
+        critical: true,
+        status:
+          (patient.symptoms?.length || 0) > 0
+            ? 'confirmed'
+            : pendingByType('symptom').length > 0
+              ? 'pending_autofill'
+              : 'missing',
+        summary:
+          (patient.symptoms?.length || 0) > 0
+            ? patient.symptoms.slice(0, 2).map((s: any) => s.symptom).join(', ')
+            : pendingByType('symptom')[0]?.extractedData?.symptom || null,
+      },
+      {
+        key: 'vitals',
+        label: 'Baseline Vitals',
+        critical: false,
+        status: latestVitals
+          ? 'confirmed'
+          : pendingByType('vital_observation').length > 0
+            ? 'pending_autofill'
+            : 'missing',
+        summary: latestVitals
+          ? `BP ${latestVitals.bloodPressureSys ?? '-'}/${latestVitals.bloodPressureDia ?? '-'}, SpO2 ${latestVitals.spo2 ?? '-'}%`
+          : pendingByType('vital_observation')[0]
+            ? `Pending BP/vitals`
+            : null,
+      },
+      {
+        key: 'allergies',
+        label: 'Allergies',
+        critical: true,
+        status:
+          (patient.allergies?.length || 0) > 0
+            ? 'confirmed'
+            : pendingByType('allergy').length > 0
+              ? 'pending_autofill'
+              : 'missing',
+        summary:
+          (patient.allergies?.length || 0) > 0
+            ? patient.allergies.map((a: any) => a.allergen).join(', ')
+            : pendingByType('allergy')[0]?.extractedData?.allergen || null,
+      },
+      {
+        key: 'medicalHistory',
+        label: 'Medical History',
+        critical: false,
+        status:
+          (patient.medicalHistory?.length || 0) > 0
+            ? 'confirmed'
+            : pendingByType('medical_history').length > 0
+              ? 'pending_autofill'
+              : 'missing',
+        summary:
+          (patient.medicalHistory?.length || 0) > 0
+            ? patient.medicalHistory.map((h: any) => h.condition).join(', ')
+            : pendingByType('medical_history')[0]?.extractedData?.condition || null,
+      },
+      {
+        key: 'medications',
+        label: 'Current Medications',
+        critical: false,
+        status:
+          (patient.medications?.length || 0) > 0
+            ? 'confirmed'
+            : pendingByType('medication').length > 0
+              ? 'pending_autofill'
+              : 'missing',
+        summary:
+          (patient.medications?.length || 0) > 0
+            ? patient.medications.map((m: any) => m.medicationName).join(', ')
+            : pendingByType('medication')[0]?.extractedData?.medicationName || null,
+      },
+      {
+        key: 'lifestyle',
+        label: 'Lifestyle & Habits',
+        critical: false,
+        status: latestLife
+          ? 'confirmed'
+          : pendingByType('lifestyle').length > 0
+            ? 'pending_autofill'
+            : 'missing',
+        summary: latestLife?.diet || latestLife?.sleep || null,
+      },
+    ];
+
+    const filledCount = slots.filter((s) => s.status !== 'missing').length;
+    const missingSlots = slots.filter((s) => s.status === 'missing');
+    const criticalReady = slots.filter((s) => s.critical).every((s) => s.status !== 'missing');
+    return {
+      slots,
+      filledCount,
+      totalCount: slots.length,
+      completenessPercent: Math.round((filledCount / slots.length) * 100),
+      missingSlots,
+      readyForAnalysis: criticalReady,
+      nextQuestionTopic: missingSlots[0]?.key || null,
+    };
+  }
+
+  async getIntakeState(doctorId: string, consultationId: string) {
+    const consultation = await consultationService.getConsultation(doctorId, consultationId);
+    if (!consultation) throw new Error('Consultation not found.');
+    const pendingExtractions = await prisma.pendingExtraction.findMany({
+      where: { consultationId, confirmationStatus: 'pending' },
+      orderBy: { createdAt: 'desc' },
+    });
+    const intake = this.computeIntakeState(consultation.patient, consultation, pendingExtractions);
+    return { ...intake, pendingExtractions };
+  }
+
+  async startGuidedIntakeGreeting(doctorId: string, consultationId: string, preferredLang: 'en' | 'hi' | 'mr' = 'en') {
+    const lang = normalizeLang(preferredLang);
+    const consultation = await consultationService.getConsultation(doctorId, consultationId);
+    if (!consultation) throw new Error('Consultation not found.');
+
+    const patient = consultation.patient;
+    let aiConv = await prisma.aIConversation.findFirst({
+      where: { doctorId, patientId: patient.id, consultationId, mode: 'patient_consultation' },
+      include: { messages: { orderBy: { createdAt: 'asc' } } },
+    });
+
+    const pendingExtractions = await prisma.pendingExtraction.findMany({
+      where: { consultationId, confirmationStatus: 'pending' },
+      orderBy: { createdAt: 'desc' },
+    });
+    const intake = this.computeIntakeState(patient, consultation, pendingExtractions);
+
+    if (aiConv && aiConv.messages.length > 0) {
+      return { aiConversationId: aiConv.id, created: false, message: aiConv.messages[0], intake, pendingExtractions };
+    }
+
+    if (!aiConv) {
+      aiConv = await prisma.aIConversation.create({
+        data: {
+          doctorId,
+          patientId: patient.id,
+          consultationId,
+          mode: 'patient_consultation',
+          title: `Guided Intake — ${patient.patientCode}`,
+          language: lang,
+        },
+        include: { messages: true },
+      });
+    }
+
+    const qBySlot: Record<string, Record<'en' | 'hi' | 'mr', string>> = {
+      demographics: {
+        en: 'What is the patient’s age and gender?',
+        hi: 'रोगी की आयु और लिंग क्या है?',
+        mr: 'रुग्णाचे वय आणि लिंग काय आहे?',
+      },
+      chiefComplaint: {
+        en: 'What is the primary complaint bringing the patient in today?',
+        hi: 'आज रोगी की मुख्य समस्या/शिकायत क्या है?',
+        mr: 'आज रुग्णाची मुख्य तक्रार काय आहे?',
+      },
+      symptoms: {
+        en: 'Please describe the main symptoms, duration, and severity (mild/moderate/severe).',
+        hi: 'कृपया मुख्य लक्षण, अवधि और गंभीरता (हल्का/मध्यम/गंभीर) बताएं।',
+        mr: 'कृपया मुख्य लक्षणे, कालावधी आणि तीव्रता (सौम्य/मध्यम/तीव्र) सांगा.',
+      },
+      vitals: {
+        en: 'Are baseline vitals available (BP, pulse, temperature, SpO2, weight)?',
+        hi: 'क्या आधारभूत वाइटल्स उपलब्ध हैं (BP, नाड़ी, तापमान, SpO2, वजन)?',
+        mr: 'प्राथमिक वाइटल्स उपलब्ध आहेत का (BP, नाडी, तापमान, SpO2, वजन)?',
+      },
+      allergies: {
+        en: 'Any known drug/food allergies (or confirm "no known allergies")?',
+        hi: 'क्या कोई ज्ञात दवा/भोजन एलर्जी है (या "कोई एलर्जी नहीं" लिखें)?',
+        mr: 'कोणतीही ज्ञात औषध/अन्न अ‍ॅलर्जी आहे का (किंवा "अ‍ॅलर्जी नाही" लिहा)?',
+      },
+      medicalHistory: {
+        en: 'Any chronic conditions or past medical history (e.g., diabetes, hypertension, thyroid)?',
+        hi: 'कोई पुरानी बीमारी या पिछला इतिहास (जैसे मधुमेह, रक्तचाप, थायरॉइड)?',
+        mr: 'काही जुने आजार किंवा वैद्यकीय इतिहास (उदा. मधुमेह, रक्तदाब, थायरॉइड)?',
+      },
+      medications: {
+        en: 'Is the patient currently taking any medications?',
+        hi: 'क्या रोगी वर्तमान में कोई दवा ले रहा है?',
+        mr: 'रुग्ण सध्या कोणती औषधे घेत आहे का?',
+      },
+      lifestyle: {
+        en: 'Brief lifestyle notes (diet, sleep, stress, habits)?',
+        hi: 'संक्षिप्त जीवनशैली जानकारी (आहार, नींद, तनाव, आदतें)?',
+        mr: 'संक्षिप्त जीवनशैली माहिती (आहार, झोप, ताण, सवयी)?',
+      },
+    };
+
+    const nextTwo = intake.missingSlots.slice(0, 2);
+    const intro =
+      lang === 'hi'
+        ? `नए रोगी **${patient.patientCode}** के लिए गाइडेड इनटेक शुरू हुआ (${intake.completenessPercent}% पूर्ण)। कृपया उत्तर दें — मैं जानकारी को दाईं ओर **Patient Info** कॉलम में स्वतः भर दूंगा (समीक्षा के लिए):`
+        : lang === 'mr'
+          ? `नवीन रुग्ण **${patient.patientCode}** साठी मार्गदर्शित इनटेक सुरू झाले (${intake.completenessPercent}% पूर्ण). कृपया उत्तर द्या — मी माहिती **Patient Info** कॉलममध्ये आपोआप भरेन (तपासणीसाठी):`
+          : `Guided intake started for **${patient.patientCode}** (${intake.completenessPercent}% filled). Reply naturally (text or voice) and I will autofill the **Patient Info** column as Pending Review:`;
+
+    const questionBullets = nextTwo.map((s, idx) => `${idx + 1}. ${qBySlot[s.key]?.[lang] || s.label}`).join('\n');
+    const content = nextTwo.length > 0 ? `${intro}\n\n${questionBullets}` : `${intro}\n\nAll key intake slots are filled — ready for differential & protocol analysis!`;
+
+    const msg = await prisma.aIConversationMessage.create({
+      data: {
+        aiConversationId: aiConv.id,
+        role: 'assistant',
+        content,
+        structuredPayload: {
+          intakeStage: nextTwo.length > 0 ? 'collect_details' : 'ready_for_analysis',
+          needsMoreInfo: nextTwo.length > 0,
+          followUpQuestions: nextTwo.map((s) => qBySlot[s.key]?.[lang] || s.label),
+          intake,
+        } as any,
+        model: 'guided-intake-assistant',
+        latencyMs: 1,
+      },
+    });
+
+    return { aiConversationId: aiConv.id, created: true, message: msg, intake, pendingExtractions };
+  }
+
+  async confirmAllPendingExtractions(doctorId: string, consultationId: string) {
+    const consultation = await consultationService.getConsultation(doctorId, consultationId);
+    if (!consultation) throw new Error('Consultation not found.');
+
+    const pending = await prisma.pendingExtraction.findMany({
+      where: { consultationId, doctorId, confirmationStatus: 'pending' },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    const confirmedIds: string[] = [];
+    for (const ext of pending) {
+      await this.reviewPendingExtraction(doctorId, consultationId, ext.id, 'confirm');
+      confirmedIds.push(ext.id);
+    }
+
+    const updatedState = await this.getIntakeState(doctorId, consultationId);
+    return { confirmedCount: confirmedIds.length, confirmedIds, ...updatedState };
   }
 
   async promoteDifferentialToConfirmed(

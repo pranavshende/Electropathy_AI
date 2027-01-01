@@ -2,6 +2,8 @@
 // v2026 Electropathy AI Engine — Stage 3: Patient Assessment Engine & Safety Gate
 // ============================================================================
 
+import { hasNonNegatedMatch } from '../utils/clinicalNegation.js';
+
 export interface ChiefComplaintInput {
   complaint: string;
   duration?: string;
@@ -159,12 +161,12 @@ class Stage3PatientAssessmentService {
     ].join(' ');
 
     for (const flag of this.emergencyRedFlags) {
-      const match = fullNarrative.match(flag.regex);
-      if (match) {
+      if (hasNonNegatedMatch(fullNarrative, flag.regex)) {
+        const match = fullNarrative.match(flag.regex);
         safetyAlerts.push({
           severity: 'CRITICAL_EMERGENCY',
           category: flag.category,
-          triggerPhrase: match[0],
+          triggerPhrase: match?.[0] || flag.category,
           clinicalAction: flag.action,
           requiresHospitalReferral: flag.requiresReferral
         });
@@ -180,7 +182,10 @@ class Stage3PatientAssessmentService {
 
     const severeHypertension = Boolean((bpSys !== null && bpSys >= 160) || (bpDia !== null && bpDia >= 100));
     const hypertensiveCrisis = Boolean((bpSys !== null && bpSys >= 180) || (bpDia !== null && bpDia >= 120));
-    const bleedingRisk = /\b(bleeding|hemorrhage|hematemesis|melena|hematuria|hemoptysis|menorrhagia|epistaxis)\b|रक्तस्राव|रक्तस्त्राव/i.test(fullNarrative);
+    const bleedingRisk = hasNonNegatedMatch(
+      fullNarrative,
+      /\b(bleeding|hemorrhage|hematemesis|melena|hematuria|hemoptysis|menorrhagia|epistaxis)\b|रक्तस्राव|रक्तस्त्राव/i
+    );
     const highFever = Boolean(tempC !== null && tempC >= 39.0);
     const pregnancyPrecaution =
       input.gender === 'female' && /\b(pregnan|trimester|gestation|antenatal|lactat|breastfeed)\b|गर्भवती|गरोदर/i.test(fullNarrative);

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { api } from '../services/api';
 import { MarkdownMessage } from './MarkdownMessage';
 import { FourBottleProtocolCard, OptimizedElectropathyProtocol } from './FourBottleProtocolCard';
+import { PatientIntakeAutofillCard, IntakeSlotItem } from './PatientIntakeAutofillCard';
 import { useTranslation } from '../i18n/LanguageContext';
 import { useVoiceInput } from '../utils/useVoiceInput';
 import {
@@ -92,6 +93,9 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
   const [messages, setMessages] = useState<any[]>([]);
   const [differentials, setDifferentials] = useState<any[]>([]);
   const [pendingExtractions, setPendingExtractions] = useState<any[]>([]);
+  const [intakeSlots, setIntakeSlots] = useState<IntakeSlotItem[]>([]);
+  const [intakePercent, setIntakePercent] = useState<number>(0);
+  const [confirmingAll, setConfirmingAll] = useState(false);
   const [generalConvId, setGeneralConvId] = useState<string | undefined>(generalConversationId);
   const [activeConsultConvId, setActiveConsultConvId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -121,12 +125,19 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
 
   const loadConsultationHistory = useCallback(async () => {
     if (!consultationId) return;
-    const res = await api.getConsultationAiHistory(consultationId);
+    const [res, intakeRes] = await Promise.all([
+      api.getConsultationAiHistory(consultationId),
+      api.getIntakeState(consultationId).catch(() => ({ success: false })),
+    ]);
     if (res.success) {
       setActiveConsultConvId(res.aiConversationId || null);
       setMessages(res.messages || []);
       setDifferentials(res.differentials || []);
       setPendingExtractions(res.pendingExtractions || []);
+    }
+    if (intakeRes?.success) {
+      setIntakeSlots(intakeRes.slots || []);
+      setIntakePercent(Number(intakeRes.completenessPercent || 0));
     }
   }, [consultationId]);
 
@@ -136,12 +147,32 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
     setGeneralConvId(generalConversationId);
 
     if (mode === 'patient_consultation' && consultationId) {
-      void api.getConsultationAiHistory(consultationId).then((res) => {
-        if (!cancelled && res.success) {
+      void Promise.all([
+        api.getConsultationAiHistory(consultationId),
+        api.getIntakeState(consultationId).catch(() => ({ success: false })),
+      ]).then(async ([res, intakeRes]) => {
+        if (cancelled) return;
+        if (intakeRes?.success) {
+          setIntakeSlots(intakeRes.slots || []);
+          setIntakePercent(Number(intakeRes.completenessPercent || 0));
+        }
+        if (res.success) {
           setActiveConsultConvId(res.aiConversationId || null);
-          setMessages(res.messages || []);
           setDifferentials(res.differentials || []);
           setPendingExtractions(res.pendingExtractions || []);
+          if (!res.messages || res.messages.length === 0) {
+            const greetRes = await api.startIntakeGreeting(consultationId, language || 'en').catch(() => null);
+            if (!cancelled && greetRes?.success && greetRes.message) {
+              setActiveConsultConvId(greetRes.aiConversationId || res.aiConversationId || null);
+              setMessages([greetRes.message]);
+              if (greetRes.intake) {
+                setIntakeSlots(greetRes.intake.slots || []);
+                setIntakePercent(Number(greetRes.intake.completenessPercent || 0));
+              }
+              return;
+            }
+          }
+          setMessages(res.messages || []);
         }
       });
     } else if (mode === 'general_knowledge') {
@@ -327,6 +358,22 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
     }
   };
 
+  const handleConfirmAllExtractions = async () => {
+    if (!consultationId || confirmingAll) return;
+    setConfirmingAll(true);
+    try {
+      const res = await api.confirmAllExtractions(consultationId);
+      if (res?.success) {
+        setPendingExtractions(res.pendingExtractions || []);
+        setIntakeSlots(res.slots || []);
+        setIntakePercent(Number(res.completenessPercent || 0));
+        if (onClinicalDataChanged) await onClinicalDataChanged();
+      }
+    } finally {
+      setConfirmingAll(false);
+    }
+  };
+
   const handleSubmitKnowReq = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await api.createDoctorImprovementRequest(knowReqForm);
@@ -426,6 +473,17 @@ export const ClinicalCopilotPanel: React.FC<ClinicalCopilotPanelProps> = ({
           </select>
         </div>
       </div>
+
+      {/* Live Guided Patient Intake Autofill Column / Checklist */}
+      {activeMode === 'patient_consultation' && intakeSlots.length > 0 && (
+        <PatientIntakeAutofillCard
+          slots={intakeSlots}
+          completenessPercent={intakePercent}
+          pendingCount={pendingExtractions.length}
+          confirmingAll={confirmingAll}
+          onConfirmAll={handleConfirmAllExtractions}
+        />
+      )}
 
       {/* Readable & Editable Suggested Record Updates Banner (Zero Raw JSON) */}
       {activeMode === 'patient_consultation' && pendingExtractions.length > 0 && (

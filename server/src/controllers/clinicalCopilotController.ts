@@ -54,6 +54,56 @@ export class ClinicalCopilotController {
     }
   }
 
+  async getIntakeState(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const consultationId = req.params.consultationId as string;
+      const state = await clinicalCopilotService.getIntakeState(doctorId, consultationId);
+      res.status(200).json({ success: true, ...state });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to load patient intake state.');
+    }
+  }
+
+  async startIntakeGreeting(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const consultationId = req.params.consultationId as string;
+      const { preferredLang } = req.body || {};
+      const result = await clinicalCopilotService.startGuidedIntakeGreeting(
+        doctorId,
+        consultationId,
+        preferredLang || req.user?.preferredLang || 'en'
+      );
+      res.status(200).json({ success: true, ...result });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to start guided intake greeting.');
+    }
+  }
+
+  async confirmAllExtractions(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const doctorId = req.user?.doctorProfile?.id;
+      if (!doctorId) {
+        res.status(403).json({ success: false, message: 'Verified Doctor profile required.' });
+        return;
+      }
+      const consultationId = req.params.consultationId as string;
+      const result = await clinicalCopilotService.confirmAllPendingExtractions(doctorId, consultationId);
+      res.status(200).json({ success: true, ...result });
+    } catch (error: any) {
+      handleError(res, error, 'Failed to confirm pending extractions.');
+    }
+  }
+
   async reviewExtraction(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const doctorId = req.user?.doctorProfile?.id;

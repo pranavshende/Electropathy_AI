@@ -935,6 +935,28 @@ class ApiService {
     return res.json();
   }
 
+  async getIntakeState(consultationId: string) {
+    const res = await this.fetchWithAuth(`/doctor/consultations/${consultationId}/ai/intake-state`, {
+      method: 'GET',
+    });
+    return res.json();
+  }
+
+  async startIntakeGreeting(consultationId: string, preferredLang = 'en') {
+    const res = await this.fetchWithAuth(`/doctor/consultations/${consultationId}/ai/intake-greet`, {
+      method: 'POST',
+      body: JSON.stringify({ preferredLang }),
+    });
+    return res.json();
+  }
+
+  async confirmAllExtractions(consultationId: string) {
+    const res = await this.fetchWithAuth(`/doctor/consultations/${consultationId}/ai/extractions/confirm-all`, {
+      method: 'POST',
+    });
+    return res.json();
+  }
+
   async reviewPendingExtraction(
     consultationId: string,
     extractionId: string,

@@ -124,6 +124,15 @@ router.post('/consultations/:consultationId/ai/message/stream', (req, res) =>
 router.get('/consultations/:consultationId/ai/history', (req, res) =>
   clinicalCopilotController.getConsultationAiHistory(req, res)
 );
+router.get('/consultations/:consultationId/ai/intake-state', (req, res) =>
+  clinicalCopilotController.getIntakeState(req, res)
+);
+router.post('/consultations/:consultationId/ai/intake-greet', (req, res) =>
+  clinicalCopilotController.startIntakeGreeting(req, res)
+);
+router.post('/consultations/:consultationId/ai/extractions/confirm-all', (req, res) =>
+  clinicalCopilotController.confirmAllExtractions(req, res)
+);
 router.post('/consultations/:consultationId/ai/extractions/:extractionId/confirm', (req, res) =>
   clinicalCopilotController.reviewExtraction(req, res)
 );

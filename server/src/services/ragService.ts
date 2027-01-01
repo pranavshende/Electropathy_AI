@@ -269,8 +269,10 @@ export class RagService {
       includeUnvalidatedSpg?: boolean;
       limit?: number;
       minRrfScore?: number;
+      mode?: string;
     }
   ): Promise<{ chunks: HybridChunkResult[]; abstained: boolean; abstentionReason?: string }> {
+    const startedAt = Date.now();
     const limit = Math.min(20, options?.limit || 6);
     const nlp = multilingualNlpService.expandQuery(query);
     const expandedQuery = `${query} ${nlp.normalizedEnglishQuery} ${nlp.searchKeywords.join(' ')}`.trim();
@@ -369,14 +371,45 @@ export class RagService {
       );
     })();
 
-    const [semanticRows, keywordRows] = await Promise.all([semanticPromise, keywordPromise]);
+    // Signal 3: Knowledge Graph Synonym -> Entity -> Chunk traversal (graceful fallback if empty/unavailable)
+    const graphTerms = Array.from(new Set([...rawUserTokens, ...kwTokens.slice(0, 8)])).slice(0, 16);
+    const graphPromise: Promise<any[]> =
+      graphTerms.length === 0
+        ? Promise.resolve([])
+        : prisma
+            .$queryRawUnsafe<any[]>(
+              `WITH matched_codes AS (
+                 SELECT DISTINCT "canonicalCode"
+                 FROM medical_term_synonyms
+                 WHERE LOWER(term) = ANY($1::text[])
+                 LIMIT 20
+               )
+               SELECT DISTINCT ON (kc.id)
+                      kc.id, kc."documentId", kc."collectionType", kc."evidenceClass", kc."reviewStatus",
+                      kc.category, kc.content, kc.metadata,
+                      CASE WHEN kc.embedding IS NOT NULL THEN 1 - (kc.embedding <=> $3::vector) ELSE 0 END AS sim
+               FROM matched_codes mc
+               INNER JOIN knowledge_chunk_links kcl ON kcl."entityCode" = mc."canonicalCode"
+               INNER JOIN knowledge_chunks kc ON kc.id = kcl."chunkId"
+               WHERE kc."isEnabled" = true
+                 AND kc."isApproved" = true
+                 AND kc."reviewStatus" = ANY($2::text[])
+                 ${options?.collectionTypes?.length ? `AND kc."collectionType" = ANY($4::text[])` : ''}
+               LIMIT 20`,
+              ...(options?.collectionTypes?.length
+                ? [graphTerms, allowedStatuses, vecLiteral, options.collectionTypes]
+                : [graphTerms, allowedStatuses, vecLiteral])
+            )
+            .catch(() => []);
 
-    // 3. Reciprocal Rank Fusion (RRF) + Lexical Precision Boost + Subtle Clinical Priority Reranking
-    const byId = new Map<string, { row: any; rrf: number; sim: number; kw: number }>();
+    const [semanticRows, keywordRows, graphRows] = await Promise.all([semanticPromise, keywordPromise, graphPromise]);
+
+    // 3. Reciprocal Rank Fusion (3-Signal RRF: pgvector HNSW + Dual-GIN FTS + Knowledge Graph)
+    const byId = new Map<string, { row: any; rrf: number; sim: number; kw: number; graphMatch: boolean }>();
 
     semanticRows.forEach((row, idx) => {
       const sim = Number(row.sim || 0);
-      const entry = byId.get(row.id) || { row, rrf: 0, sim: 0, kw: 0 };
+      const entry = byId.get(row.id) || { row, rrf: 0, sim: 0, kw: 0, graphMatch: false };
       entry.sim = sim;
       if (sim >= 0.45) {
         entry.rrf += (1 + Math.max(0, sim - 0.5)) / (60 + idx + 1);
@@ -386,10 +419,18 @@ export class RagService {
 
     keywordRows.forEach((row, idx) => {
       const kw = Number(row.kw_rank || 0);
-      const entry = byId.get(row.id) || { row, rrf: 0, sim: Number(row.sim || 0), kw: 0 };
+      const entry = byId.get(row.id) || { row, rrf: 0, sim: Number(row.sim || 0), kw: 0, graphMatch: false };
       entry.kw = kw;
       if (entry.sim === 0 && row.sim !== undefined) entry.sim = Number(row.sim || 0);
       entry.rrf += 1.25 / (60 + idx + 1);
+      byId.set(row.id, entry);
+    });
+
+    graphRows.forEach((row, idx) => {
+      const entry = byId.get(row.id) || { row, rrf: 0, sim: Number(row.sim || 0), kw: 0, graphMatch: false };
+      if (entry.sim === 0 && row.sim !== undefined) entry.sim = Number(row.sim || 0);
+      entry.graphMatch = true;
+      entry.rrf += 0.9 / (60 + idx + 1);
       byId.set(row.id, entry);
     });
 
@@ -407,7 +448,7 @@ export class RagService {
     const nlpSearchTerms = (nlp.searchKeywords || []).map((t) => t.toLowerCase()).filter((t) => t.length >= 2 && !STOPWORDS.has(t));
     const userAndExpandedTerms = Array.from(new Set([...rawUserTokens, ...nlpSearchTerms]));
 
-    const ranked = Array.from(byId.values())
+    const sortedAll = Array.from(byId.values())
       .map((entry) => {
         const lowerContent = String(entry.row.content || '').toLowerCase();
         const wordSet = new Set(lowerContent.replace(/[^a-z0-9\u0900-\u097f]+/g, ' ').split(/\s+/).filter(Boolean));
@@ -418,9 +459,10 @@ export class RagService {
         const matchedExpandedWords = userAndExpandedTerms.filter((t) => wordSet.has(t) || (codeMeta && codeMeta === t));
         const lexicalCoverage = rawUserTokens.length > 0 ? matchedUserWords.length / rawUserTokens.length : 0;
         const exactCodeBonus = codeMeta && rawUserTokens.includes(codeMeta) ? 0.015 : 0;
+        const graphBonus = entry.graphMatch ? 0.004 : 0;
         const boost = collectionBoost[entry.row.collectionType] || 1.0;
         const evidenceBoost = entry.row.evidenceClass?.startsWith('Class_I') ? 1.03 : 1.0;
-        const finalScore = (entry.rrf * (1 + lexicalCoverage * 0.5) + exactCodeBonus) * boost * evidenceBoost;
+        const finalScore = (entry.rrf * (1 + lexicalCoverage * 0.5) + exactCodeBonus + graphBonus) * boost * evidenceBoost;
 
         return {
           id: entry.row.id,
@@ -439,8 +481,42 @@ export class RagService {
         };
       })
       .filter((item) => item.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit);
+      .sort((a, b) => b.score - a.score);
+
+    // Soft per-collection diversity balancing (always keeps rank #1 untouched; max 2/collection on pass 1)
+    let ranked = sortedAll.slice(0, limit);
+    if (!options?.collectionTypes?.length && limit >= 4 && sortedAll.length > limit) {
+      const topScore = sortedAll[0]?.score || 0;
+      const colCounts = new Map<string, number>();
+      const pickedIds = new Set<string>();
+      const balanced: typeof sortedAll = [];
+
+      // Pass 1: preserve top-1 strictly, then prefer diversity across collections
+      for (let i = 0; i < sortedAll.length && balanced.length < limit; i++) {
+        const cand = sortedAll[i]!;
+        if (i === 0) {
+          balanced.push(cand);
+          pickedIds.add(cand.id);
+          colCounts.set(cand.collectionType, 1);
+          continue;
+        }
+        const used = colCounts.get(cand.collectionType) || 0;
+        if (used < 2 && cand.score >= topScore * 0.55) {
+          balanced.push(cand);
+          pickedIds.add(cand.id);
+          colCounts.set(cand.collectionType, used + 1);
+        }
+      }
+      // Pass 2: fill any remaining slots by raw score descending
+      for (const cand of sortedAll) {
+        if (balanced.length >= limit) break;
+        if (!pickedIds.has(cand.id)) {
+          balanced.push(cand);
+          pickedIds.add(cand.id);
+        }
+      }
+      ranked = balanced;
+    }
 
     const top = ranked[0];
     // Hybrid abstention gate calibrated for unified Gemini semantic similarity + bilingual FTS precision
@@ -465,7 +541,35 @@ export class RagService {
     );
     const hasHighSemanticMatch = Boolean(top && sameEmbeddingSpace && top.sim >= 0.72);
 
-    if (!top || (!hasExactCodeHit && !hasStrongLexicalMatch && !hasModerateMatchWithSemantic && !hasHighSemanticMatch)) {
+    const isAbstained =
+      !top || (!hasExactCodeHit && !hasStrongLexicalMatch && !hasModerateMatchWithSemantic && !hasHighSemanticMatch);
+
+    // Non-PHI fire-and-forget RAG telemetry (stores SHA-256 hash only — never raw query/PHI)
+    const queryHash = crypto.createHash('sha256').update(query.trim().toLowerCase()).digest('hex').slice(0, 32);
+    prisma.ragRetrievalLog
+      .create({
+        data: {
+          queryHash,
+          language: nlp.detectedLanguage.targetLang || 'en',
+          mode: options?.mode || 'hybrid_search',
+          detectedEntities: {
+            organs: nlp.entities.organs,
+            symptoms: nlp.entities.symptoms,
+            remedies: nlp.entities.remedies,
+          } as any,
+          topChunkIds: isAbstained ? [] : ranked.map((r) => r.id),
+          topCollections: isAbstained ? [] : ranked.map((r) => r.collectionType),
+          topSim: Number(top?.sim || 0),
+          topKw: Number(top?.kw || 0),
+          graphHits: graphRows.length,
+          abstained: isAbstained,
+          latencyMs: Date.now() - startedAt,
+          embeddingModel: queryEmbedModel,
+        },
+      })
+      .catch(() => {});
+
+    if (isAbstained) {
       return {
         chunks: [],
         abstained: true,

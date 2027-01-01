@@ -617,12 +617,15 @@ model KnowledgeDocument {
   uploadedByAdminId  String?
   status             String            @default("uploaded") // 'uploaded', 'processing', 'parsed', 'approved', 'rejected'
   totalChunks        Int               @default(0)
+  sourceRegistryId   String?
+  sourceRegistry     SourceRegistry?   @relation(fields: [sourceRegistryId], references: [id], onDelete: SetNull)
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @default(now()) @updatedAt
   chunks             KnowledgeChunk[]
 
   @@index([collectionType, reviewStatus])
   @@index([contentHash])
+  @@index([sourceRegistryId])
   @@map("knowledge_documents")
 }
 
@@ -643,6 +646,7 @@ model KnowledgeChunk {
   isApproved     Boolean                        @default(false)
   isEnabled      Boolean                        @default(true)
   createdAt      DateTime                       @default(now())
+  links          KnowledgeChunkLink[]
 
   @@index([documentId])
   @@index([category, isApproved, isEnabled])
@@ -706,6 +710,7 @@ model RemedyIdentity {
   coreRecord       CoreRemedyState?
   organRecords     OrganActionRecord[]
   mappings         RemedyMapping[]
+  safetyRules      SafetyRule[]
 
   @@map("remedy_identities")
 }
@@ -723,9 +728,15 @@ model SourceRegistry {
   reviewedAt       DateTime?
   createdAt        DateTime            @default(now())
 
-  coreRecords      CoreRemedyState[]
-  organRecords     OrganActionRecord[]
-  mappings         RemedyMapping[]
+  coreRecords               CoreRemedyState[]
+  organRecords              OrganActionRecord[]
+  mappings                  RemedyMapping[]
+  knowledgeDocuments        KnowledgeDocument[]
+  diseaseStates             DiseaseStateRegistry[]
+  physiologicalRequirements PhysiologicalRequirement[]
+  clinicalConditions        ClinicalCondition[]
+  conditionInvestigations   ConditionInvestigation[]
+  safetyRules               SafetyRule[]
 
   @@map("source_registries")
 }
@@ -745,6 +756,8 @@ model CoreRemedyState {
   dominantState              String
   secondaryStates            String
   corePhysiologicalRole      String
+  sourceActionText           String?
+  normalizedAction           String?
   functionalKeywords         String
   pathophysiologicalTarget   String
   physiologicalEffectSummary String
@@ -757,6 +770,8 @@ model CoreRemedyState {
   colorSymbolism             String?
   remarks                    String?
   validationStatus           String         @default("Verified")
+  mappingStatus              String         @default("approved") // 'draft', 'under_review', 'approved', 'published', 'retired'
+  version                    String         @default("1.0")
   sourceId                   String
   source                     SourceRegistry @relation(fields: [sourceId], references: [id])
   createdAt                  DateTime       @default(now())
@@ -766,41 +781,55 @@ model CoreRemedyState {
 }
 
 model OrganActionRecord {
-  id                    String          @id @default(uuid())
-  remedyId              String?
-  remedy                RemedyIdentity? @relation(fields: [remedyId], references: [id], onDelete: SetNull)
-  sourceEntryNo         Int
-  sourceRemedyCode      String
-  sourceRemedyName      String
-  sourceGroup           String
-  sourceOrganActionText String
-  pdfPage               Int
-  identityStatus        String          // 'matched_core', 'supplementary_unmatched'
-  mappingStatus         String
-  reviewNotes           String?
-  sourceId              String
-  source                SourceRegistry  @relation(fields: [sourceId], references: [id])
-  createdAt             DateTime        @default(now())
-  updatedAt             DateTime        @updatedAt
+  id                      String          @id @default(uuid())
+  remedyId                String?
+  remedy                  RemedyIdentity? @relation(fields: [remedyId], references: [id], onDelete: SetNull)
+  sourceEntryNo           Int
+  sourceRemedyCode        String
+  sourceRemedyName        String
+  sourceGroup             String
+  sourceOrganActionText   String
+  normalizedOrganTerms    String[]        @default([])
+  normalizedTissueTerms   String[]        @default([])
+  normalizedFunctionTerms String[]        @default([])
+  pdfPage                 Int
+  identityStatus          String          // 'matched_core', 'supplementary_unmatched'
+  mappingStatus           String          // 'draft', 'under_review', 'approved', 'published', 'retired'
+  reviewNotes             String?
+  version                 String          @default("1.0")
+  sourceId                String
+  source                  SourceRegistry  @relation(fields: [sourceId], references: [id])
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
 
+  @@index([sourceId, sourceEntryNo])
+  @@index([sourceRemedyCode])
+  @@index([sourceGroup])
   @@map("organ_action_records")
 }
 
 model RemedyMapping {
-  id                 String         @id @default(uuid())
-  remedyId           String
-  remedy             RemedyIdentity @relation(fields: [remedyId], references: [id], onDelete: Cascade)
-  mappingType        String         // 'remedy_to_state', 'remedy_to_organ', 'remedy_to_requirement'
-  targetConceptId    String
-  targetConceptName  String
-  evidenceClass      String         // 'Class_I_Verified', 'Class_II_Historical_Source'
-  confidenceScore    Float          @default(1.0)
-  approvalStatus     String         // 'practitioner_approved', 'pending_review'
-  mappingRationale   String
-  sourceId           String
-  source             SourceRegistry @relation(fields: [sourceId], references: [id])
-  createdAt          DateTime       @default(now())
+  id                String         @id @default(uuid())
+  remedyId          String
+  remedy            RemedyIdentity @relation(fields: [remedyId], references: [id], onDelete: Cascade)
+  mappingType       String         // 'remedy_to_state', 'remedy_to_organ', 'remedy_to_requirement'
+  targetConceptId   String
+  targetConceptName String
+  evidenceClass     String         // 'Class_I_Verified', 'Class_II_Historical_Source', 'source_stated', 'expert_reviewed', 'research_supported', 'unresolved'
+  confidenceScore   Float          @default(1.0)
+  confidenceStatus  String         @default("moderate") // 'high', 'moderate', 'low', 'unrated'
+  approvalStatus    String         // 'draft', 'under_review', 'approved', 'published', 'retired', 'practitioner_approved', 'pending_review'
+  mappingRationale  String
+  sourceLocation    String?
+  version           String         @default("1.0")
+  sourceId          String
+  source            SourceRegistry @relation(fields: [sourceId], references: [id])
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @default(now()) @updatedAt
 
+  @@index([remedyId, mappingType, targetConceptId, sourceId])
+  @@index([targetConceptId])
+  @@index([approvalStatus])
   @@map("remedy_mappings")
 }
 
@@ -1103,4 +1132,224 @@ model AITelemetryLog {
   @@index([createdAt(sort: Desc)])
   @@index([doctorId, createdAt(sort: Desc)])
   @@map("ai_telemetry_logs")
+}
+
+// ---------------------------------------------
+// 9. Unified Clinical Knowledge Graph & RAG Observability
+// ---------------------------------------------
+
+model DiseaseStateRegistry {
+  id                  String          @id @default(uuid())
+  stateId             String          @unique // e.g., STATE_LYMPHATIC_TOXICITY
+  stateName           String
+  stage               String          // Functional | Structural | Inflammatory | Metabolic | Degenerative
+  dimension           String          @default("functional") // 'functional'|'structural'|'inflammatory'|'circulatory'|'lymphatic'|'neural'|'metabolic'|'degenerative'
+  associatedOrganAxis String
+  mechanism           String
+  representativeSyms  String[]        @default([])
+  requiredActionIds   String[]        @default([])
+  evidenceClass       String          @default("Class_II_A_Doctor_Curated")
+  reviewStatus        String          @default("verified")
+  sourceId            String?
+  source              SourceRegistry? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([dimension, reviewStatus])
+  @@map("disease_state_registries")
+}
+
+model OrganConceptRegistry {
+  id          String   @id @default(uuid())
+  organCode   String   @unique // e.g., ORG_LIVER, ORG_KIDNEYS
+  organName   String
+  systemName  String
+  nameHi      String?
+  nameMr      String?
+  relatedAxes String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([systemName])
+  @@map("organ_concept_registries")
+}
+
+model PhysiologicalRequirement {
+  id                       String          @id @default(uuid())
+  requirementId            String          @unique // e.g., REQ_LYMPH_DRAINAGE
+  requirementName          String
+  category                 String
+  targetBiologicalProcess  String
+  recommendedDilutionRange String
+  evidenceClass            String          @default("Class_II_A_Doctor_Curated")
+  sourceId                 String?
+  source                   SourceRegistry? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
+
+  @@index([category])
+  @@map("physiological_requirements")
+}
+
+model ClinicalCondition {
+  id                  String                   @id @default(uuid())
+  code                String                   @unique // e.g., DIS-GI-01
+  nameEn              String
+  nameHi              String?
+  nameMr              String?
+  system              String                   // GI | CV | MSK | INF | NEURO | RESP | RENAL | ENDO | HEM | DERM
+  icd10Code           String?
+  typicalPresentation String
+  differentials       Json?
+  initialWorkup       Json?
+  redFlags            Json?
+  evidenceClass       String                   @default("Class_I_Clinical_Reference")
+  reviewStatus        String                   @default("verified")
+  sourceCitation      String?
+  sourceId            String?
+  source              SourceRegistry?          @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  symptomLinks        ConditionSymptomLink[]
+  investigations      ConditionInvestigation[]
+  safetyRules         SafetyRule[]
+
+  @@index([system, reviewStatus])
+  @@map("clinical_conditions")
+}
+
+model ClinicalSymptom {
+  id                   String                 @id @default(uuid())
+  code                 String                 @unique // e.g., SYM_BLOATING
+  nameEn               String
+  nameHi               String?
+  nameMr               String?
+  organSystem          String
+  description          String?
+  severityDescriptors  Json?
+  triggerExamples      Json?
+  suggestedRemedyCodes String[]               @default([])
+  reviewStatus         String                 @default("verified")
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  conditionLinks       ConditionSymptomLink[]
+
+  @@index([organSystem, reviewStatus])
+  @@map("clinical_symptoms")
+}
+
+model ConditionSymptomLink {
+  id           String            @id @default(uuid())
+  conditionId  String
+  condition    ClinicalCondition @relation(fields: [conditionId], references: [id], onDelete: Cascade)
+  symptomId    String
+  symptom      ClinicalSymptom   @relation(fields: [symptomId], references: [id], onDelete: Cascade)
+  relationType String            @default("common") // 'hallmark' | 'common' | 'associated' | 'red_flag'
+  weight       Float             @default(1.0)
+  createdAt    DateTime          @default(now())
+
+  @@unique([conditionId, symptomId])
+  @@index([symptomId])
+  @@map("condition_symptom_links")
+}
+
+model ConditionInvestigation {
+  id             String             @id @default(uuid())
+  code           String             @unique // e.g., DX-DM-01, INV-LFT-01
+  conditionId    String?
+  condition      ClinicalCondition? @relation(fields: [conditionId], references: [id], onDelete: SetNull)
+  testName       String
+  criteriaType   String             @default("lab_panel") // 'diagnostic' | 'lab_panel' | 'imaging'
+  thresholds     Json?
+  interpretation String
+  evidenceClass  String             @default("Class_I_Clinical_Reference")
+  reviewStatus   String             @default("verified")
+  sourceCitation String?
+  sourceId       String?
+  source         SourceRegistry?    @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([criteriaType, reviewStatus])
+  @@map("condition_investigations")
+}
+
+model SafetyRule {
+  id                   String             @id @default(uuid())
+  code                 String             @unique // e.g., ERF-ACS-01, SAFE-ELEC-RE
+  ruleType             String             // 'emergency_red_flag' | 'remedy_contraindication' | 'drug_interaction' | 'population_precaution'
+  severity             String             @default("high") // 'critical' | 'high' | 'moderate'
+  appliesToRemedyId    String?
+  appliesToRemedy      RemedyIdentity?    @relation(fields: [appliesToRemedyId], references: [id], onDelete: SetNull)
+  appliesToConditionId String?
+  appliesToCondition   ClinicalCondition? @relation(fields: [appliesToConditionId], references: [id], onDelete: SetNull)
+  triggerSummary       String
+  triggerExpression    Json?
+  actionRequired       String
+  safeAlternative      String?
+  messageEn            String
+  messageHi            String?
+  messageMr            String?
+  evidenceClass        String             @default("Class_I_Mandatory_Safety")
+  reviewStatus         String             @default("verified")
+  sourceCitation       String?
+  sourceId             String?
+  source               SourceRegistry?    @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@index([ruleType, severity, reviewStatus])
+  @@map("safety_rules")
+}
+
+model MedicalTermSynonym {
+  id            String   @id @default(uuid())
+  canonicalType String   // 'condition' | 'symptom' | 'organ' | 'remedy' | 'state'
+  canonicalCode String
+  term          String
+  language      String   @default("en") // 'en' | 'hi' | 'mr' | 'hinglish' | 'mr_rom'
+  isExact       Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  @@unique([canonicalType, canonicalCode, term, language])
+  @@index([term])
+  @@index([canonicalCode])
+  @@map("medical_term_synonyms")
+}
+
+model KnowledgeChunkLink {
+  id           String         @id @default(uuid())
+  chunkId      String
+  chunk        KnowledgeChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  entityType   String         // 'remedy' | 'condition' | 'symptom' | 'state' | 'requirement' | 'safety_rule' | 'investigation'
+  entityCode   String
+  relationRole String         @default("primary") // 'primary' | 'secondary' | 'mentions'
+  createdAt    DateTime       @default(now())
+
+  @@unique([chunkId, entityType, entityCode])
+  @@index([entityType, entityCode])
+  @@map("knowledge_chunk_links")
+}
+
+model RagRetrievalLog {
+  id               String   @id @default(uuid())
+  queryHash        String
+  language         String   @default("en")
+  mode             String   @default("hybrid_search") // 'hybrid_search' | 'general_knowledge' | 'patient_consultation'
+  detectedEntities Json?
+  topChunkIds      String[] @default([])
+  topCollections   String[] @default([])
+  topSim           Float    @default(0)
+  topKw            Float    @default(0)
+  graphHits        Int      @default(0)
+  abstained        Boolean  @default(false)
+  latencyMs        Int      @default(0)
+  embeddingModel   String?
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt(sort: Desc)])
+  @@index([abstained, createdAt(sort: Desc)])
+  @@map("rag_retrieval_logs")
 }

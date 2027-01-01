@@ -84,10 +84,64 @@ const GOVERNANCE_FOUNDATION_CHUNKS: StructuredClinicalChunkSpec[] = [
   },
 ];
 
+const V2026_SPEC_GOVERNANCE_CHUNKS: StructuredClinicalChunkSpec[] = [
+  {
+    category: 'V2026DualTableGovernance',
+    code: 'EP-DUAL-IDENTITY-01',
+    citation: 'Class II-A: v2026 Dual-Table Identity Rules [EP-DUAL-IDENTITY-01]',
+    content: 'Dual-Table Remedy Identity & Crosswalk Rules (from v2026 specification): Table A (Core Remedy-State Table, 38 entries) supports state-based matching; Table B (Supplementary Organ-Action Table, 60 entries across 12 groups: Scrofoloso 12, S.Lass 1, Synthesis 1, Canceroso 17, Febrifugo 2, Angiotico 3, Pettorale 9, Vermifugo 2, Linfatico 2, Venerio 5, Electricity 5 [Green/White/Red/Blue/Yellow], A.P.P. 1) supports organ/tissue-affinity matching. Remedies common to both tables include S1, S2, S3, S5, S6, S10, S11, and S.Lass (35 normalized code matches, 25 unmatched). Distinct compound medicines in the same group — specifically S4, S7, S8, S9, and Synthesis in the Scrofoloso group — MUST retain separate remedy identities and MUST NEVER be merged solely because they share a group.',
+  },
+  {
+    category: 'V2026DualTableGovernance',
+    code: 'EP-APP-RECON-01',
+    citation: 'Class II-A: A.P.P. Master Reconciliation [EP-APP-RECON-01]',
+    content: 'A.P.P. (Aqua Perla Pelle) Reconciliation Rule: A.P.P. is an Auxiliary / Neutral Remedy (38th entry in Master Table 1 and entry #60 in the 60-entry Organ-Action PDF). It was mistakenly omitted from Table 2 (37 rows) and explicitly restored in the reconciled master table. Never drop A.P.P. or any source entry without documented clinical review and approval.',
+  },
+  {
+    category: 'V2026DualTableGovernance',
+    code: 'EP-ORGAN-RULE-01',
+    citation: 'Class II-A: Organ-Action Matching Guardrail [EP-ORGAN-RULE-01]',
+    content: 'No-Keyword Organ Matching & Missing-Data Rule: Never select a remedy solely because its description contains an organ keyword such as "skin", "bladder", or "liver" without full clinical assessment, Disease-State Vector, and approved mapping. Missing entry in one table is NOT negative evidence against a remedy. When Table A and Table B disagree or contain conflicting actions, log the conflict for practitioner review instead of silently resolving or overwriting.',
+  },
+  {
+    category: 'V2026ClinicalReasoning',
+    code: 'EP-TRI-TIER-01',
+    language: 'mr',
+    citation: 'Class I/II-A: Tri-Tier Disease Identification [EP-TRI-TIER-01]',
+    content: 'Tri-Tier Disease Identification & Fact Separation: Always distinguish (A) Patient-reported condition (e.g., पोटात जळजळ / stomach burning, जेवल्यानंतर पोट फुगते / post-meal bloating, बद्धकोष्ठता / constipation, पोटदुखी / abdominal pain, थकवा / fatigue), (B) Confirmed medical diagnosis (doctor-confirmed or test-backed, e.g., endoscopy for गॅस्ट्रायटिस / gastritis), and (C) Engine-generated hypothesis. Never declare Gastritis definitively from stomach burning alone. Fact provenance tags: Patient-Reported, Clinically Confirmed, Report-Derived, Historical Source, Engine-Generated Hypothesis, Practitioner-Approved Mapping.',
+  },
+  {
+    category: 'V2026ClinicalReasoning',
+    code: 'EP-DSV-16-01',
+    language: 'mr',
+    citation: 'Class II-A: 16-Field Disease-State Vector [EP-DSV-16-01]',
+    content: 'v2026 Disease-State Vector (16 fields): Primary Disease/Complaint, Associated Conditions, Symptom Cluster, Functional State, Structural State, Inflammatory State, Circulatory State, Lymphatic State, Neural State, Metabolic State, Degenerative State, Severity, Duration, Confidence, Missing Data, and Safety Flags. Mark unassessed dimensions as Unknown, Suspected, or Not Assessed. Canonical multi-state example: Diabetes (मधुमेह) with burning and tingling in feet (पायात जळजळ व मुंग्या येणे) must be decomposed into glycemic control, suspected/confirmed neuropathy (न्यूरोपॅथी), circulatory status (रक्ताभिसरण), sensory/functional impact, and complications — never mapped as a single disease state. Electropathy Lymphatic/Blood models must NOT be presented as proven modern physiological mechanisms.',
+  },
+  {
+    category: 'V2026DualTableGovernance',
+    code: 'EP-CONV-01',
+    citation: 'Class II-A: Dual-Table Convergence Categories [EP-CONV-01]',
+    content: 'Candidate Convergence Categories: Category A = Strong State Match (Table A) + Strong Organ Match (Table B) -> primary review if both approved. Category B = Strong State Match + Limited/Missing Organ Match -> state-based candidate. Category C = Limited/Missing State Match + Strong Organ Match -> organ-based candidate. Category D = Conflict or Insufficient Basis -> manual practitioner review only, never auto-selected.',
+  },
+  {
+    category: 'V2026DualTableGovernance',
+    code: 'EP-4BOT-NOFORCE-01',
+    citation: 'Class II-A: Global 4-Bottle No-Force-Fill Rule [EP-4BOT-NOFORCE-01]',
+    content: 'Global 4-Bottle Optimizer & EEAR Constraints: Default 4 bottles, typically 2 remedies/bottle when both are supported, up to ~8 unique remedies total, zero duplicate remedies, max 1 electricity/bottle, zero duplicate electricities across bottles, optimized globally rather than independently per bottle. Do NOT force-fill 8 remedies if only 6 have verified mapping support. Present Option A / Option B only when two defensible options exist. Keep EEAR (External Application Resolver) independent; never invent nerve points or application sites without a Mattei/approved source.',
+  },
+  {
+    category: 'V2026DualTableGovernance',
+    code: 'EP-GOV-LIFE-01',
+    citation: 'Class II-A: Mapping Lifecycle & Evidence Governance [EP-GOV-LIFE-01]',
+    content: 'Mapping Registry Governance Lifecycle: DRAFT -> UNDER_REVIEW -> APPROVED -> PUBLISHED -> RETIRED (only APPROVED or PUBLISHED mappings may be used in production protocols). Separate evidence_class (Source-stated, Expert-reviewed, Research-supported, Unresolved) from confidence_status (High, Moderate, Low, Unrated). Preserve original source_action_text / source_organ_action_text verbatim separately from normalized_action / normalized_organ_terms / normalized_tissue_terms / normalized_function_terms. Safety overrides protocol logic; never advise stopping conventional medications; never claim a guaranteed cure.',
+  },
+];
+
 export const ELECTROPATHY_LITERATURE_CORPUS_CHUNKS: StructuredClinicalChunkSpec[] = [
   ...CORE_REMEDY_FULL_CHUNKS,
   ...CURATED_PROTOCOL_CHUNKS,
   ...DISEASE_STATE_CHUNKS,
   ...PHYSIOLOGICAL_REQ_CHUNKS,
   ...GOVERNANCE_FOUNDATION_CHUNKS,
+  ...V2026_SPEC_GOVERNANCE_CHUNKS,
 ];
